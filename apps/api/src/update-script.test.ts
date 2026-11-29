@@ -187,6 +187,42 @@ describe(
       expect(result.trace).toContain("compose.verify.yml");
     });
 
+    it.each(["v1.3.0-beta.2", "1.3.0-rc.10", "v2.0.0-alpha.1"])(
+      "accepts SemVer prerelease targets end-to-end (%s)",
+      async (target) => {
+        const result = await runScript({ target, executeHelper: true });
+        expect(result.code).toBe(0);
+        expect(result.stdout).not.toContain("invalid update target");
+        expect(result.envFile).toContain(`IMAGE_TAG=${target}\n`);
+        const composeCalls = result.trace
+          .split("\n")
+          .filter((line) => line.includes(" docker compose "));
+        expect(composeCalls.length).toBeGreaterThanOrEqual(3);
+        for (const call of composeCalls)
+          expect(call.startsWith(`IMAGE_TAG=${target} `)).toBe(true);
+        const helper = result.trace
+          .split("\n")
+          .find((line) => line.includes(" docker run "));
+        expect(helper).toContain("sha256:target-api-image");
+        expect(helper).toContain(target);
+      },
+    );
+
+    it.each([
+      "v1.3.0-beta.2;false",
+      "v1.3.0-beta_2",
+      "v1.3.0-",
+      "v1.3.0-beta..2",
+      "v1.3.0-beta.2+build",
+      "v1.3.0-beta.2\n",
+    ])("rejects malformed prerelease targets (%j)", async (target) => {
+      const result = await runScript({ target });
+      expect(result.code).not.toBe(0);
+      expect(result.stdout).toContain("invalid update target");
+      expect(result.trace).toBe("");
+      expect(result.envFile).toBe("");
+    });
+
     it("runs the detached helper from the pulled target image ID, not the old API image", async () => {
       const result = await runScript();
       expect(result.code).toBe(0);

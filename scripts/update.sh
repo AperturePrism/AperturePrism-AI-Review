@@ -29,10 +29,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# 允许正式版和 SemVer 预发布标签（如 v1.3.0-beta.2），仍保持严格白名单：
+# 只接受 vX.Y.Z[-prerelease] / latest / stable，拒绝空格、分号、下划线、
+# 换行与 +build 等字符，防止目标值被拼接进后续 shell/compose 命令。
 case "$TARGET" in
-  ''|*[!a-zA-Z0-9.]*) log error "invalid update target"; exit 1 ;;
+  ''|*[!a-zA-Z0-9.-]*) log error "invalid update target"; exit 1 ;;
 esac
-if ! printf '%s\n' "$TARGET" | grep -Eq '^(v?[0-9]+\.[0-9]+\.[0-9]+|latest|stable)$'; then
+if ! printf '%s\n' "$TARGET" | grep -Eq '^(v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?|latest|stable)$'; then
   log error "invalid update target"
   exit 1
 fi
