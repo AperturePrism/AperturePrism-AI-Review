@@ -194,13 +194,15 @@ afterEach(() => {
 });
 
 describe("isValidUpdateTarget", () => {
-  it.each(["1.0.83", "v1.0.83", "2.1.0", "latest", "stable"])("accepts %s", (target) => {
+  it.each([
+    "1.0.83", "v1.0.83", "2.1.0", "latest", "stable", "1.3.0-beta.1", "v2.0.0-rc.10",
+  ])("accepts %s", (target) => {
     expect(api.isValidUpdateTarget(target)).toBe(true);
   });
   it.each([
     "", "1.2", "1.2.3.4", "v1.0", "release-1.0.83", "1.0.83 ", "1.0.83\n",
     "v1.2.3\r\n", "latest\n", "stable\n", "v1.2.3\u2028", "main", "01.2.3",
-    "1.2.3;reboot", "1.2.3-beta.1",
+    "1.2.3;reboot", "1.2.3-beta..1", "1.2.3-beta.1+build",
   ])("rejects malformed target %j", (target) => {
     expect(api.isValidUpdateTarget(target)).toBe(false);
   });
@@ -252,6 +254,12 @@ describe("history reconciliation", () => {
   });
   it("normalizes a non-v target in the other direction", () => {
     expect(reconcileUpdateHistory([attempt({ to: "1.2.18" })], "v1.2.18", NOW).items[0]?.ok).toBe(true);
+  });
+  it("confirms the exact prerelease runtime", () => {
+    const pending = attempt({ to: "v1.3.0-beta.2" });
+    expect(reconcileUpdateHistory([pending], "v1.3.0-beta.2", NOW))
+      .toMatchObject({ inProgress: false, items: [{ status: "success", ok: true }] });
+    expect(reconcileUpdateHistory([pending], "v1.3.0-beta.1", NOW).inProgress).toBe(true);
   });
   it("never confirms a running script, even on the requested runtime", () => {
     expect(reconcileUpdateHistory([attempt({ status: "running" })], "v1.2.18", NOW))
@@ -455,6 +463,25 @@ describe("GET /update/status", () => {
     await api.handleUpdateStatus(res.response, "request-1", historyDatabase().db);
     expect(res.json()).toMatchObject({ updateAvailable: true });
   });
+  it("includes prereleases only when requested and orders them by semver", async () => {
+    const tags = ["v1.3.0-beta.9", "v1.2.18", "v1.3.0-beta.10"];
+    mockRegistry({ tags });
+    const stable = makeResponse();
+    await api.handleUpdateStatus(stable.response, "request-1", historyDatabase().db);
+    expect(stable.json()).toMatchObject({
+      latest: { version: "v1.2.18", tags: ["v1.2.18"] },
+      updateChannel: "latest",
+      updateAvailable: true,
+    });
+
+    const prerelease = makeResponse();
+    await api.handleUpdateStatus(prerelease.response, "request-2", historyDatabase().db, true);
+    expect(prerelease.json()).toMatchObject({
+      latest: { version: "v1.3.0-beta.10", tags: ["v1.3.0-beta.10", "v1.3.0-beta.9", "v1.2.18"] },
+      updateChannel: "prerelease",
+      updateAvailable: true,
+    });
+  });
   it("reports durable pending across restart even during registry failure", async () => {
     const res = makeResponse();
     await api.handleUpdateStatus(res.response, "request-1", historyDatabase([attempt()]).db);
@@ -576,6 +603,21 @@ describe("POST /update/apply", () => {
     expect(fetch).not.toHaveBeenCalled();
     child.emit("close", 0);
     await completion;
+  });
+  it("applies an exact prerelease tag without contacting the registry", async () => {
+    const history = historyDatabase();
+    const child = makeChild();
+    const res = makeResponse();
+    const completion = api.handleUpdateApply(
+      request({ target: "v1.3.0-beta.2" }), res.response, "request-1", true, history.db,
+    );
+    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalledOnce());
+    expect(fetch).not.toHaveBeenCalled();
+    expect(history.items()[0]).toMatchObject({ to: "v1.3.0-beta.2", status: "running" });
+    expect(spawnMock.mock.calls[0]?.[1]).toEqual(expect.arrayContaining(["--target", "v1.3.0-beta.2"]));
+    child.emit("close", 0);
+    await completion;
+    expect(res.sse().at(-1)).toMatchObject({ type: "done", data: { ok: true, applied: "v1.3.0-beta.2" } });
   });
   it("records nonzero script/helper-launch exit as failed", async () => {
     const history = historyDatabase();

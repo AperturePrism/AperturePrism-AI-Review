@@ -209,19 +209,20 @@ async function resolveUpdateTarget(target: string): Promise<string> {
   if (target !== "latest" && target !== "stable") return target;
   const tags = await registryTags(REGISTRY_HOST, "api");
   const latest = tags
-    .filter((tag) => normalizeUpdateVersion(tag) !== null)
+    .filter((tag) => normalizeUpdateVersion(tag) !== null && parseVersion(tag).pre.length === 0)
     .sort((a, b) => compareVersion(b, a))[0];
   if (!latest) throw new Error("No authoritative semver update target");
   return latest;
 }
 
-/** Sorted distinct semver tags (vX.Y.Z) across the main services, newest first. */
-async function fetchLatestTags(host: string): Promise<string[]> {
+/** Sorted distinct semver tags across the main services, newest first. */
+async function fetchLatestTags(host: string, includePrerelease: boolean): Promise<string[]> {
   const seen = new Set<string>();
   for (const service of UPDATE_SERVICES) {
     try {
       for (const tag of await registryTags(host, service)) {
-        if (normalizeUpdateVersion(tag) !== null) seen.add(tag);
+        if (normalizeUpdateVersion(tag) !== null &&
+          (includePrerelease || parseVersion(tag).pre.length === 0)) seen.add(tag);
       }
     } catch {
       // one service failing should not fail the whole check
@@ -235,6 +236,7 @@ export async function handleUpdateStatus(
   response: ServerResponse,
   requestId: string,
   db: PostgresJsDatabase<typeof schema>,
+  includePrerelease = false,
 ): Promise<void> {
   const current = currentVersion();
   let inProgress: boolean;
@@ -247,7 +249,7 @@ export async function handleUpdateStatus(
   try {
     const host = await reachableHost();
     const primary = host === REGISTRY_HOST;
-    const tags = await fetchLatestTags(host);
+    const tags = await fetchLatestTags(host, includePrerelease);
     const latestTag = tags[0];
     const latestDigest = latestTag ? await registryDigest(host, "web", latestTag) : null;
     const currentDigest =
@@ -277,7 +279,7 @@ export async function handleUpdateStatus(
           stale: !primary,
         },
         updateAvailable,
-        updateChannel: "latest",
+        updateChannel: includePrerelease ? "prerelease" : "latest",
         inProgress: inProgress || updateRunning,
       },
       requestId,

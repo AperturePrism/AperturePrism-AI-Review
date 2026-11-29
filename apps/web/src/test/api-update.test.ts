@@ -51,6 +51,16 @@ describe("fresh update progress API", () => {
     expect(fetchMock).toHaveBeenCalledWith("/update/status", expect.objectContaining({ cache: "no-store" }));
   });
 
+  it("fetches prerelease status only when explicitly enabled", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}));
+    const controller = new AbortController();
+    await fetchUpdateStatus(controller.signal, true);
+    expect(fetchMock).toHaveBeenCalledWith("/update/status?prerelease=true", expect.objectContaining({
+      cache: "no-store",
+      signal: controller.signal,
+    }));
+  });
+
   it("posts the exact target only once and forwards cancellation", async () => {
     fetchMock.mockResolvedValue(new Response("event: done\ndata: {}\n\n"));
     const controller = new AbortController();

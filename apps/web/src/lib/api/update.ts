@@ -64,13 +64,17 @@ async function fetchJson(
 /** Online update: current vs latest version comparison (registry check). */
 export async function fetchUpdateStatus(
   signal?: AbortSignal,
+  includePrerelease = false,
 ): Promise<UpdateStatus> {
-  const response = await fetch("/update/status", {
-    credentials: "same-origin",
-    cache: "no-store",
-    signal,
-    headers: { accept: "application/json", ...authHeaders() },
-  });
+  const response = await fetch(
+    includePrerelease ? "/update/status?prerelease=true" : "/update/status",
+    {
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+      headers: { accept: "application/json", ...authHeaders() },
+    },
+  );
   if (response.status === 401) {
     notifyUnauthorized();
     throw new Error("unauthorized");
