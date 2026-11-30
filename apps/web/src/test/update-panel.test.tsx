@@ -77,6 +77,7 @@ async function advance(ms = 3_000) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.useFakeTimers();
   vi.setSystemTime(now);
   vi.clearAllMocks();
@@ -92,6 +93,37 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe("prerelease updates", () => {
+  it("refreshes with prereleases enabled, persists the switch, and applies the exact tag", async () => {
+    const prerelease = "v1.3.0-beta.2";
+    fetchStatus.mockResolvedValueOnce(status()).mockResolvedValue(status({
+      latest: { version: prerelease, tags: [prerelease], digest: "sha256:beta", source: "ghcr.io", stale: false },
+      updateChannel: "prerelease",
+    }));
+    applyUpdate.mockImplementation(async () => stream([
+      event("started", { id: "attempt-new", previous, target: prerelease }),
+      event("done", { ok: true, previous, applied: prerelease, restartPending: true }),
+    ]));
+    await mount();
+    const toggle = screen.getByRole("switch", { name: "获取预发布版本" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await act(async () => { fireEvent.click(toggle); });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(localStorage.getItem("apertureprism.update.prerelease")).toBe("true");
+    expect(fetchStatus).toHaveBeenLastCalledWith(expect.any(AbortSignal), true);
+    expect(screen.getByText(prerelease)).toBeInTheDocument();
+    await update();
+    expect(applyUpdate).toHaveBeenCalledWith(prerelease, true, expect.any(AbortSignal));
+  });
+
+  it("restores the prerelease preference before the initial check", async () => {
+    localStorage.setItem("apertureprism.update.prerelease", "true");
+    await mount();
+    expect(screen.getByRole("switch", { name: "获取预发布版本" })).toHaveAttribute("aria-checked", "true");
+    expect(fetchStatus).toHaveBeenCalledWith(expect.any(AbortSignal), true);
+  });
 });
 
 describe("truthful online update confirmation", () => {
