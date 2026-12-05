@@ -7,7 +7,7 @@ import {
   registerLocal,
 } from "../lib/api";
 import { beginAppOAuth, githubLoginHref, setToken } from "../lib/auth";
-import { isTauri } from "../lib/api-base";
+import { getApiBase, isTauri, setServerBase } from "../lib/api-base";
 import { useTheme } from "../hooks/useTheme";
 import { MoonIcon, SunIcon } from "../components/icons";
 
@@ -244,6 +244,23 @@ export function Login(props: { onAuthenticated: (token: string) => void }) {
           >
             首次使用？进入安装向导
           </a>
+        ) : null}
+
+        {isTauri() ? (
+          <div className="faint" style={{ marginTop: 12, fontSize: 12, textAlign: "center" }}>
+            服务器：<span className="mono">{getApiBase() || "未配置"}</span>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ marginLeft: 8, padding: "2px 8px", fontSize: 12 }}
+              onClick={() => {
+                setServerBase("");
+                window.location.reload();
+              }}
+            >
+              更换
+            </button>
+          </div>
         ) : null}
       </div>
     </div>
