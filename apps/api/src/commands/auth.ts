@@ -40,6 +40,26 @@ import { type IncomingMessage, type ServerResponse } from "node:http";
 // 7 days
 /** In-memory OAuth `state` → expiry, verified in the callback. */
 const oauthStates = new Map<string, number>();
+/**
+ * state 表的上界：过期项在写入时清理，超过上限时拒绝新登录。
+ * 此前只写不扫，重复 GET /auth/login 可无限增长内存。
+ */
+const MAX_OAUTH_STATES = 10_000;
+
+/** 清掉已过期的 state，返回当前有效条目数。 */
+function pruneOauthStates(now: number): number {
+  for (const [state, exp] of oauthStates) {
+    if (exp <= now) oauthStates.delete(state);
+  }
+  return oauthStates.size;
+}
+
+/** 记入一个新的 state；已达到上界时返回 null，调用方应拒绝本次登录。 */
+function rememberOauthState(state: string, now: number): boolean {
+  if (pruneOauthStates(now) >= MAX_OAUTH_STATES) return false;
+  oauthStates.set(state, now + 10 * 60 * 1000);
+  return true;
+}
 
 /**
  * OAuth redirect URI resolution order:
@@ -81,7 +101,15 @@ export async function handleAuth(
       return;
     }
     const state = randomUUID();
-    oauthStates.set(state, Date.now() + 10 * 60 * 1000);
+    if (!rememberOauthState(state, Date.now())) {
+      json(
+        response,
+        429,
+        { status: "error", reason: "too_many_oauth_attempts" },
+        requestId,
+      );
+      return;
+    }
     const { clientId } = currentOAuth();
     const redirectUri = oauthRedirectUri(request);
     const authorizeUrl =

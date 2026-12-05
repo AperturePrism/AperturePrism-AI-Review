@@ -174,11 +174,27 @@ describe("request identity and forwarding", () => {
     ).toBe("127.0.0.1");
   });
 
-  it("uses the first forwarded address when explicitly configured", () => {
+  it("uses the rightmost trusted hop (the proxy-seen peer) when configured", () => {
     vi.stubEnv("TRUST_PROXY", "true");
+    vi.stubEnv("TRUST_PROXY_HOPS", "1");
+    // 客户端伪造最左端 "spoofed"；真实来源是 nginx 追加在右端的 192.0.2.30。
     expect(
       clientIp(
-        bodyRequest("", { "x-forwarded-for": "192.0.2.20, 192.0.2.30" }),
+        bodyRequest("", {
+          "x-forwarded-for": "spoofed, 192.0.2.20, 192.0.2.30",
+        }),
+      ),
+    ).toBe("192.0.2.30");
+  });
+
+  it("walks back by TRUST_PROXY_HOPS for multi-proxy deployments", () => {
+    vi.stubEnv("TRUST_PROXY", "true");
+    vi.stubEnv("TRUST_PROXY_HOPS", "2");
+    expect(
+      clientIp(
+        bodyRequest("", {
+          "x-forwarded-for": "spoofed, 192.0.2.20, 192.0.2.30",
+        }),
       ),
     ).toBe("192.0.2.20");
   });

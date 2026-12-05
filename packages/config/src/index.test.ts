@@ -14,6 +14,9 @@ describe("loadConfig", () => {
       environment: "development",
       port: 30001,
       logLevel: "info",
+      // 必须与 compose 的 API PORT 一致，否则 QQ 机器人开箱即用连不上 API。
+      qqBotApiBaseUrl: "http://api:30001",
+      authRateLimit: 20,
     });
     expect(Object.isFrozen(config)).toBe(true);
   });
