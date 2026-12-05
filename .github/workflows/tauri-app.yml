@@ -97,19 +97,24 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # ubuntu-latest 已预装完整 Android SDK（含 cmdline-tools）。不使用
+      # android-actions/setup-android，因为它会尝试安装已废弃的 `tools` 包而失败。
+      # 这里只用 runner 自带的 sdkmanager 补装 NDK / platform / build-tools。
       - name: Install Android SDK/NDK packages
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-34" "platforms;android-35" \
-            "build-tools;34.0.0" "build-tools;35.0.0" \
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMGR="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMGR" ]; then
+            SDKMGR="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -r | head -1)"
+          fi
+          echo "using sdkmanager: $SDKMGR"
+          yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+          "$SDKMGR" --sdk_root="$SDK_ROOT" --install \
+            "platforms;android-34" "build-tools;34.0.0" \
             "ndk;27.3.13750724" >/dev/null
           # NDK 路径通过环境变量交给 gradle / cargo。
-          echo "NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK_ROOT/ndk/27.3.13750724" >> "$GITHUB_ENV"
 
       - name: Add Rust Android targets
         uses: dtolnay/rust-toolchain@stable
