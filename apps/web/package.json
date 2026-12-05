@@ -13,6 +13,7 @@
     "tauri": "tauri",
     "app:dev": "tauri dev",
     "app:build": "tauri build",
+    "app:android:init": "tauri android init",
     "app:android": "tauri android build"
   },
   "dependencies": {

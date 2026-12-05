@@ -43,6 +43,15 @@ jobs:
         working-directory: apps/web
         run: npm ci
 
+      # 未配置后端地址时 APP 会构建成功但所有请求打到 WebView 源地址而全部失败
+      # （绿构建、坏产物）。这里直接让作业失败，避免发出连不上后端的空壳。
+      - name: Require backend base URL
+        run: |
+          if [ -z "${{ secrets.APERTUREPRISM_API_BASE_URL }}" ]; then
+            echo "::error::仓库未配置 Secrets.APERTUREPRISM_API_BASE_URL —— APP 将无法连接后端"
+            exit 1
+          fi
+
       - name: Build app bundles
         uses: tauri-apps/tauri-action@v0
         env:
@@ -52,15 +61,21 @@ jobs:
           VITE_API_BASE_URL: ${{ secrets.APERTUREPRISM_API_BASE_URL }}
         with:
           projectPath: apps/web
-          # 打 tag 时先创建草稿 Release，避免未审的安装包直接对外发布。
+          # tauri-action 只在拿到 tagName 时才创建 Release 并上传安装包；
+          # 缺省会静默跳过（"No releaseId or tagName provided"）。tag 推送时
+          # 用 ref 名，手动触发时用带时间戳的 app-v<版本> 兜底。
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || format('app-v{0}', github.run_number) }}
+          releaseName: ${{ github.ref_type == 'tag' && github.ref_name || format('app-v{0}', github.run_number) }}
+          # 先创建草稿 Release，人工确认后再发布，避免未审的安装包自动对外。
           releaseDraft: true
 
+      # 注意：upload-artifact 不保留 Unix 可执行位与符号链接，.app 下载后无法直接
+      # 运行（dmg 才是可用产物）。这里只归档可直接分发的安装包。
       - uses: actions/upload-artifact@v4
         with:
           name: apertureprism-${{ matrix.platform }}
           if-no-files-found: warn
           path: |
             apps/web/src-tauri/target/release/bundle/dmg/*.dmg
-            apps/web/src-tauri/target/release/bundle/macos/*.app
             apps/web/src-tauri/target/release/bundle/nsis/*.exe
             apps/web/src-tauri/target/release/bundle/msi/*.msi
