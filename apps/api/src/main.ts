@@ -49,6 +49,28 @@ const publicPaths = new Set([
   "/setup/status",
 ]);
 
+/** Tauri WebView 自身的 Origin（桌面端与移动端），仅这些来源默认放行。 */
+const TAURI_ORIGINS = new Set([
+  "tauri://localhost",
+  "http://tauri.localhost",
+  "https://tauri.localhost",
+]);
+
+/**
+ * APP 版直接跨域访问公网 API，浏览器需要 CORS 响应头。
+ * 默认只放行 Tauri WebView 来源，其它站点需通过
+ * CORS_ALLOWED_ORIGINS（逗号分隔）显式登记。
+ */
+function corsOrigin(request: IncomingMessage): string | null {
+  const origin = request.headers.origin;
+  if (typeof origin !== "string" || origin.length === 0) return null;
+  const extra = (process.env.CORS_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return TAURI_ORIGINS.has(origin) || extra.includes(origin) ? origin : null;
+}
+
 let routes: readonly HttpRoute[] = [];
 let repositorySyncTimer: ReturnType<typeof setInterval> | null = null;
 let alertTimer: ReturnType<typeof setInterval> | null = null;
@@ -63,6 +85,27 @@ async function handleRequest(
   const requestLogger = withCorrelation(logger, { requestId });
   const path = new URL(request.url ?? "/", "http://localhost").pathname;
   const ip = clientIp(request);
+  // APP 版跨域访问：先写 CORS 头，预检请求直接放行，不再进入鉴权。
+  const allowedOrigin = corsOrigin(request);
+  if (allowedOrigin) {
+    response.setHeader("access-control-allow-origin", allowedOrigin);
+    response.setHeader("vary", "origin");
+    response.setHeader("access-control-allow-credentials", "true");
+    response.setHeader(
+      "access-control-allow-headers",
+      "authorization, content-type, accept, x-request-id",
+    );
+    response.setHeader(
+      "access-control-allow-methods",
+      "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    );
+    response.setHeader("access-control-max-age", "600");
+    if (request.method === "OPTIONS") {
+      response.writeHead(204);
+      response.end();
+      return;
+    }
+  }
   const isPublic = publicPaths.has(path);
   const known = routes.some((route) => {
     if (route.path instanceof RegExp) {

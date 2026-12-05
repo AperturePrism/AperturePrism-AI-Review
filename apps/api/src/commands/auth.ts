@@ -38,8 +38,38 @@ import { randomUUID } from "node:crypto";
 import { type IncomingMessage, type ServerResponse } from "node:http";
 
 // 7 days
-/** In-memory OAuth `state` → expiry, verified in the callback. */
-const oauthStates = new Map<string, number>();
+/** OAuth state 条目：过期时间 + 登录完成后可选的 APP 深链回调地址。 */
+type OAuthStateEntry = { expiresAt: number; appRedirect?: string };
+
+/** In-memory OAuth `state` → entry, verified in the callback. */
+const oauthStates = new Map<string, OAuthStateEntry>();
+
+/**
+ * APP（Tauri 深链）登录完成后允许跳回的回调地址白名单。
+ * 默认只放行 AperturePrism 自己的协议，部署方可用
+ * OAUTH_APP_REDIRECT_URIS 追加（逗号分隔），未登记地址一律忽略。
+ */
+function appCallbackAllowlist(): Set<string> {
+  const extra = (process.env.OAUTH_APP_REDIRECT_URIS ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return new Set(["aprism://auth/callback", ...extra]);
+}
+
+/** 登录结果落点：APP 深链带回 token，网页版保持原有 hash 路由。 */
+function oauthResultLocation(
+  entry: OAuthStateEntry,
+  key: "token" | "oauth_error",
+  value: string,
+): string {
+  if (entry.appRedirect) {
+    const target = new URL(entry.appRedirect);
+    target.searchParams.set(key, value);
+    return target.toString();
+  }
+  return `/#/?${key}=${encodeURIComponent(value)}`;
+}
 
 /**
  * OAuth redirect URI resolution order:
@@ -81,7 +111,16 @@ export async function handleAuth(
       return;
     }
     const state = randomUUID();
-    oauthStates.set(state, Date.now() + 10 * 60 * 1000);
+    // APP 版会显式请求深链回调；只接受白名单内的地址，防止开放重定向。
+    const requestedRedirect = url.searchParams.get("redirect_uri")?.trim();
+    const appRedirect =
+      requestedRedirect && appCallbackAllowlist().has(requestedRedirect)
+        ? requestedRedirect
+        : undefined;
+    oauthStates.set(state, {
+      expiresAt: Date.now() + 10 * 60 * 1000,
+      ...(appRedirect ? { appRedirect } : {}),
+    });
     const { clientId } = currentOAuth();
     const redirectUri = oauthRedirectUri(request);
     const authorizeUrl =
@@ -96,8 +135,8 @@ export async function handleAuth(
   if (path === "/auth/callback") {
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state");
-    const exp = state ? oauthStates.get(state) : undefined;
-    if (!state || exp === undefined || exp < Date.now()) {
+    const entry = state ? oauthStates.get(state) : undefined;
+    if (!state || !entry || entry.expiresAt < Date.now()) {
       oauthStates.delete(state ?? "");
       response.writeHead(302, { Location: "/#/?oauth_error=bad_state" });
       response.end();
@@ -105,7 +144,9 @@ export async function handleAuth(
     }
     oauthStates.delete(state);
     if (!code) {
-      response.writeHead(302, { Location: "/#/?oauth_error=missing_code" });
+      response.writeHead(302, {
+        Location: oauthResultLocation(entry, "oauth_error", "missing_code"),
+      });
       response.end();
       return;
     }
@@ -151,11 +192,13 @@ export async function handleAuth(
         ...browserFingerprint(request),
       });
       response.writeHead(302, {
-        Location: `/#/?token=${encodeURIComponent(session)}`,
+        Location: oauthResultLocation(entry, "token", session),
       });
       response.end();
     } catch {
-      response.writeHead(302, { Location: "/#/?oauth_error=login_failed" });
+      response.writeHead(302, {
+        Location: oauthResultLocation(entry, "oauth_error", "login_failed"),
+      });
       response.end();
     }
     return;

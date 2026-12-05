@@ -5,6 +5,7 @@ import { useTheme } from "./hooks/useTheme";
 import { useToast } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { eventsUrl, getToken, onUnauthorized, setToken } from "./lib/auth";
+import { isTauri } from "./lib/api-base";
 import { fetchSetupStatus } from "./lib/api";
 import { Login } from "./pages/Login";
 import { SetupPage } from "./pages/SetupPage";
@@ -55,6 +56,50 @@ export function App() {
       window.history.replaceState(null, "", "#/");
     }
   }, [toast]);
+
+  // APP 版：系统浏览器完成 GitHub 登录后，后端会跳转 aprism://auth/callback，
+  // 这里接收深链并落地令牌。网页版不注册该监听。
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    const apply = (urls: string[] | null): void => {
+      if (disposed || !urls) return;
+      for (const raw of urls) {
+        let parsed: URL;
+        try {
+          parsed = new URL(raw);
+        } catch {
+          continue;
+        }
+        // 只接受约定的 aprism://auth/callback，避免任意深链写入令牌。
+        if (parsed.protocol !== "aprism:" || parsed.host !== "auth") continue;
+        if (parsed.pathname !== "/callback") continue;
+        const oauthToken = parsed.searchParams.get("token");
+        const oauthError = parsed.searchParams.get("oauth_error");
+        if (oauthToken) {
+          setToken(oauthToken);
+          setTokenState(oauthToken);
+          navigate("/");
+        } else if (oauthError) {
+          toast.error(`GitHub 登录失败：${oauthError}`);
+        }
+      }
+    };
+    void import("@tauri-apps/plugin-deep-link")
+      .then(async ({ getCurrent, onOpenUrl }) => {
+        if (disposed) return;
+        unlisten = await onOpenUrl(apply);
+        apply(await getCurrent());
+      })
+      .catch(() => {
+        // 非 Tauri 环境或插件不可用时保持网页版行为。
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [toast, navigate]);
 
   // 令牌失效（任一 API 401）→ 清空会话回到登录页：真正的密码门禁。
   useEffect(() => {

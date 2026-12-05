@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import {
   fetchMe,
   fetchOAuthStatus,
@@ -6,7 +6,8 @@ import {
   loginLocal,
   registerLocal,
 } from "../lib/api";
-import { setToken } from "../lib/auth";
+import { githubLoginHref, setToken } from "../lib/auth";
+import { isTauri } from "../lib/api-base";
 import { useTheme } from "../hooks/useTheme";
 import { MoonIcon, SunIcon } from "../components/icons";
 
@@ -27,6 +28,16 @@ export function Login(props: { onAuthenticated: (token: string) => void }) {
   const [oauthOn, setOauthOn] = useState(false);
   const [setupOn, setSetupOn] = useState(false);
   const { theme, toggle } = useTheme();
+
+  // APP 版：登录页要跳到系统浏览器完成 GitHub 授权，否则 WebView 会被
+  // GitHub 页面顶替，aprism:// 回调也无法交还给应用。
+  const openGithubLogin = (event: MouseEvent<HTMLAnchorElement>): void => {
+    if (!isTauri()) return;
+    event.preventDefault();
+    void import("@tauri-apps/plugin-opener")
+      .then(({ openUrl }) => openUrl(githubLoginHref()))
+      .catch((error: unknown) => setError(`无法打开系统浏览器：${String(error)}`));
+  };
 
   useEffect(() => {
     fetchOAuthStatus()
@@ -112,7 +123,11 @@ export function Login(props: { onAuthenticated: (token: string) => void }) {
         </div>
 
         {oauthOn && mode !== "register" ? (
-          <a className="btn btn-primary btn-block" href="/auth/login">
+          <a
+            className="btn btn-primary btn-block"
+            href={githubLoginHref()}
+            onClick={openGithubLogin}
+          >
             使用 GitHub 登录
           </a>
         ) : null}

@@ -26,6 +26,10 @@ dist-release/
 # ESLint cache
 .eslintcache
 
+# Tauri build outputs（图标与 gen/android 等源码仍会提交）
+apps/web/src-tauri/target/
+apps/web/src-tauri/gen/schemas/
+
 # Packaged artifacts
 *.tgz
 
