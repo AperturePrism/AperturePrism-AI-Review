@@ -83,6 +83,22 @@ describe("通用设置接口的专用键拦截", () => {
     });
   });
 
+  it("拒绝通过 PUT /settings 写入 GitHub App 私钥（必须走加密表单）", async () => {
+    const response = await fetch((await serve()) + "/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        key: "github_app_private_key",
+        value: "-----BEGIN PRIVATE KEY-----",
+      }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      reason: "dedicated_settings_endpoint_required",
+      message: expect.stringContaining("配置 GitHub App"),
+    });
+  });
+
   it("GET /settings 不再返回全局审核规则", async () => {
     state.rows = [];
     const response = await fetch((await serve()) + "/settings");

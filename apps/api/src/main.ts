@@ -138,10 +138,25 @@ async function handleRequest(
     return;
   }
   const webhook = path === "/github/webhook";
-  const limit = webhook ? config.webhookRateLimit : config.apiRateLimit;
+  // 凭据入口（登录/注册/回调/密码/登出）过去完全免限流：可无限爆破密码，且每次
+  // GET /auth/login 都向 oauthStates 写入一个 UUID（无上限、不回收）。只对真正
+  // 承载凭据的端点加紧额度；/auth/me、/auth/sessions 等会话类接口仍共用 api 桶，
+  // 避免把所有 /auth 请求掐死。
+  const credentialEndpoint =
+    path === "/auth/login" ||
+    path === "/auth/register" ||
+    path === "/auth/callback" ||
+    path === "/auth/password" ||
+    path === "/auth/logout";
+  const rateKey = webhook ? "webhook" : credentialEndpoint ? "auth" : "api";
+  const limit = webhook
+    ? config.webhookRateLimit
+    : credentialEndpoint
+      ? config.authRateLimit
+      : config.apiRateLimit;
   if (
-    (!isPublic || webhook) &&
-    rateLimited(`${webhook ? "webhook" : "api"}:${ip}`, limit, Date.now())
+    (!isPublic || webhook || credentialEndpoint) &&
+    rateLimited(`${rateKey}:${ip}`, limit, Date.now())
   ) {
     response.setHeader("retry-after", "60");
     json(response, 429, { status: "error", reason: "rate_limited" }, requestId);

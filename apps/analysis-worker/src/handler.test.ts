@@ -298,6 +298,24 @@ describe("issue analysis handler", () => {
     expect(calls()).toContain("publishFinal");
   });
 
+  it("reports superseded (not completed) when a newer attempt took the slot", async () => {
+    const { services, calls } = makeServices({
+      publishFinal: async () => {
+        calls().push("publishFinal");
+        return "superseded" as const;
+      },
+    });
+    const result = await createIssueAnalysisHandler(services)(
+      leasedTask(),
+      neverAbort,
+    );
+
+    // A dropped result must not be reported as success.
+    expect(result).toEqual({ outcome: "superseded" });
+    expect(calls()).toContain("publishFinal");
+    expect(calls()).not.toContain("recordMemory");
+  });
+
   it("fails with invalid_output and skips the final publish on invalid analysis", async () => {
     const { services, calls } = makeServices({
       analyze: async () => ({

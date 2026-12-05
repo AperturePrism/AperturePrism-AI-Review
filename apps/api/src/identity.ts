@@ -127,10 +127,20 @@ export function extractBearerOrQueryToken(
   const header = request.headers.authorization;
   if (typeof header === "string" && header.startsWith("Bearer "))
     return header.slice(7);
+  // 只有 SSE 需要查询串令牌（EventSource 无法设请求头）。此前对所有路由开放，
+  // 令牌会随 URI 进入 nginx 访问日志与浏览器历史——一次把管理员凭据写进日志。
+  // 收敛到 /events；其余接口仅认 Authorization 头或 HttpOnly 会话 cookie。
   const url = new URL(request.url ?? "/", "http://localhost");
-  const query = url.searchParams.get("token");
-  if (query) return query;
+  if (isEventStreamPath(url.pathname)) {
+    const query = url.searchParams.get("token");
+    if (query) return query;
+  }
   return sessionCookieToken(request);
+}
+
+/** 允许用查询串携带令牌的路径（仅 SSE 及其回放变体）。 */
+function isEventStreamPath(pathname: string): boolean {
+  return pathname === "/events" || pathname.startsWith("/events/");
 }
 
 /**

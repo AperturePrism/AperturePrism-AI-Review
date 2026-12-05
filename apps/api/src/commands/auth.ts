@@ -43,6 +43,11 @@ type OAuthStateEntry = { expiresAt: number; appRedirect?: string };
 
 /** In-memory OAuth `state` → entry, verified in the callback. */
 const oauthStates = new Map<string, OAuthStateEntry>();
+/**
+ * state 表的上界：过期项在写入时清理，超过上限时拒绝新登录。
+ * 此前只写不扫，重复 GET /auth/login 可无限增长内存。
+ */
+const MAX_OAUTH_STATES = 10_000;
 
 /**
  * APP（Tauri 深链）登录完成后允许跳回的回调地址白名单。
@@ -69,6 +74,28 @@ function oauthResultLocation(
     return target.toString();
   }
   return `/#/?${key}=${encodeURIComponent(value)}`;
+}
+
+/** 清掉已过期的 state，返回当前有效条目数。 */
+function pruneOauthStates(now: number): number {
+  for (const [state, entry] of oauthStates) {
+    if (entry.expiresAt <= now) oauthStates.delete(state);
+  }
+  return oauthStates.size;
+}
+
+/** 记入一个新的 state；已达到上界时返回 false，调用方应拒绝本次登录。 */
+function rememberOauthState(
+  state: string,
+  now: number,
+  appRedirect?: string,
+): boolean {
+  if (pruneOauthStates(now) >= MAX_OAUTH_STATES) return false;
+  oauthStates.set(state, {
+    expiresAt: now + 10 * 60 * 1000,
+    ...(appRedirect ? { appRedirect } : {}),
+  });
+  return true;
 }
 
 /**
@@ -117,10 +144,15 @@ export async function handleAuth(
       requestedRedirect && appCallbackAllowlist().has(requestedRedirect)
         ? requestedRedirect
         : undefined;
-    oauthStates.set(state, {
-      expiresAt: Date.now() + 10 * 60 * 1000,
-      ...(appRedirect ? { appRedirect } : {}),
-    });
+    if (!rememberOauthState(state, Date.now(), appRedirect)) {
+      json(
+        response,
+        429,
+        { status: "error", reason: "too_many_oauth_attempts" },
+        requestId,
+      );
+      return;
+    }
     const { clientId } = currentOAuth();
     const redirectUri = oauthRedirectUri(request);
     const authorizeUrl =

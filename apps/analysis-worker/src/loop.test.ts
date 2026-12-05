@@ -122,6 +122,26 @@ describe("publication ownership handshake", () => {
     ).toHaveLength(1);
   });
 
+  it("emits superseded and does not complete when a newer attempt took the slot", async () => {
+    const target = engine();
+    const { events, onEvent } = collector();
+    await runOnce({
+      engine: target.operations,
+      handler: async () => ({ outcome: "superseded" }),
+      heartbeatIntervalMs: 60_000,
+      idleDelayMs: 0,
+      shutdownSignal: neverAbort,
+      onEvent,
+    });
+    expect(target.calls()).toEqual(["claim", "start"]);
+    expect(target.calls()).not.toContain("complete");
+    expect(target.calls()).not.toContain("fail");
+    expect(events).toEqual([
+      { type: "claimed", taskId: "task-1", attemptNumber: 1 },
+      { type: "superseded", taskId: "task-1" },
+    ]);
+  });
+
   it("aborts a refused publication lease without publishing, failing, or completing the stale task", async () => {
     const target = engine({ beginPublishing: async () => false });
     const { events, onEvent } = collector();

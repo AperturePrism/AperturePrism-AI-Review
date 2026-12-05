@@ -24,6 +24,7 @@ interface UpdateAttempt {
 const POLL_INTERVAL_MS = 3_000;
 const VERIFY_TIMEOUT_MS = 3 * 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
+const PRERELEASE_STORAGE_KEY = "apertureprism.update.prerelease";
 // 允许 -beta/-rc 预发布后缀，否则灰度版本会被当成未知版本。
 const VERSION_TAG = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const version = (value: string | null | undefined) =>
@@ -53,6 +54,13 @@ export function UpdatePanel() {
   const toast = useToast();
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [metadataFresh, setMetadataFresh] = useState(false);
+  const [includePrerelease, setIncludePrerelease] = useState(() => {
+    try {
+      return localStorage.getItem(PRERELEASE_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
   const [history, setHistory] = useState<UpdateHistoryEntry[]>([]);
   const [currentVersion, setCurrentVersion] = useState<string | null>(null);
   const [serverBusy, setServerBusy] = useState<boolean | undefined>();
@@ -66,6 +74,7 @@ export function UpdatePanel() {
   const [stageLabel, setStageLabel] = useState("");
   const [logsOpen, setLogsOpen] = useState(false);
   const mounted = useRef(false);
+  const prereleaseRef = useRef(includePrerelease);
   const attemptRef = useRef<UpdateAttempt | null>(null);
   const statusRequest = useRef<AbortController | null>(null);
   const checkRequest = useRef<AbortController | null>(null);
@@ -84,7 +93,7 @@ export function UpdatePanel() {
     const controller = new AbortController();
     statusRequest.current = controller;
     try {
-      const next = await fetchUpdateStatus(controller.signal);
+      const next = await fetchUpdateStatus(controller.signal, prereleaseRef.current);
       if (!mounted.current || controller.signal.aborted) return;
       setStatus(next);
       setMetadataFresh(true);
@@ -136,6 +145,19 @@ export function UpdatePanel() {
     ]);
     if (mounted.current && !controller.signal.aborted) setChecking(false);
   }, [observeProgress, refreshStatus, startVerification, toast]);
+
+  const togglePrerelease = () => {
+    const next = !prereleaseRef.current;
+    prereleaseRef.current = next;
+    setIncludePrerelease(next);
+    try {
+      localStorage.setItem(PRERELEASE_STORAGE_KEY, String(next));
+    } catch {
+      // 隐私模式下仍允许当前会话切换，只是不持久化。
+    }
+    setMetadataFresh(false);
+    void check();
+  };
 
   useEffect(() => {
     mounted.current = true;
@@ -395,6 +417,24 @@ export function UpdatePanel() {
         >
           {phase === "verifying" ? "确认运行版本中…" : phase === "applying" ? "更新中…" : "更新到最新"}
         </button>
+      </div>
+      <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={includePrerelease}
+          aria-label="获取预发布版本"
+          className="switch"
+          data-on={includePrerelease ? "true" : "false"}
+          disabled={updating || inProgress}
+          onClick={togglePrerelease}
+        >
+          <span className="switch-knob" />
+        </button>
+        <span style={{ fontSize: 13 }}>获取预发布版本</span>
+        <span className="faint" style={{ fontSize: 12 }}>
+          {includePrerelease ? "已开启，检查 beta、rc 等版本" : "已关闭，仅检查正式版"}
+        </span>
       </div>
       {message ? (
         <p className="faint" role="status" style={{ margin: "8px 0 0", fontSize: 12 }}>{message}</p>

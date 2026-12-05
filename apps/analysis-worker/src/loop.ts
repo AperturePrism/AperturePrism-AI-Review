@@ -3,6 +3,14 @@ import type { LeasedTask } from "../../../packages/domain/src/index.js";
 export type WorkerTaskOutcome =
   | { outcome: "completed" }
   | {
+      /**
+       * 本次尝试的占位评论已被同一 Issue 更新的尝试接管（pendingAttemptId
+       * 槽被覆盖），最终发布被守卫拒绝。这不是成功也不是失败：不写结果、
+       * 不宣称 completed，由更新的尝试负责产出最终结果。
+       */
+      outcome: "superseded";
+    }
+  | {
       outcome: "failed";
       errorCategory: string;
       /** 可选的失败细节（如契约校验失败的字段），会写入 task_events。 */
@@ -71,6 +79,7 @@ export type WorkerEvent =
   | { type: "claimed"; taskId: string; attemptNumber: number }
   | { type: "idle" }
   | { type: "completed"; taskId: string }
+  | { type: "superseded"; taskId: string }
   | { type: "failed"; taskId: string; errorCategory: string; error?: string }
   | { type: "lease_lost"; taskId: string }
   | { type: "shutdown" };
@@ -228,6 +237,16 @@ export async function runOnce(options: WorkerLoopOptions): Promise<boolean> {
           ? {}
           : { error: result.errorMessage }),
       });
+      return true;
+    }
+
+    controller.signal.throwIfAborted();
+    // 被同一 Issue 更新的尝试接管：占位评论槽已被覆盖，本次结果不应发布。
+    // 既不写结果也不标 completed，交给更新的尝试产出最终结果，避免「结果被
+    // 静默丢弃却显示成功」。这里不推进任何状态（结束本尝试，任务由后续尝试/
+    // 回收机制处理），只发事件供日志与界面判断。
+    if (result.outcome === "superseded") {
+      onEvent?.({ type: "superseded", taskId: task.id });
       return true;
     }
 
