@@ -68,9 +68,9 @@
 
     <div class="container">
       <div class="chlog__meta mono">
-        <span>当前最新 <strong>v1.3.0-beta.10</strong></span>
+        <span>当前最新 <strong>app-v4</strong></span>
         <i></i>
-        <span>共 138 个版本</span>
+        <span>共 141 个版本</span>
         <i></i>
         <span>起始 2026-08-19 21:29</span>
       </div>
@@ -78,11 +78,35 @@
       <div class="timeline" id="timeline">
         <details class="ver" open data-latest="">
           <summary>
+            <span class="ver__tag">app-v4</span>
+            <span class="ver__date mono">1970-01-01 08:00</span>
+            <span class="ver__count mono">0 项</span>
+          </summary>
+          <ul class="ver__items"><li class='cl-misc'><span class='cl-tag'>chore</span><span>构建 / 发布调整</span></li></ul>
+        </details>
+        <details class="ver" open>
+          <summary>
+            <span class="ver__tag">app-v3</span>
+            <span class="ver__date mono">1970-01-01 08:00</span>
+            <span class="ver__count mono">0 项</span>
+          </summary>
+          <ul class="ver__items"><li class='cl-misc'><span class='cl-tag'>chore</span><span>构建 / 发布调整</span></li></ul>
+        </details>
+        <details class="ver" open>
+          <summary>
             <span class="ver__tag">v1.3.0-beta.10</span>
             <span class="ver__date mono">2026-12-05 18:24</span>
-            <span class="ver__count mono">3 项</span>
+            <span class="ver__count mono">20 项</span>
           </summary>
-          <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>修复提权/令牌泄露等审计发现，并更正 QQ 机器人端口</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>支持可选的预发布版本更新 (#179)</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>自动更新官网更新日志页（2026-11-28）</span></li></ul>
+          <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; [!WARNING]</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; **安全更新：建议所有部署尽快升级，并轮换 `WEBUI_API_TOKEN`。**</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; 本版修复了一个**远程提权**漏洞：在启用 GitHub OAuth 且未设置 `WEBUI_API_TOKEN`（开放模式）的部署中，公开的引导接口可能被未认证的请求利用来创建管理员账号。**此前的版本均受影响**；升级到本版后该入口即关闭。由于旧版本存续期间该漏洞可能已被利用，强烈建议升级后立即**更换 `WEBUI_API_TOKEN`**，并在「访问审计」中核查异常的管理员创建/登录记录。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>安全修复</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **修复 `/auth/register` 提权**：引导判据改为「系统尚无任何用户」。此前只判「有无带密码的管理员」，OAuth 首次登录创建的管理员不含本地密码、不被计入，导致仅启用 OAuth 的部署里该公开接口常开，可被未认证请求利用创建管理员。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **修复 `/setup/status` 令牌泄露**：管理员令牌仅在「无用户且从未初始化」时回传，避免迁移后策略不足的实例把令牌明文暴露给未认证调用者。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **登录/注册/回调限流与 OAuth state 回收**：对凭据端点单独限流（`AUTH_RATE_LIMIT`，默认 20 次/分钟）；OAuth state 加上界与过期清理，杜绝密码爆破与无界内存增长。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **修正客户端 IP 取值**：`clientIp` 改取 `X-Forwarded-For` 最右可信跳数（`TRUST_PROXY_HOPS`，默认 1），不再信任最左端可伪造段；nginx 改为覆盖而非追加转发头。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **GitHub App 私钥强制加密入库**：私钥只能经专用表单保存，通用 `PUT /settings` 拒绝，避免明文落库。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **令牌不再进入访问日志**：查询串令牌仅对 `/events` 生效。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>其他修复</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **并发分析结果不再被静默丢弃**：同一 Issue 的更新尝试接管占位评论时，旧尝试标记为 `superseded` 而非 `completed`。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **QQ 机器人默认端口**：`QQ_BOT_API_BASE_URL` 默认由 `3300` 更正为 `30001`，与新装部署一致。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>```</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>修复提权/令牌泄露等审计发现，并更正 QQ 机器人端口</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>支持可选的预发布版本更新 (#179)</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>自动更新官网更新日志页（2026-11-28）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>```</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>升级方式</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版为**预发布版本**，需在「版本与更新」面板打开「获取预发布版本」开关后更新，或手动指定标签 `--target v1.3.0-beta.10`。升级后请**轮换 `WEBUI_API_TOKEN`**。</span></li></ul>
+        </details>
+        <details class="ver" open>
+          <summary>
+            <span class="ver__tag">app-v1.3.0-beta.10</span>
+            <span class="ver__date mono">2026-12-05 23:50</span>
+            <span class="ver__count mono">0 项</span>
+          </summary>
+          <ul class="ver__items"><li class='cl-misc'><span class='cl-tag'>chore</span><span>构建 / 发布调整</span></li></ul>
         </details>
         <details class="ver" open>
           <summary>
@@ -148,7 +172,7 @@
           </summary>
           <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>对齐 diff 预算与降级标记的断言</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>web 构建阶段复制根 tsconfig.package.json</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>对齐跨批次任务去重键的集成测试</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>收紧全局规则与模型账户的管理员边界</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>加固自动合并重试、批次幂等与检查判定</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>修复已有账号模型获取并集中管理全局审核规则</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>修复 workbench 报告测试在 jsdom 下的 Blob 跨 realm 读取失败</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>add checked auto-merge and multi-select review batches</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>verify running target before reporting update success</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>将归并后的规则与知识正确回灌分析摘要</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>避免把旧版本镜像报告为可用更新</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>按完整 UTF-8 行解析更新脚本日志</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>保留系统主题跟随并仅持久化主动选择</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>隔离 SSE 地址与重连实例的状态</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>统一会话到期瞬间的失效与清理边界</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>按登录身份隔离 GET 缓存和迟到响应</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>忽略重连重放的已应用任务事件</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>原子恢复备份中的设置与模型策略</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>隔离指标快照与内部时长桶</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>校验供应商响应与工具调用结构</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>启动时校验模型供应商 HTTP 地址</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>统计失败专家已消耗的用量与尝试</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>拒绝使用空白证据支撑高等级判断</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>强制兑现调用超时与取消边界</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>执行 diff 总 token 预算并保留预算配置</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>持久化工具调用和修复后的审查结果</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>无效行内锚点重试时保留审查结论</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>用 PR head SHA 预读变更文件</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>保留 diff 内类似路径头的代码行</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>保留带作用域包名避免错误信号重合</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>正确遵守零评论上下文预算</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>校验嵌入响应并按输入索引排列向量</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>让图片下载超时覆盖响应体读取</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>将任务取消信号传递到判断修复调用</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>合并并发令牌刷新并允许失败后重试</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>校验数值字段避免生成错误消息身份</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>分页读取安装可访问的全部仓库</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>拒绝命令表原型链上的伪命令</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>识别 HTTP 成功响应中的动作失败</span></li></ul>
         </details>
-        <details class="ver" open>
+        <details class="ver">
           <summary>
             <span class="ver__tag">v1.2.17</span>
             <span class="ver__date mono">2026-11-13 21:20</span>
@@ -156,7 +180,7 @@
           </summary>
           <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>补充 GitHub 评论指令说明（/analyze、/review、/help）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>cover manual retry response compatibility</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>自动更新官网更新日志页（2026-11-13）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>add global review rules in web settings</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>show saved credential state when editing models</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>requeue failed manual PR review triggers</span></li></ul>
         </details>
-        <details class="ver" open>
+        <details class="ver">
           <summary>
             <span class="ver__tag">v1.2.16</span>
             <span class="ver__date mono">2026-11-13 20:15</span>
@@ -164,7 +188,7 @@
           </summary>
           <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>持久化重试终态收尾并限制崩溃重试</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>新增 CNB 国内仓库入口与国内安装通道</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>ci(changelog): 固定 checkout 到 main 并显式推 HEAD:main，修复 release 触发时 detached HEAD 无法提交</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>ci(cnb): 新增 v* 标签构建流水线，推送 8 个服务镜像到 CNB 制品库（国内源）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>自动更新官网更新日志页（2026-11-11）</span></li></ul>
         </details>
-        <details class="ver" open>
+        <details class="ver">
           <summary>
             <span class="ver__tag">v1.2.15</span>
             <span class="ver__date mono">2026-11-12 01:08</span>
