@@ -22,13 +22,33 @@ export function apiUrl(path: string): string {
 
 /**
  * 让现有相对路径调用（fetch("/tasks") 等）在 APP 版自动指向公网后端。
- * 只在配置了 VITE_API_BASE_URL 时接管；网页版不修改原生 fetch。
+ * 网页版（未配置 VITE_API_BASE_URL）是明确的 no-op，原生 fetch 不被替换。
+ * 字符串、同源 URL、同源 Request 三种入参都会改写；其它地址保持原样。
  */
 export function installApiBaseFetch(): void {
   if (!API_BASE_URL || typeof window === "undefined") return;
   const nativeFetch = window.fetch.bind(window);
-  window.fetch = (input, init) => {
-    if (typeof input === "string") return nativeFetch(apiUrl(input), init);
-    return nativeFetch(input, init);
-  };
+  window.fetch = (input, init) =>
+    nativeFetch(rewriteRequestInput(input), init);
+}
+
+function rewriteRequestInput(input: RequestInfo | URL): RequestInfo | URL {
+  if (typeof input === "string")
+    return input.startsWith("/") ? apiUrl(input) : input;
+  if (input instanceof URL) {
+    const path = sameOriginPath(input);
+    return path ? apiUrl(path) : input;
+  }
+  if (typeof Request !== "undefined" && input instanceof Request) {
+    const path = sameOriginPath(new URL(input.url));
+    // Request 里的 url 已被解析成同源绝对地址；换成后端地址并保留其余字段。
+    return path ? new Request(apiUrl(path), input) : input;
+  }
+  return input;
+}
+
+/** 同源绝对地址还原成以 "/" 开头的路径；跨域地址返回 null。 */
+function sameOriginPath(url: URL): string | null {
+  if (url.origin !== window.location.origin) return null;
+  return `${url.pathname}${url.search}${url.hash}`;
 }

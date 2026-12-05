@@ -4,7 +4,7 @@ import { navigate, tabOf, useHashRoute } from "./hooks/useHash";
 import { useTheme } from "./hooks/useTheme";
 import { useToast } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { eventsUrl, getToken, onUnauthorized, setToken } from "./lib/auth";
+import { eventsUrl, exchangeAppOAuthCode, getToken, onUnauthorized, setToken } from "./lib/auth";
 import { isTauri } from "./lib/api-base";
 import { fetchSetupStatus } from "./lib/api";
 import { Login } from "./pages/Login";
@@ -28,6 +28,8 @@ export function App() {
   // Install state: `null` = still probing; `false` = not initialized (wizard
   // is public); `true` = already installed (wizard requires auth / is hidden).
   const [setupInstalled, setSetupInstalled] = useState<boolean | null>(null);
+  // 同一 code 可能同时来自 getCurrent() 与 onOpenUrl，只兑换一次。
+  const handledDeepLinkCodes = useRef<Set<string>>(new Set());
 
   // On the setup route, decide whether the wizard may be shown without auth.
   // A fresh install keeps it public; once initialized it must be gated behind
@@ -75,12 +77,21 @@ export function App() {
         // 只接受约定的 aprism://auth/callback，避免任意深链写入令牌。
         if (parsed.protocol !== "aprism:" || parsed.host !== "auth") continue;
         if (parsed.pathname !== "/callback") continue;
-        const oauthToken = parsed.searchParams.get("token");
+        const exchangeCode = parsed.searchParams.get("code");
         const oauthError = parsed.searchParams.get("oauth_error");
-        if (oauthToken) {
-          setToken(oauthToken);
-          setTokenState(oauthToken);
-          navigate("/");
+        if (exchangeCode) {
+          if (handledDeepLinkCodes.current.has(exchangeCode)) continue;
+          handledDeepLinkCodes.current.add(exchangeCode);
+          // 深链只有一次性 code：用本机 PKCE verifier 换取会话令牌。
+          void exchangeAppOAuthCode(exchangeCode)
+            .then((sessionToken) => {
+              setToken(sessionToken);
+              setTokenState(sessionToken);
+              navigate("/");
+            })
+            .catch((error: unknown) => {
+              toast.error(`GitHub 登录失败：${String(error)}`);
+            });
         } else if (oauthError) {
           toast.error(`GitHub 登录失败：${oauthError}`);
         }

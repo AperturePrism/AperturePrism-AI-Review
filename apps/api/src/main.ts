@@ -45,6 +45,7 @@ const publicPaths = new Set([
   "/auth/status",
   "/auth/login",
   "/auth/callback",
+  "/auth/exchange",
   "/auth/register",
   "/setup/status",
 ]);
@@ -67,7 +68,8 @@ function corsOrigin(request: IncomingMessage): string | null {
   const extra = (process.env.CORS_ALLOWED_ORIGINS ?? "")
     .split(",")
     .map((item) => item.trim())
-    .filter(Boolean);
+    // 只接受逐一登记的来源；"*" 不是合法 Origin，也绝不当作通配。
+    .filter((item) => item.length > 0 && item !== "*");
   return TAURI_ORIGINS.has(origin) || extra.includes(origin) ? origin : null;
 }
 
@@ -85,24 +87,34 @@ async function handleRequest(
   const requestLogger = withCorrelation(logger, { requestId });
   const path = new URL(request.url ?? "/", "http://localhost").pathname;
   const ip = clientIp(request);
-  // APP 版跨域访问：先写 CORS 头，预检请求直接放行，不再进入鉴权。
+  // APP 版跨域访问：先写 CORS 头；预检单独计数后再放行，避免无限 OPTIONS 绕过限流。
   const allowedOrigin = corsOrigin(request);
   if (allowedOrigin) {
     response.setHeader("access-control-allow-origin", allowedOrigin);
     response.setHeader("vary", "origin");
-    response.setHeader("access-control-allow-credentials", "true");
     response.setHeader(
       "access-control-allow-headers",
       "authorization, content-type, accept, x-request-id",
     );
+    // 只放行前端实际使用的方法；APP 用 Bearer 令牌，不需要 credentials。
     response.setHeader(
       "access-control-allow-methods",
-      "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+      "GET, POST, PUT, DELETE, OPTIONS",
     );
     response.setHeader("access-control-max-age", "600");
     if (request.method === "OPTIONS") {
-      response.writeHead(204);
-      response.end();
+      if (rateLimited(`cors:${ip}`, config.apiRateLimit, Date.now())) {
+        response.setHeader("retry-after", "60");
+        json(
+          response,
+          429,
+          { status: "error", reason: "rate_limited" },
+          requestId,
+        );
+      } else {
+        response.writeHead(204);
+        response.end();
+      }
       return;
     }
   }
@@ -146,6 +158,7 @@ async function handleRequest(
     path === "/auth/login" ||
     path === "/auth/register" ||
     path === "/auth/callback" ||
+    path === "/auth/exchange" ||
     path === "/auth/password" ||
     path === "/auth/logout";
   const rateKey = webhook ? "webhook" : credentialEndpoint ? "auth" : "api";

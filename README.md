@@ -386,6 +386,17 @@ docker/
   Dockerfile / nginx.conf / docker-compose.{dev,prod}.yml
 ```
 
+## 桌面 / 移动 APP（Tauri）
+
+`apps/web/src-tauri` 提供 Windows / macOS / Android 安装包壳，直接加载 `apps/web` 的构建产物，与网页版共用同一份前端。
+
+- **先配置后端地址**：构建时设置 `VITE_API_BASE_URL=https://你的后端域名`。APP 没有 Vite 代理，必须能跨域访问该地址。
+- **Windows**：`cd apps/web && npm run app:build`，产物在 `apps/web/src-tauri/target/release/bundle`。
+- **Android**：先 `npm run tauri -- android init`，再 `npm run app:android`（需 JDK + Android SDK）。
+- **macOS**：使用 GitHub Actions 的「Tauri App」工作流，或在本机 macOS 上构建。
+- 安装包在构建期绑定 `VITE_API_BASE_URL`；自托管用户需要用自己后端的地址重新构建，或使用官方托管入口。
+- APP 内 GitHub 登录会跳系统浏览器，完成后通过 `aprism://auth/callback` 深链回跳；深链只携带一次性 code，会话令牌由 APP 使用 PKCE verifier 兑换。
+
 ## 说明与边界
 
 - **Telegram Bot 不属于本项目范围**。

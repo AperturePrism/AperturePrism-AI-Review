@@ -52,6 +52,8 @@ jobs:
           VITE_API_BASE_URL: ${{ secrets.APERTUREPRISM_API_BASE_URL }}
         with:
           projectPath: apps/web
+          # 打 tag 时先创建草稿 Release，避免未审的安装包直接对外发布。
+          releaseDraft: true
 
       - uses: actions/upload-artifact@v4
         with:

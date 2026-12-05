@@ -6,7 +6,7 @@ import {
   loginLocal,
   registerLocal,
 } from "../lib/api";
-import { githubLoginHref, setToken } from "../lib/auth";
+import { beginAppOAuth, githubLoginHref, setToken } from "../lib/auth";
 import { isTauri } from "../lib/api-base";
 import { useTheme } from "../hooks/useTheme";
 import { MoonIcon, SunIcon } from "../components/icons";
@@ -30,12 +30,15 @@ export function Login(props: { onAuthenticated: (token: string) => void }) {
   const { theme, toggle } = useTheme();
 
   // APP 版：登录页要跳到系统浏览器完成 GitHub 授权，否则 WebView 会被
-  // GitHub 页面顶替，aprism:// 回调也无法交还给应用。
+  // GitHub 页面顶替，aprism:// 回调也无法交还给应用。发起前生成 PKCE，
+  // 深链只回传一次性 code，会话令牌由 APP 兑换得到。
   const openGithubLogin = (event: MouseEvent<HTMLAnchorElement>): void => {
     if (!isTauri()) return;
     event.preventDefault();
-    void import("@tauri-apps/plugin-opener")
-      .then(({ openUrl }) => openUrl(githubLoginHref()))
+    void beginAppOAuth()
+      .then((url) =>
+        import("@tauri-apps/plugin-opener").then(({ openUrl }) => openUrl(url)),
+      )
       .catch((error: unknown) => setError(`无法打开系统浏览器：${String(error)}`));
   };
 
