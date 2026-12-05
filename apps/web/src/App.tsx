@@ -5,9 +5,10 @@ import { useTheme } from "./hooks/useTheme";
 import { useToast } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { eventsUrl, exchangeAppOAuthCode, getToken, onUnauthorized, setToken } from "./lib/auth";
-import { isTauri } from "./lib/api-base";
+import { isTauri, hasApiBase } from "./lib/api-base";
 import { fetchSetupStatus } from "./lib/api";
 import { Login } from "./pages/Login";
+import { ServerSetup } from "./pages/ServerSetup";
 import { SetupPage } from "./pages/SetupPage";
 import { NAV, renderConsolePage, routeGroupTitle } from "./lib/navigation";
 export { NAV, routeGroupTitle } from "./lib/navigation";
@@ -129,6 +130,12 @@ export function App() {
       }}
     />
   );
+
+  // APP 版必须先确定后端地址：没有同源反代，未配置时所有请求都会失败。
+  // 用户填写后 reload，让 installApiBaseFetch 与各请求按新地址生效。
+  if (isTauri() && !hasApiBase()) {
+    return <ServerSetup />;
+  }
 
   if (showSetup) {
     if (setupInstalled === null) return null; // probing install state
