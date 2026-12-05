@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "AperturePrism 桌面/移动端默认能力：深链回跳与外部浏览器登录",
+  "windows": ["main"],
+  "permissions": ["core:default", "deep-link:default", "opener:default"]
+}

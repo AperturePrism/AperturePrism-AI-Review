@@ -34,31 +34,115 @@ import {
 import { oauthConfigured, currentOAuth } from "../preferences.js";
 import { database } from "../runtime.js";
 import { json, readBody, clientIp } from "../utils/http.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { type IncomingMessage, type ServerResponse } from "node:http";
 
 // 7 days
-/** In-memory OAuth `state` → expiry, verified in the callback. */
-const oauthStates = new Map<string, number>();
+/** OAuth state 条目：过期时间 + 登录完成后可选的 APP 深链回调地址与 PKCE challenge。 */
+type OAuthStateEntry = {
+  expiresAt: number;
+  appRedirect?: string;
+  codeChallenge?: string;
+};
+
+/** In-memory OAuth `state` → entry, verified in the callback. */
+const oauthStates = new Map<string, OAuthStateEntry>();
 /**
  * state 表的上界：过期项在写入时清理，超过上限时拒绝新登录。
  * 此前只写不扫，重复 GET /auth/login 可无限增长内存。
  */
 const MAX_OAUTH_STATES = 10_000;
 
+/** APP 深链只携带一次性授权码，换取会话令牌后立即作废。 */
+type OAuthExchangeEntry = {
+  sessionToken: string;
+  codeChallenge: string;
+  expiresAt: number;
+};
+
+const oauthExchangeCodes = new Map<string, OAuthExchangeEntry>();
+const OAUTH_EXCHANGE_TTL_MS = 60_000;
+const MAX_OAUTH_EXCHANGE_CODES = 5_000;
+/** PKCE verifier/challenge 都是 base64url 编码，长度 43–128。 */
+const PKCE_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
+
+/**
+ * APP（Tauri 深链）登录完成后允许跳回的回调地址白名单。
+ * 必须精确登记 scheme://host/path；不接受前缀、通配或运行时拼接。
+ * 默认只放行 AperturePrism 自己的协议，部署方可用
+ * OAUTH_APP_REDIRECT_URIS 追加（逗号分隔），未登记地址一律忽略。
+ */
+function appCallbackAllowlist(): Set<string> {
+  const extra = (process.env.OAUTH_APP_REDIRECT_URIS ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return new Set(["aprism://auth/callback", ...extra]);
+}
+
+/** 登录结果落点：APP 深链带回一次性 code，网页版保持原有 hash 路由。 */
+function oauthResultLocation(
+  entry: OAuthStateEntry,
+  key: "token" | "code" | "oauth_error",
+  value: string,
+): string {
+  if (entry.appRedirect) {
+    const target = new URL(entry.appRedirect);
+    target.searchParams.set(key, value);
+    return target.toString();
+  }
+  return `/#/?${key}=${encodeURIComponent(value)}`;
+}
+
 /** 清掉已过期的 state，返回当前有效条目数。 */
 function pruneOauthStates(now: number): number {
-  for (const [state, exp] of oauthStates) {
-    if (exp <= now) oauthStates.delete(state);
+  for (const [state, entry] of oauthStates) {
+    if (entry.expiresAt <= now) oauthStates.delete(state);
   }
   return oauthStates.size;
 }
 
-/** 记入一个新的 state；已达到上界时返回 null，调用方应拒绝本次登录。 */
-function rememberOauthState(state: string, now: number): boolean {
+/** 记入一个新的 state；已达到上界时返回 false，调用方应拒绝本次登录。 */
+function rememberOauthState(
+  state: string,
+  now: number,
+  appRedirect?: string,
+  codeChallenge?: string,
+): boolean {
   if (pruneOauthStates(now) >= MAX_OAUTH_STATES) return false;
-  oauthStates.set(state, now + 10 * 60 * 1000);
+  oauthStates.set(state, {
+    expiresAt: now + 10 * 60 * 1000,
+    ...(appRedirect ? { appRedirect } : {}),
+    ...(codeChallenge ? { codeChallenge } : {}),
+  });
   return true;
+}
+
+/** 登记一次性授权码；顺手清理过期项，超过上界时拒绝。 */
+function issueExchangeCode(
+  codeChallenge: string,
+  sessionToken: string,
+): string | null {
+  const now = Date.now();
+  for (const [code, entry] of oauthExchangeCodes) {
+    if (entry.expiresAt <= now) oauthExchangeCodes.delete(code);
+  }
+  if (oauthExchangeCodes.size >= MAX_OAUTH_EXCHANGE_CODES) return null;
+  const code = randomUUID();
+  oauthExchangeCodes.set(code, {
+    sessionToken,
+    codeChallenge,
+    expiresAt: now + OAUTH_EXCHANGE_TTL_MS,
+  });
+  return code;
+}
+
+/** 取出并立即删除授权码：同一个 code 只能尝试一次，防重放。 */
+function takeExchangeCode(code: string): OAuthExchangeEntry | undefined {
+  const entry = oauthExchangeCodes.get(code);
+  oauthExchangeCodes.delete(code);
+  if (!entry || entry.expiresAt < Date.now()) return undefined;
+  return entry;
 }
 
 /**
@@ -101,7 +185,36 @@ export async function handleAuth(
       return;
     }
     const state = randomUUID();
-    if (!rememberOauthState(state, Date.now())) {
+    // APP 版会显式请求深链回调；只接受白名单内的地址，防止开放重定向。
+    const requestedRedirect = url.searchParams.get("redirect_uri")?.trim();
+    const appRedirect =
+      requestedRedirect && appCallbackAllowlist().has(requestedRedirect)
+        ? requestedRedirect
+        : undefined;
+    // 深链只回传一次性 code，APP 必须带 S256 PKCE challenge 才能换取令牌。
+    const requestedChallenge = url.searchParams.get("code_challenge")?.trim() ?? "";
+    const challengeMethod =
+      url.searchParams.get("code_challenge_method") ?? "S256";
+    if (
+      appRedirect &&
+      (challengeMethod !== "S256" || !PKCE_PATTERN.test(requestedChallenge))
+    ) {
+      json(
+        response,
+        400,
+        { status: "error", reason: "pkce_required" },
+        requestId,
+      );
+      return;
+    }
+    if (
+      !rememberOauthState(
+        state,
+        Date.now(),
+        appRedirect,
+        appRedirect ? requestedChallenge : undefined,
+      )
+    ) {
       json(
         response,
         429,
@@ -124,8 +237,8 @@ export async function handleAuth(
   if (path === "/auth/callback") {
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state");
-    const exp = state ? oauthStates.get(state) : undefined;
-    if (!state || exp === undefined || exp < Date.now()) {
+    const entry = state ? oauthStates.get(state) : undefined;
+    if (!state || !entry || entry.expiresAt < Date.now()) {
       oauthStates.delete(state ?? "");
       response.writeHead(302, { Location: "/#/?oauth_error=bad_state" });
       response.end();
@@ -133,7 +246,9 @@ export async function handleAuth(
     }
     oauthStates.delete(state);
     if (!code) {
-      response.writeHead(302, { Location: "/#/?oauth_error=missing_code" });
+      response.writeHead(302, {
+        Location: oauthResultLocation(entry, "oauth_error", "missing_code"),
+      });
       response.end();
       return;
     }
@@ -178,18 +293,106 @@ export async function handleAuth(
         expiresAt: new Date(Date.now() + SESSION_TTL_MS),
         ...browserFingerprint(request),
       });
+      if (entry.appRedirect) {
+        // 深链只带短时效一次性 code；长期会话令牌留在服务端，由 APP 用
+        // PKCE verifier 调用 /auth/exchange 换取，避免令牌进入 URL/系统日志。
+        const exchangeCode = issueExchangeCode(
+          entry.codeChallenge ?? "",
+          session,
+        );
+        response.writeHead(302, {
+          Location: exchangeCode
+            ? oauthResultLocation(entry, "code", exchangeCode)
+            : oauthResultLocation(entry, "oauth_error", "exchange_unavailable"),
+        });
+        response.end();
+        return;
+      }
       response.writeHead(302, {
-        Location: `/#/?token=${encodeURIComponent(session)}`,
+        Location: oauthResultLocation(entry, "token", session),
       });
       response.end();
     } catch {
-      response.writeHead(302, { Location: "/#/?oauth_error=login_failed" });
+      response.writeHead(302, {
+        Location: oauthResultLocation(entry, "oauth_error", "login_failed"),
+      });
       response.end();
     }
     return;
   }
 
   json(response, 404, { status: "error", reason: "not_found" }, requestId);
+}
+
+/**
+ * APP 深链登录兑换：用一次性 code + PKCE verifier 换取会话令牌。
+ * code 60 秒过期、只可用一次；verifier 只存在 APP 本地，scheme 被抢也无法兑换。
+ */
+export async function handleAuthExchange(
+  request: IncomingMessage,
+  response: ServerResponse,
+  requestId: string,
+): Promise<void> {
+  if (request.method !== "POST") {
+    json(
+      response,
+      405,
+      { status: "error", reason: "method_not_allowed" },
+      requestId,
+    );
+    return;
+  }
+  let body: Record<string, unknown>;
+  try {
+    body = parseJsonObject(await readBody(request));
+  } catch {
+    json(
+      response,
+      400,
+      { status: "error", reason: "invalid_request" },
+      requestId,
+    );
+    return;
+  }
+  const code = typeof body.code === "string" ? body.code : "";
+  const verifier =
+    typeof body.code_verifier === "string" ? body.code_verifier : "";
+  if (!PKCE_PATTERN.test(verifier)) {
+    json(
+      response,
+      400,
+      { status: "error", reason: "invalid_request" },
+      requestId,
+    );
+    return;
+  }
+  const entry = takeExchangeCode(code);
+  if (!entry) {
+    json(
+      response,
+      400,
+      { status: "error", reason: "invalid_code" },
+      requestId,
+    );
+    return;
+  }
+  const expected = Buffer.from(
+    createHash("sha256").update(verifier).digest("base64url"),
+  );
+  const actual = Buffer.from(entry.codeChallenge);
+  if (
+    expected.length !== actual.length ||
+    !timingSafeEqual(expected, actual)
+  ) {
+    json(
+      response,
+      400,
+      { status: "error", reason: "invalid_code" },
+      requestId,
+    );
+    return;
+  }
+  json(response, 200, { token: entry.sessionToken }, requestId);
 }
 
 /** Personal settings: GET current user, PUT display name. */
@@ -618,6 +821,7 @@ export const routes = [
   { path: "/auth/login", methods: ["GET"], handle: handleAuth },
   { path: "/auth/login", methods: ["POST"], handle: handleLocalAuth },
   { path: "/auth/callback", methods: ["GET"], handle: handleAuth },
+  { path: "/auth/exchange", methods: ["POST"], handle: handleAuthExchange },
   { path: "/auth/register", handle: handleLocalAuth },
   { path: "/auth/logout", handle: handleLocalAuth },
   { path: "/auth/password", handle: handleLocalAuth },

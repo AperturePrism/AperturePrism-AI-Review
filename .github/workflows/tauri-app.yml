@@ -1,0 +1,81 @@
+name: Tauri App
+
+# APP 安装包构建：Windows 可直接在本机构建，macOS 需要 macOS runner 才能产出 .dmg。
+# 触发：手动 workflow_dispatch，或推送 app-v* 标签。
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "app-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - macos-latest
+          - windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/web/src-tauri -> target
+
+      - name: Install frontend dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      # 未配置后端地址时 APP 会构建成功但所有请求打到 WebView 源地址而全部失败
+      # （绿构建、坏产物）。这里直接让作业失败，避免发出连不上后端的空壳。
+      - name: Require backend base URL
+        run: |
+          if [ -z "${{ secrets.APERTUREPRISM_API_BASE_URL }}" ]; then
+            echo "::error::仓库未配置 Secrets.APERTUREPRISM_API_BASE_URL —— APP 将无法连接后端"
+            exit 1
+          fi
+
+      - name: Build app bundles
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # APP 版访问公网后端；在仓库 Secrets 配置
+          # APERTUREPRISM_API_BASE_URL（例如 Cloudflare Tunnel 地址）。
+          VITE_API_BASE_URL: ${{ secrets.APERTUREPRISM_API_BASE_URL }}
+        with:
+          projectPath: apps/web
+          # tauri-action 只在拿到 tagName 时才创建 Release 并上传安装包；
+          # 缺省会静默跳过（"No releaseId or tagName provided"）。tag 推送时
+          # 用 ref 名，手动触发时用带时间戳的 app-v<版本> 兜底。
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || format('app-v{0}', github.run_number) }}
+          releaseName: ${{ github.ref_type == 'tag' && github.ref_name || format('app-v{0}', github.run_number) }}
+          # 先创建草稿 Release，人工确认后再发布，避免未审的安装包自动对外。
+          releaseDraft: true
+
+      # 注意：upload-artifact 不保留 Unix 可执行位与符号链接，.app 下载后无法直接
+      # 运行（dmg 才是可用产物）。这里只归档可直接分发的安装包。
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apertureprism-${{ matrix.platform }}
+          if-no-files-found: warn
+          path: |
+            apps/web/src-tauri/target/release/bundle/dmg/*.dmg
+            apps/web/src-tauri/target/release/bundle/nsis/*.exe
+            apps/web/src-tauri/target/release/bundle/msi/*.msi

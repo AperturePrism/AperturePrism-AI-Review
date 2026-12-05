@@ -26,6 +26,11 @@ dist-release/
 # ESLint cache
 .eslintcache
 
+# Tauri build outputs。gen/schemas 是代码生成产物，可忽略；
+# gen/android 等平台工程由 `tauri android init` 生成，需按需提交或忽略。
+apps/web/src-tauri/target/
+apps/web/src-tauri/gen/schemas/
+
 # Packaged artifacts
 *.tgz
 

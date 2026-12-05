@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import {
   fetchMe,
   fetchOAuthStatus,
@@ -6,7 +6,8 @@ import {
   loginLocal,
   registerLocal,
 } from "../lib/api";
-import { setToken } from "../lib/auth";
+import { beginAppOAuth, githubLoginHref, setToken } from "../lib/auth";
+import { isTauri } from "../lib/api-base";
 import { useTheme } from "../hooks/useTheme";
 import { MoonIcon, SunIcon } from "../components/icons";
 
@@ -27,6 +28,19 @@ export function Login(props: { onAuthenticated: (token: string) => void }) {
   const [oauthOn, setOauthOn] = useState(false);
   const [setupOn, setSetupOn] = useState(false);
   const { theme, toggle } = useTheme();
+
+  // APP 版：登录页要跳到系统浏览器完成 GitHub 授权，否则 WebView 会被
+  // GitHub 页面顶替，aprism:// 回调也无法交还给应用。发起前生成 PKCE，
+  // 深链只回传一次性 code，会话令牌由 APP 兑换得到。
+  const openGithubLogin = (event: MouseEvent<HTMLElement>): void => {
+    if (!isTauri()) return;
+    event.preventDefault();
+    void beginAppOAuth()
+      .then((url) =>
+        import("@tauri-apps/plugin-opener").then(({ openUrl }) => openUrl(url)),
+      )
+      .catch((error: unknown) => setError(`无法打开系统浏览器：${String(error)}`));
+  };
 
   useEffect(() => {
     fetchOAuthStatus()
@@ -112,9 +126,22 @@ export function Login(props: { onAuthenticated: (token: string) => void }) {
         </div>
 
         {oauthOn && mode !== "register" ? (
-          <a className="btn btn-primary btn-block" href="/auth/login">
-            使用 GitHub 登录
-          </a>
+          // 网页版是普通链接（相对 /auth/login）；APP 版必须走系统浏览器并带
+          // PKCE，用按钮而非 <a>，避免中键/右键在新标签里打开一个没有 PKCE
+          // 的 /auth/login 地址（后端会以 pkce_required 拒绝）。
+          isTauri() ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-block"
+              onClick={openGithubLogin}
+            >
+              使用 GitHub 登录
+            </button>
+          ) : (
+            <a className="btn btn-primary btn-block" href={githubLoginHref()}>
+              使用 GitHub 登录
+            </a>
+          )
         ) : null}
 
         <form
