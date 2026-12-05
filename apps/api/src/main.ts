@@ -50,6 +50,17 @@ const publicPaths = new Set([
   "/setup/status",
 ]);
 
+/**
+ * 需要按「方法 + 路径」放行的端点：GET /auth/me 在未登录时返回
+ * `{ login: null, needsBootstrap }`，供登录页判断是否引导创建首个管理员
+ * （此前 /auth/me 非 public，未登录一律 401，APP/网页端连到全新后端时永远
+ * 拿不到 needsBootstrap，无法进入创建管理员流程）。PUT 仍需登录。
+ */
+function isPublicRequest(path: string, method: string | undefined): boolean {
+  if (publicPaths.has(path)) return true;
+  return path === "/auth/me" && (method === "GET" || method === "HEAD");
+}
+
 /** Tauri WebView 自身的 Origin（桌面端与移动端），仅这些来源默认放行。 */
 const TAURI_ORIGINS = new Set([
   "tauri://localhost",
@@ -118,7 +129,7 @@ async function handleRequest(
       return;
     }
   }
-  const isPublic = publicPaths.has(path);
+  const isPublic = isPublicRequest(path, request.method);
   const known = routes.some((route) => {
     if (route.path instanceof RegExp) {
       route.path.lastIndex = 0;
