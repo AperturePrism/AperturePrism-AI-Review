@@ -1,0 +1,53 @@
+name: Node Android arm64 (spike)
+
+# PR-0 spike：为单机版 APP 产出可在 Android arm64 上执行的 Node 22。
+# 只手动触发，产物通过 Actions artifact 下载后放进 APK 的 jniLibs。
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Node.js v22.20.0
+        uses: actions/checkout@v4
+        with:
+          repository: nodejs/node
+          ref: v22.20.0
+          fetch-depth: 1
+
+      - name: Locate Android NDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          NDK_DIR="$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$NDK_DIR" ]; then
+            echo "no NDK on runner" >&2
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "using NDK: $NDK_DIR"
+
+      - name: Configure Node for Android arm64
+        run: ./android-configure "$ANDROID_NDK_HOME" arm64
+
+      - name: Build Node
+        run: make -j"$(nproc)"
+
+      - name: Inspect artifact
+        run: |
+          file out/Release/node
+          ls -lh out/Release/node
+
+      - name: Collect libc++ shared runtime
+        run: |
+          mkdir -p dist
+          cp out/Release/node dist/node
+          find "$ANDROID_NDK_HOME" -path '*aarch64-linux-android/libc++_shared.so' -exec cp {} dist/ \; || true
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-android-arm64
+          path: dist/*
+          if-no-files-found: error
