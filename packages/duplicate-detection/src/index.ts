@@ -4,6 +4,7 @@ export * from "./eval-data.js";
 export * from "./eval-runner.js";
 export * from "./eval.js";
 export * from "./judge.js";
+export * from "./keyword-recall.js";
 export * from "./normalize.js";
 export * from "./recall.js";
 export * from "./signals.js";
