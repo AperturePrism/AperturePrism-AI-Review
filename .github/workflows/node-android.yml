@@ -1,4 +1,4 @@
-﻿name: Node Android arm64 (spike)
+name: Node Android arm64 (spike)
 
 # PR-0 spike：为单机版 APP 产出可在 Android arm64 上执行的 Node 22。
 # 只手动触发，产物通过 Actions artifact 下载后放进 APK 的 jniLibs。
@@ -36,8 +36,25 @@ jobs:
           "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --install "ndk;27.3.13750724" >/dev/null
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.3.13750724" >> "$GITHUB_ENV"
 
+      # host 工具按 OS=="android" 生成 gyp，会漏掉 Linux 宿主需要的 trap-handler 源文件。
+      - name: Patch V8 Linux host trap-handler sources
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/.github/scripts/patch-v8-host.py" -o /tmp/patch-v8-host.py
+          python3 /tmp/patch-v8-host.py
+
       - name: Configure Node for Android arm64
         run: ./android-configure "$ANDROID_NDK_HOME" 24 arm64
+
+      # 补丁没生效时，1 分钟内失败，不必等完整编译。
+      - name: Verify V8 host trap-handler objects
+        run: |
+          graph=out/tools/v8_gypfiles/v8_base_without_compiler.host.mk
+          for handler in inside-posix outside-posix outside-simulator; do
+            grep -Fq "handler-$handler.o" "$graph" || {
+              echo "missing handler-$handler.o in $graph"
+              exit 1
+            }
+          done
 
       - name: Patch V8 bionic backtrace
         run: |
