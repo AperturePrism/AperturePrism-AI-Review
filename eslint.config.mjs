@@ -4,7 +4,16 @@ import globals from "globals";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "archive/**", ".secrets/**"],
+    ignores: [
+      "**/dist/**",
+      "**/node_modules/**",
+      "archive/**",
+      ".secrets/**",
+      // 由 scripts/build-local-server.mjs 生成的单文件产物，不参与 lint。
+      "apps/web/src-tauri/assets/**",
+      "apps/web/src-tauri/target/**",
+      "apps/web/src-tauri/gen/**",
+    ],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
