@@ -13,6 +13,7 @@ export default defineConfig({
       "apps/api/**/*.{test,spec}.ts",
       "apps/analysis-worker/**/*.{test,spec}.ts",
       "apps/index-worker/**/*.{test,spec}.ts",
+      "apps/scan-worker/**/*.{test,spec}.ts",
       "apps/scheduler/**/*.{test,spec}.ts",
       "apps/qq-bot/**/*.{test,spec}.ts",
     ],
