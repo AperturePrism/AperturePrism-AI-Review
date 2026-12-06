@@ -156,6 +156,46 @@ describe("createLocalServer", () => {
     ).toBeNull();
   });
 
+  it("allows Tauri WebView origins and rejects unknown origins", async () => {
+    const server = makeServer();
+    const { port } = await server.start();
+
+    const tauriOrigins = [
+      "tauri://localhost",
+      "http://tauri.localhost",
+      "https://tauri.localhost",
+    ];
+    for (const origin of tauriOrigins) {
+      const response = await fetch(`${baseUrl(port)}/health/live`, {
+        headers: { origin },
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("access-control-allow-origin")).toBe(origin);
+
+      const preflight = await fetch(`${baseUrl(port)}/health/live`, {
+        method: "OPTIONS",
+        headers: { origin },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
+    }
+
+    const rejected = await fetch(`${baseUrl(port)}/health/live`, {
+      headers: { origin: "https://unknown.example" },
+    });
+    expect(rejected.status).toBe(200);
+    expect(rejected.headers.get("access-control-allow-origin")).toBeNull();
+
+    const rejectedPreflight = await fetch(`${baseUrl(port)}/health/live`, {
+      method: "OPTIONS",
+      headers: { origin: "https://unknown.example" },
+    });
+    expect(rejectedPreflight.status).toBe(403);
+    expect(
+      rejectedPreflight.headers.get("access-control-allow-origin"),
+    ).toBeNull();
+  });
+
   it("moves to the next port when the configured port is taken", async () => {
     const first = makeServer();
     const { port } = await first.start();

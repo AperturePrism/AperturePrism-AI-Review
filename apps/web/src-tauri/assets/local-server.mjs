@@ -6876,9 +6876,14 @@ function createLocalServer(options, runtime) {
   const createdAt = Date.now();
   let server = null;
   let actualPort = options.port;
+  const TAURI_WEBVIEW_ORIGINS = [
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost"
+  ];
   function allowedOrigin(origin) {
     if (!origin) return void 0;
-    if (origin === `http://127.0.0.1:${actualPort}` || origin === `http://localhost:${actualPort}`) {
+    if (origin === `http://127.0.0.1:${actualPort}` || origin === `http://localhost:${actualPort}` || TAURI_WEBVIEW_ORIGINS.includes(origin)) {
       return origin;
     }
     return void 0;

@@ -59,11 +59,19 @@ export function createLocalServer(
   let server: Server | null = null;
   let actualPort = options.port;
 
+  /** Tauri WebView 在 Android/iOS 上使用的固定 WebView 源。 */
+  const TAURI_WEBVIEW_ORIGINS = [
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+  ];
+
   function allowedOrigin(origin: string | undefined): string | undefined {
     if (!origin) return undefined;
     if (
       origin === `http://127.0.0.1:${actualPort}` ||
-      origin === `http://localhost:${actualPort}`
+      origin === `http://localhost:${actualPort}` ||
+      TAURI_WEBVIEW_ORIGINS.includes(origin)
     ) {
       return origin;
     }

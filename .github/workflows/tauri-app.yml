@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: write
+  # 读取 node-android-arm64 构建工件需要 actions 权限。
+  actions: read
 
 jobs:
   build:
@@ -129,9 +131,44 @@ jobs:
         working-directory: apps/web
         run: npm ci
 
+      # 本地服务单文件产物 apps/web/src-tauri/assets/local-server.mjs 需要
+      # 在 Rust 编译前生成（include_str! 在编译期读取）。
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Build local server bundle
+        run: npm run build:local-server
+
+      - name: Download Node for Android arm64
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          dest="apps/web/src-tauri/binaries/android-arm64"
+          mkdir -p "$dest"
+          artifact_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=node-android-arm64&per_page=100" \
+            --jq '.artifacts | map(select(.expired == false)) | sort_by(.created_at) | reverse | .[0].id // empty')"
+          if [ -z "$artifact_id" ]; then
+            echo "::error::未找到未过期的 node-android-arm64 artifact，请先运行 Node Android arm64 (spike) workflow"
+            exit 1
+          fi
+          echo "downloading node-android-arm64 artifact: $artifact_id"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" \
+            > "$RUNNER_TEMP/node-android-arm64.zip"
+          unzip -o "$RUNNER_TEMP/node-android-arm64.zip" -d "$dest"
+          test -f "$dest/node" || {
+            echo "::error::node-android-arm64 artifact 内缺少 node 可执行文件"
+            exit 1
+          }
+          ls -lh "$dest"
+
       - name: Generate Android project
         working-directory: apps/web
         run: npm run app:android:init
+
+      # 注入 libnode.so、legacy jniLibs 打包与明文回环流量配置。
+      - name: Stage Node runtime into Android project
+        run: node scripts/android-spike.mjs
 
       - name: Detect release signing key
         id: signing
