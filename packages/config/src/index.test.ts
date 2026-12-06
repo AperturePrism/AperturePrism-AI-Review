@@ -74,6 +74,35 @@ describe("loadConfig", () => {
     expect(config.githubPat).toBe("ghp_example");
   });
 
+  it("defaults local LLM gateway settings to undefined", () => {
+    const config = loadConfig(validEnvironment);
+    expect(config.localLlmBaseUrl).toBeUndefined();
+    expect(config.localLlmApiKey).toBeUndefined();
+    expect(config.localLlmModel).toBeUndefined();
+  });
+
+  it("parses local LLM gateway settings in local mode", () => {
+    const config = loadConfig({
+      DATABASE_URL: validEnvironment.DATABASE_URL,
+      AP_RUNTIME: "local",
+      LOCAL_LLM_BASE_URL: "http://127.0.0.1:11434/v1",
+      LOCAL_LLM_API_KEY: "local-key",
+      LOCAL_LLM_MODEL: "qwen2.5-14b-instruct",
+    });
+    expect(config.localLlmBaseUrl).toBe("http://127.0.0.1:11434/v1");
+    expect(config.localLlmApiKey).toBe("local-key");
+    expect(config.localLlmModel).toBe("qwen2.5-14b-instruct");
+  });
+
+  it("rejects a malformed local LLM base URL", () => {
+    expect(() =>
+      loadConfig({
+        ...validEnvironment,
+        LOCAL_LLM_BASE_URL: "not a url",
+      }),
+    ).toThrow(ZodError);
+  });
+
   it("rejects ports outside the TCP range", () => {
     expect(() => loadConfig({ ...validEnvironment, PORT: "70000" })).toThrow(
       ZodError,

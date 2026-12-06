@@ -87,6 +87,15 @@ const environmentSchema = z
      */
     GITHUB_PAT: z.string().min(1).optional(),
     /**
+     * local 单机模式使用的 OpenAI 兼容模型网关（如 Ollama/LM Studio）。
+     * 未配置时本地分析链路保持关闭，不影响 server 模式。
+     */
+    LOCAL_LLM_BASE_URL: z.url().optional(),
+    /** 本地网关的 Bearer API key；多数本地网关不需要，缺省即不发送认证头。 */
+    LOCAL_LLM_API_KEY: z.string().min(1).optional(),
+    /** 本地网关实际调用的模型名，如 qwen2.5-14b-instruct。 */
+    LOCAL_LLM_MODEL: z.string().min(1).optional(),
+    /**
      * JSON object mapping model provider names to OpenAI-compatible base URLs,
      * e.g. {"openai-compatible":"https://models.example/v1"}. Used by the
      * analysis worker to build adapters for the candidates in the role policy.
@@ -240,6 +249,9 @@ export type AppConfig = Readonly<{
   githubAppPrivateKeyPath: string | undefined;
   githubApiBaseUrl: string | undefined;
   githubPat: string | undefined;
+  localLlmBaseUrl: string | undefined;
+  localLlmApiKey: string | undefined;
+  localLlmModel: string | undefined;
   modelProviderBaseUrls: Readonly<Record<string, string>>;
   credentialMasterKey: string | undefined;
   qqBotProtocols: Readonly<Partial<Record<string, QqBotProtocolConfig>>>;
@@ -276,6 +288,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv): AppConfig {
     githubAppPrivateKeyPath: parsed.GITHUB_APP_PRIVATE_KEY_PATH,
     githubApiBaseUrl: parsed.GITHUB_API_BASE_URL,
     githubPat: parsed.GITHUB_PAT,
+    localLlmBaseUrl: parsed.LOCAL_LLM_BASE_URL,
+    localLlmApiKey: parsed.LOCAL_LLM_API_KEY,
+    localLlmModel: parsed.LOCAL_LLM_MODEL,
     modelProviderBaseUrls: Object.freeze(
       parsed.MODEL_PROVIDER_BASE_URLS
         ? (JSON.parse(parsed.MODEL_PROVIDER_BASE_URLS) as Record<
