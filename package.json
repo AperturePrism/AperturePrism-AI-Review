@@ -9,6 +9,7 @@
     "apps/api",
     "apps/analysis-worker",
     "apps/index-worker",
+    "apps/local-server",
     "apps/qq-bot",
     "apps/scan-worker",
     "apps/scheduler"
@@ -18,6 +19,7 @@
   },
   "scripts": {
     "build": "npm run build --workspaces --if-present",
+    "build:local-server": "node scripts/build-local-server.mjs",
     "dev": "npm run dev --workspaces --if-present",
     "format": "prettier --write \"apps/**/*.{ts,json}\" \"packages/**/*.{ts,json}\" \"*.{json,mjs,yaml}\"",
     "format:check": "prettier --check \"apps/**/*.{ts,json}\" \"packages/**/*.{ts,json}\" \"*.{json,mjs,yaml}\"",
@@ -36,6 +38,7 @@
     "@eslint/js": "^9.0.0",
     "@types/node": "^22.0.0",
     "drizzle-kit": "^0.31.10",
+    "esbuild": "^0.28.2",
     "eslint": "^9.0.0",
     "prettier": "^3.0.0",
     "turbo": "^2.0.0",
