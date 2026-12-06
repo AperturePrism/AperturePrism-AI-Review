@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  createSqliteDatabase,
-  type SqliteClient,
-} from "../../../packages/database/src/sqlite/client.js";
-import { migrateSqlite } from "../../../packages/database/src/sqlite/migrate.js";
+import type { DatabaseSync } from "node:sqlite";
+import { createSqliteTestDatabase } from "../../../packages/database/src/sqlite/test-fixture.js";
 import {
   recallByKeyword,
   type IssueSignals,
@@ -24,21 +21,18 @@ const signals: IssueSignals = {
 };
 
 describe("local index adapter", () => {
-  let client: SqliteClient;
+  let db: DatabaseSync;
 
   beforeEach(() => {
-    client = createSqliteDatabase(":memory:");
-    migrateSqlite(client.raw);
-    client.raw
-      .prepare(
-        `insert into repositories (id, github_id, owner, name)
+    db = createSqliteTestDatabase();
+    db.prepare(
+      `insert into repositories (id, github_id, owner, name)
          values (?, ?, ?, ?)`,
-      )
-      .run("repo-a", "1", "acme", "api");
+    ).run("repo-a", "1", "acme", "api");
   });
 
   afterEach(() => {
-    client.close();
+    db.close();
   });
 
   it("skips embeddings only in local runtime", () => {
@@ -47,7 +41,7 @@ describe("local index adapter", () => {
   });
 
   it("makes a newly upserted document immediately searchable via FTS", () => {
-    upsertIssueDocumentLocal(client.raw, {
+    upsertIssueDocumentLocal(db, {
       repositoryId: "repo-a",
       issueNumber: 1,
       title: "数据库连接失败",
@@ -56,7 +50,7 @@ describe("local index adapter", () => {
       contentHash: "hash-1",
     });
 
-    const rows = recallByKeyword(client.raw, {
+    const rows = recallByKeyword(db, {
       text: "连接失败",
       repositoryId: "repo-a",
     });
@@ -65,7 +59,7 @@ describe("local index adapter", () => {
   });
 
   it("updates an existing document and refreshes the FTS index", () => {
-    upsertIssueDocumentLocal(client.raw, {
+    upsertIssueDocumentLocal(db, {
       repositoryId: "repo-a",
       issueNumber: 1,
       title: "数据库连接失败",
@@ -73,7 +67,7 @@ describe("local index adapter", () => {
       signals,
       contentHash: "hash-1",
     });
-    upsertIssueDocumentLocal(client.raw, {
+    upsertIssueDocumentLocal(db, {
       repositoryId: "repo-a",
       issueNumber: 1,
       title: "登录循环",
@@ -82,16 +76,12 @@ describe("local index adapter", () => {
       contentHash: "hash-2",
     });
 
-    const count = client.raw
-      .prepare("select count(*) as n from issue_documents")
-      .get();
+    const count = db.prepare("select count(*) as n from issue_documents").get();
     expect(Number(count?.n)).toBe(1);
 
-    expect(recallByKeyword(client.raw, { text: "连接失败" })).toHaveLength(0);
+    expect(recallByKeyword(db, { text: "连接失败" })).toHaveLength(0);
     expect(
-      recallByKeyword(client.raw, { text: "登录循环" }).map(
-        (row) => row.issueNumber,
-      ),
+      recallByKeyword(db, { text: "登录循环" }).map((row) => row.issueNumber),
     ).toEqual([1]);
   });
 });

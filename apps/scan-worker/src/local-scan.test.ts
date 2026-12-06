@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  createSqliteDatabase,
-  type SqliteClient,
-} from "../../../packages/database/src/sqlite/client.js";
-import { migrateSqlite } from "../../../packages/database/src/sqlite/migrate.js";
+import type { DatabaseSync } from "node:sqlite";
+import { createSqliteTestDatabase } from "../../../packages/database/src/sqlite/test-fixture.js";
 import { findDuplicateCandidatesLocal } from "./local-scan.js";
 
-function addRepository(client: SqliteClient, id: string) {
-  client.raw
+function addRepository(database: DatabaseSync, id: string) {
+  database
     .prepare(
       `insert into repositories (id, github_id, owner, name)
        values (?, ?, ?, ?)`,
@@ -16,7 +13,7 @@ function addRepository(client: SqliteClient, id: string) {
 }
 
 function addDocument(
-  client: SqliteClient,
+  database: DatabaseSync,
   input: {
     id: string;
     repositoryId: string;
@@ -25,7 +22,7 @@ function addDocument(
     body: string;
   },
 ) {
-  client.raw
+  database
     .prepare(
       `insert into issue_documents
         (id, repository_id, issue_number, title, body, versions, error_codes, paths, languages, has_stack_trace, has_reproduction)
@@ -41,21 +38,20 @@ function addDocument(
 }
 
 describe("findDuplicateCandidatesLocal", () => {
-  let client: SqliteClient;
+  let db: DatabaseSync;
 
   beforeEach(() => {
-    client = createSqliteDatabase(":memory:");
-    migrateSqlite(client.raw);
-    addRepository(client, "repo-a");
-    addRepository(client, "repo-b");
+    db = createSqliteTestDatabase();
+    addRepository(db, "repo-a");
+    addRepository(db, "repo-b");
   });
 
   afterEach(() => {
-    client.close();
+    db.close();
   });
 
   it("returns candidates shaped like the server-side scan candidates", () => {
-    addDocument(client, {
+    addDocument(db, {
       id: "a1",
       repositoryId: "repo-a",
       issueNumber: 11,
@@ -64,7 +60,7 @@ describe("findDuplicateCandidatesLocal", () => {
     });
 
     const candidates = findDuplicateCandidatesLocal({
-      database: client.raw,
+      database: db,
       repositoryId: "repo-a",
       text: "连接失败",
     });
@@ -84,14 +80,14 @@ describe("findDuplicateCandidatesLocal", () => {
   });
 
   it("filters candidates by repository", () => {
-    addDocument(client, {
+    addDocument(db, {
       id: "a1",
       repositoryId: "repo-a",
       issueNumber: 1,
       title: "timeout alpha",
       body: "",
     });
-    addDocument(client, {
+    addDocument(db, {
       id: "b1",
       repositoryId: "repo-b",
       issueNumber: 2,
@@ -100,14 +96,14 @@ describe("findDuplicateCandidatesLocal", () => {
     });
 
     const scoped = findDuplicateCandidatesLocal({
-      database: client.raw,
+      database: db,
       repositoryId: "repo-a",
       text: "timeout",
     });
     expect(scoped.map((row) => row.issueNumber)).toEqual([1]);
 
     const all = findDuplicateCandidatesLocal({
-      database: client.raw,
+      database: db,
       repositoryId: null,
       text: "timeout",
     });
@@ -119,7 +115,7 @@ describe("findDuplicateCandidatesLocal", () => {
 
   it("passes the limit through to keyword recall", () => {
     for (let number = 1; number <= 3; number += 1) {
-      addDocument(client, {
+      addDocument(db, {
         id: `a${number}`,
         repositoryId: "repo-a",
         issueNumber: number,
@@ -130,7 +126,7 @@ describe("findDuplicateCandidatesLocal", () => {
 
     expect(
       findDuplicateCandidatesLocal({
-        database: client.raw,
+        database: db,
         repositoryId: "repo-a",
         text: "timeout",
         limit: 2,
