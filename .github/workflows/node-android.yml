@@ -65,8 +65,10 @@ jobs:
           s = s.replace("backtrace(trace_, arraysize(trace_))", "0")
           open(p, "w").write(s)
           PY
+      # cctest 使用 C11 aligned_alloc，而 bionic 到 API 28 才提供；本产物面向
+      # API 24，默认 make 会把测试目标一并编译并失败。只构建 node 可执行目标。
       - name: Build Node
-        run: make -j"$(nproc)"
+        run: make -C out BUILDTYPE=Release -j"$(nproc)" node
 
       - name: Inspect artifact
         run: |
