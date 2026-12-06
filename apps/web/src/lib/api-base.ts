@@ -4,8 +4,9 @@
  * - 网页版：保持相对路径（Vite 代理或 nginx 同源部署）——除非用户显式设置。
  * - APP 版（Tauri）：没有同源反代，必须在运行时确定后端绝对地址。优先级：
  *     1) 用户在「服务器地址」页填写的地址（存 localStorage，卸载即失效）；
- *     2) 构建期注入的 VITE_API_BASE_URL（官方托管包可预填一个默认后端）；
- *     3) 都没有 → 需要用户在 APP 内先填写，否则请求会打到一个无效地址。
+ *     2) APP 内嵌本地服务经 invoke("local_api_base") 拿到的回环地址；
+ *     3) 构建期注入的 VITE_API_BASE_URL（官方托管包可预填一个默认后端）；
+ *     4) 都没有 → 需要用户在 APP 内先填写，否则请求会打到一个无效地址。
  *
  * @example apiUrl("/auth/login") // => "https://prism.example.com/auth/login"
  */
@@ -15,6 +16,9 @@ const SERVER_STORAGE_KEY = "apertureprism.serverBase";
 
 /** 构建期注入的后端地址（官方托管包可预置；自托管留空）。 */
 const buildBase = (import.meta.env.VITE_API_BASE_URL ?? "").trim();
+
+/** 启动时从 Tauri invoke 拿到的本地服务地址；非 APP 版始终为空。 */
+let localRuntimeBase = "";
 
 /** 规范化：补协议、去末尾斜杠；非法/空返回 ""。 */
 export function normalizeServerBase(raw: string): string {
@@ -42,9 +46,27 @@ function readStoredBase(): string {
   }
 }
 
-/** 当前生效的后端基地址（运行时优先，其次构建期）；没有则为 ""。 */
+/**
+ * APP 版启动时向 Rust 请求内嵌本地服务的回环地址。
+ * 仅在 Tauri WebView 内执行；非 APP 版是 no-op。失败/非法地址返回 ""，不抛错。
+ */
+export async function initLocalApiBase(): Promise<string> {
+  localRuntimeBase = "";
+  if (!isTauri()) return "";
+  const internals = window.__TAURI_INTERNALS__;
+  if (!internals || typeof internals.invoke !== "function") return "";
+  try {
+    const raw = await internals.invoke("local_api_base");
+    if (typeof raw === "string") localRuntimeBase = normalizeServerBase(raw);
+  } catch {
+    localRuntimeBase = "";
+  }
+  return localRuntimeBase;
+}
+
+/** 当前生效的后端基地址（用户设置 > 本地服务 > 构建期）；没有则为 ""。 */
 export function getApiBase(): string {
-  return readStoredBase() || normalizeServerBase(buildBase);
+  return readStoredBase() || localRuntimeBase || normalizeServerBase(buildBase);
 }
 
 /** 是否已经确定了可用的后端地址。 */
@@ -84,8 +106,7 @@ export function apiUrl(path: string): string {
 export function installApiBaseFetch(): void {
   if (typeof window === "undefined") return;
   const nativeFetch = window.fetch.bind(window);
-  window.fetch = (input, init) =>
-    nativeFetch(rewriteRequestInput(input), init);
+  window.fetch = (input, init) => nativeFetch(rewriteRequestInput(input), init);
 }
 
 function rewriteRequestInput(input: RequestInfo | URL): RequestInfo | URL {

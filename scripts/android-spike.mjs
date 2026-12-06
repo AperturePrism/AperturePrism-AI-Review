@@ -22,11 +22,20 @@ const repoRoot = path.resolve(import.meta.dirname, "..");
 const srcDir =
   process.argv[2] ??
   path.join(repoRoot, "apps", "web", "src-tauri", "binaries", "android-arm64");
-const genAndroid = path.join(repoRoot, "apps", "web", "src-tauri", "gen", "android");
+const genAndroid = path.join(
+  repoRoot,
+  "apps",
+  "web",
+  "src-tauri",
+  "gen",
+  "android",
+);
 
 if (!fs.existsSync(genAndroid)) {
   console.error(`[android-spike] 缺少 Android 工程：${genAndroid}`);
-  console.error("[android-spike] 请先在 apps/web 执行: npx tauri android init --ci");
+  console.error(
+    "[android-spike] 请先在 apps/web 执行: npx tauri android init --ci",
+  );
   process.exit(1);
 }
 
@@ -36,7 +45,14 @@ if (!fs.existsSync(nodeSrc)) {
   process.exit(1);
 }
 
-const jniDir = path.join(genAndroid, "app", "src", "main", "jniLibs", "arm64-v8a");
+const jniDir = path.join(
+  genAndroid,
+  "app",
+  "src",
+  "main",
+  "jniLibs",
+  "arm64-v8a",
+);
 fs.mkdirSync(jniDir, { recursive: true });
 fs.copyFileSync(nodeSrc, path.join(jniDir, "libnode.so"));
 console.log(`[android-spike] libnode.so <- ${nodeSrc}`);
@@ -66,15 +82,42 @@ android {
   console.log("[android-spike] build.gradle.kts: useLegacyPackaging=true");
 }
 
-const manifestPath = path.join(genAndroid, "app", "src", "main", "AndroidManifest.xml");
+const manifestPath = path.join(
+  genAndroid,
+  "app",
+  "src",
+  "main",
+  "AndroidManifest.xml",
+);
 let manifest = fs.readFileSync(manifestPath, "utf8");
+let manifestChanged = false;
 if (!manifest.includes("extractNativeLibs")) {
   manifest = manifest.replace(
     "<application",
     '<application\n        android:extractNativeLibs="true"',
   );
-  fs.writeFileSync(manifestPath, manifest);
+  manifestChanged = true;
   console.log("[android-spike] AndroidManifest.xml: extractNativeLibs=true");
 }
+// APP 通过 http://127.0.0.1 访问内嵌本地服务，Android 9+ 默认禁止明文流量。
+// Tauri 模板会用 ${usesCleartextTraffic} 占位符（release 默认 false），
+// 因此只有已经是 "true" 时才跳过，其余情况（占位符/缺失）都强制写成 true。
+const cleartextAttr = 'android:usesCleartextTraffic="true"';
+if (!manifest.includes(cleartextAttr)) {
+  if (manifest.includes("android:usesCleartextTraffic=")) {
+    manifest = manifest.replace(
+      /android:usesCleartextTraffic="[^"]*"/,
+      cleartextAttr,
+    );
+  } else {
+    manifest = manifest.replace(
+      "<application",
+      `<application\n        ${cleartextAttr}`,
+    );
+  }
+  manifestChanged = true;
+  console.log("[android-spike] AndroidManifest.xml: usesCleartextTraffic=true");
+}
+if (manifestChanged) fs.writeFileSync(manifestPath, manifest);
 
 console.log("[android-spike] 完成");
