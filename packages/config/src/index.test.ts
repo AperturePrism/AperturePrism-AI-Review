@@ -28,6 +28,38 @@ describe("loadConfig", () => {
     ).toThrow("DATABASE_URL must use postgres:// or postgresql://");
   });
 
+  it("defaults AP_RUNTIME to server", () => {
+    expect(loadConfig(validEnvironment).runtime).toBe("server");
+  });
+
+  it("allows REDIS_URL to be omitted in local mode", () => {
+    const config = loadConfig({
+      DATABASE_URL: validEnvironment.DATABASE_URL,
+      AP_RUNTIME: "local",
+    });
+    expect(config.runtime).toBe("local");
+    expect(config.redisUrl.length).toBeGreaterThan(0);
+  });
+
+  it("requires REDIS_URL in server mode", () => {
+    expect(() =>
+      loadConfig({
+        DATABASE_URL: validEnvironment.DATABASE_URL,
+        AP_RUNTIME: "server",
+      }),
+    ).toThrow(/REDIS_URL/);
+  });
+
+  it("still validates an explicitly provided REDIS_URL in local mode", () => {
+    expect(() =>
+      loadConfig({
+        DATABASE_URL: validEnvironment.DATABASE_URL,
+        AP_RUNTIME: "local",
+        REDIS_URL: "https://localhost/redis",
+      }),
+    ).toThrow("REDIS_URL must use redis:// or rediss://");
+  });
+
   it("rejects ports outside the TCP range", () => {
     expect(() => loadConfig({ ...validEnvironment, PORT: "70000" })).toThrow(
       ZodError,
