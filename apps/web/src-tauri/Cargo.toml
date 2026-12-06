@@ -23,3 +23,8 @@ serde_json = "1"
 
 [target."cfg(any(target_os = \"macos\", windows, target_os = \"linux\"))".dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+
+# 本地单机版：Android 上需要拿 nativeLibraryDir 并启动内嵌 Node。
+[target."cfg(target_os = \"android\")".dependencies]
+jni = "0.21"
+ndk-context = "0.1"

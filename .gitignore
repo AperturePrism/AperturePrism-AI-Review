@@ -30,6 +30,9 @@ dist-release/
 # gen/android 等平台工程由 `tauri android init` 生成，需按需提交或忽略。
 apps/web/src-tauri/target/
 apps/web/src-tauri/gen/schemas/
+apps/web/src-tauri/gen/android/
+# PR-0 spike：CI 编译出的 Android arm64 Node 产物，不入库
+apps/web/src-tauri/binaries/
 
 # Packaged artifacts
 *.tgz
