@@ -8,14 +8,15 @@ import {
   taskEvents,
 } from "../../../packages/database/src/index.js";
 import {
+  LocalEventBusConnection,
   serializeSseEvent,
   SSE_HEADERS,
 } from "../../../packages/event-stream/src/index.js";
 import { and, asc, desc, eq, gt, inArray, or } from "drizzle-orm";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAuthorized, visibleRepoScope } from "./identity.js";
-import { database, logger, redis } from "./runtime.js";
-import { HttpError, UUID_PATTERN } from "./utils/http.js";
+import { config, database, logger, redis } from "./runtime.js";
+import { HttpError, json, requestIdOf, UUID_PATTERN } from "./utils/http.js";
 
 export type EventFrame = {
   seq: number;
@@ -30,13 +31,39 @@ type StreamClient = {
   refreshedAt: number;
 };
 
+/** 事件流只用到 Redis 的这组方法；local 模式由进程内总线提供同样语义。 */
+export type EventTransport = {
+  readonly status: string;
+  connect(): Promise<unknown>;
+  subscribe(channel: string): Promise<unknown>;
+  unsubscribe(channel: string): Promise<unknown>;
+  publish(channel: string, message: string): Promise<unknown>;
+  on(
+    event: "message",
+    listener: (channel: string, message: string) => void,
+  ): unknown;
+  on(event: "error", listener: (error: Error) => void): unknown;
+  quit(): Promise<unknown>;
+  disconnect(): void;
+  duplicate(): EventTransport;
+};
+
+/** server 复用共享 Redis；local 直接用进程内总线，不连接外部服务。 */
+export function createEventTransport(
+  runtime: "server" | "local",
+  redisClient: { duplicate(): unknown },
+): EventTransport {
+  if (runtime === "local") return new LocalEventBusConnection();
+  return redisClient.duplicate() as EventTransport;
+}
+
 const clients = new Map<ServerResponse, StreamClient>();
 const EVENT_CHANNEL = "apertureprism:task:events";
 const MAX_CLIENTS = 1000;
 let sequence = 0;
 let watermark: EventBookmark | null = null;
-let eventSubscriber: ReturnType<typeof redis.duplicate> | null = null;
-let eventPublisher: ReturnType<typeof redis.duplicate> | null = null;
+let eventSubscriber: EventTransport | null = null;
+let eventPublisher: EventTransport | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let pumpTimer: ReturnType<typeof setInterval> | null = null;
 let pumping = false;
@@ -75,6 +102,127 @@ export function canReceiveEvent(
     frame.type === "heartbeat" ||
     scope === null ||
     (typeof frame.repositoryId === "string" && scope.has(frame.repositoryId))
+  );
+}
+
+/** (created_at,id) 游标：同一毫秒内用 id 继续分页，不重复也不漏发。 */
+export type EventCursor = { createdAt: Date; id: string };
+
+export function encodeEventCursor(cursor: EventCursor): string {
+  return Buffer.from(
+    JSON.stringify({ at: cursor.createdAt.toISOString(), id: cursor.id }),
+    "utf8",
+  ).toString("base64url");
+}
+
+export function decodeEventCursor(raw: string): EventCursor | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.at !== "string" || typeof record.id !== "string")
+    return null;
+  if (!UUID_PATTERN.test(record.id)) return null;
+  const createdAt = new Date(record.at);
+  if (!Number.isFinite(createdAt.getTime())) return null;
+  return { createdAt, id: record.id };
+}
+
+export type PollEvent = {
+  id: string;
+  taskId: string;
+  eventType: string;
+  data: unknown;
+  createdAt: Date;
+  repositoryId: string | null;
+};
+
+/** 纯映射：数据库行 → 轮询接口返回的事件帧。 */
+export function toPollEvent(row: PollEvent): PollEvent {
+  return {
+    id: row.id,
+    taskId: row.taskId,
+    eventType: row.eventType,
+    data: row.data,
+    createdAt: row.createdAt,
+    repositoryId: row.repositoryId,
+  };
+}
+
+/**
+ * 轮询版事件读取：SSE 的本地替代，按 (created_at,id) keyset 分页。
+ * cursor 优先于 since；仓库过滤与 SSE 相同，受限账号看不到未授权仓库。
+ */
+export async function handleEventPoll(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<void> {
+  if (!(await isAuthorized(request))) throw new HttpError(401, "unauthorized");
+  const url = new URL(request.url ?? "/", "http://localhost");
+  const sinceRaw = url.searchParams.get("since");
+  const since = sinceRaw ? new Date(sinceRaw) : null;
+  if (since && !Number.isFinite(since.getTime()))
+    throw new HttpError(400, "since must be an ISO timestamp");
+  const cursorRaw = url.searchParams.get("cursor");
+  const cursor = cursorRaw ? decodeEventCursor(cursorRaw) : null;
+  if (cursorRaw && !cursor) throw new HttpError(400, "cursor is invalid");
+  const limitRaw = url.searchParams.get("limit");
+  const limit = limitRaw === null ? 100 : Number(limitRaw);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500)
+    throw new HttpError(400, "limit must be an integer between 1 and 500");
+
+  const scope = await visibleRepoScope(request);
+  const rows = await database.db
+    .select({
+      id: taskEvents.id,
+      taskId: taskEvents.taskId,
+      eventType: taskEvents.eventType,
+      data: taskEvents.data,
+      createdAt: taskEvents.createdAt,
+      repositoryId: analysisTasks.repositoryId,
+    })
+    .from(taskEvents)
+    .innerJoin(analysisTasks, eq(analysisTasks.id, taskEvents.taskId))
+    .where(
+      and(
+        cursor
+          ? or(
+              gt(taskEvents.createdAt, cursor.createdAt),
+              and(
+                eq(taskEvents.createdAt, cursor.createdAt),
+                gt(taskEvents.id, cursor.id),
+              ),
+            )
+          : since
+            ? gt(taskEvents.createdAt, since)
+            : undefined,
+        scope?.ids !== null && scope?.ids !== undefined
+          ? inArray(analysisTasks.repositoryId, [...scope.ids])
+          : undefined,
+      ),
+    )
+    .orderBy(asc(taskEvents.createdAt), asc(taskEvents.id))
+    .limit(limit + 1);
+
+  const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  json(
+    response,
+    200,
+    {
+      status: "ok",
+      events: page.map(toPollEvent),
+      nextCursor: last
+        ? encodeEventCursor({ createdAt: last.createdAt, id: last.id })
+        : null,
+      hasMore,
+    },
+    requestIdOf(request),
   );
 }
 
@@ -192,11 +340,12 @@ export async function handleSse(
   response.once("close", () => clients.delete(response));
 }
 
-/** Redis 或数据库暂不可用时保留健康探针与心跳，调用方可以看到依赖就绪状态。 */
+/** server 依赖 Redis 时失败会降级；local 使用进程内总线，不因 Redis 缺失而停摆。 */
 export async function startEventStream(): Promise<void> {
+  const runtime = config.runtime === "local" ? "local" : "server";
   let relay = false;
   try {
-    eventSubscriber = redis.duplicate();
+    eventSubscriber = createEventTransport(runtime, redis);
     eventSubscriber.on("error", () => undefined);
     eventSubscriber.on("message", (_channel, message) => {
       const frame = parseEventFrame(message);
@@ -204,7 +353,7 @@ export async function startEventStream(): Promise<void> {
     });
     await eventSubscriber.connect();
     await eventSubscriber.subscribe(EVENT_CHANNEL);
-    eventPublisher = redis.duplicate();
+    eventPublisher = createEventTransport(runtime, redis);
     eventPublisher.on("error", () => undefined);
     await eventPublisher.connect();
     relay = true;

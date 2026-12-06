@@ -22,9 +22,12 @@ export const routes = [
     path: "/health/ready",
     methods: ["GET"],
     handle: async (_request, response, id) => {
+      // local 模式没有 Redis 依赖，直接报告进程内事件总线就绪。
       const [databaseHealth, redisHealth] = await Promise.all([
         checkDatabase(database.sql, config.healthCheckTimeoutMs),
-        checkRedis(redis, config.healthCheckTimeoutMs),
+        config.runtime === "local"
+          ? Promise.resolve({ status: "ok" as const, mode: "in-process" })
+          : checkRedis(redis, config.healthCheckTimeoutMs),
       ]);
       const ready =
         databaseHealth.status === "ok" && redisHealth.status === "ok";
