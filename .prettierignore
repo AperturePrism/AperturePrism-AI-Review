@@ -7,3 +7,4 @@ pnpm-lock.yaml
 package-lock.json
 README.md
 docs
+apps/local-server/src/migrations.generated.ts

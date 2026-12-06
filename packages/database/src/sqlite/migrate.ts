@@ -10,13 +10,20 @@ const defaultMigrationsDir = join(
   "migrations-sqlite",
 );
 
+export type SqliteMigration = {
+  name: string;
+  sql: string;
+};
+
 /**
- * 按文件名顺序执行 `migrations-sqlite/*.sql`，已执行的记录在
- * `__sqlite_migrations`，整体包在事务里，重复调用幂等。
+ * 按名称顺序执行给定的迁移，已执行的记录在 `__sqlite_migrations`，
+ * 整体包在事务里，重复调用幂等。
+ *
+ * 纯函数版本，供无法读取迁移文件的打包产物使用。
  */
-export function migrateSqlite(
+export function applySqliteMigrations(
   raw: DatabaseSync,
-  migrationsDir: string = defaultMigrationsDir,
+  migrations: readonly SqliteMigration[],
 ): string[] {
   raw.exec(
     `CREATE TABLE IF NOT EXISTS __sqlite_migrations (
@@ -30,9 +37,9 @@ export function migrateSqlite(
       .all()
       .map((row) => String(row.name)),
   );
-  const files = readdirSync(migrationsDir)
-    .filter((file) => file.endsWith(".sql"))
-    .sort();
+  const ordered = [...migrations].sort((left, right) =>
+    left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+  );
   const insert = raw.prepare(
     "INSERT INTO __sqlite_migrations (name, applied_at) VALUES (?, ?)",
   );
@@ -40,11 +47,11 @@ export function migrateSqlite(
   const executed: string[] = [];
   raw.exec("BEGIN");
   try {
-    for (const file of files) {
-      if (applied.has(file)) continue;
-      raw.exec(readFileSync(join(migrationsDir, file), "utf8"));
-      insert.run(file, Date.now());
-      executed.push(file);
+    for (const migration of ordered) {
+      if (applied.has(migration.name)) continue;
+      raw.exec(migration.sql);
+      insert.run(migration.name, Date.now());
+      executed.push(migration.name);
     }
     raw.exec("COMMIT");
   } catch (error) {
@@ -52,4 +59,21 @@ export function migrateSqlite(
     throw error;
   }
   return executed;
+}
+
+/**
+ * 读取 `migrations-sqlite/*.sql` 并交给 `applySqliteMigrations` 执行。
+ */
+export function migrateSqlite(
+  raw: DatabaseSync,
+  migrationsDir: string = defaultMigrationsDir,
+): string[] {
+  const files = readdirSync(migrationsDir)
+    .filter((file) => file.endsWith(".sql"))
+    .sort();
+  const migrations = files.map((file) => ({
+    name: file,
+    sql: readFileSync(join(migrationsDir, file), "utf8"),
+  }));
+  return applySqliteMigrations(raw, migrations);
 }

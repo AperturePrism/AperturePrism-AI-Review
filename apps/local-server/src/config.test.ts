@@ -48,4 +48,36 @@ describe("resolveLocalServerConfig", () => {
       expect(() => resolveLocalServerConfig({ AP_PORT: value })).toThrow();
     }
   });
+
+  it("uses default worker intervals", () => {
+    expect(resolveLocalServerConfig({}).intervals).toEqual({
+      analysis: 5000,
+      scan: 60000,
+      index: 300000,
+    });
+  });
+
+  it("overrides worker intervals from env", () => {
+    expect(
+      resolveLocalServerConfig({
+        AP_ANALYSIS_INTERVAL_MS: "1000",
+        AP_SCAN_INTERVAL_MS: "2000",
+        AP_INDEX_INTERVAL_MS: "3000",
+      }).intervals,
+    ).toEqual({ analysis: 1000, scan: 2000, index: 3000 });
+  });
+
+  it("rejects invalid worker intervals", () => {
+    for (const value of ["0", "-1", "1.5", "abc", "999999999999999999999"]) {
+      expect(() =>
+        resolveLocalServerConfig({ AP_ANALYSIS_INTERVAL_MS: value }),
+      ).toThrow();
+      expect(() =>
+        resolveLocalServerConfig({ AP_SCAN_INTERVAL_MS: value }),
+      ).toThrow();
+      expect(() =>
+        resolveLocalServerConfig({ AP_INDEX_INTERVAL_MS: value }),
+      ).toThrow();
+    }
+  });
 });

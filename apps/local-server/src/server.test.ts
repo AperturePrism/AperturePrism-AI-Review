@@ -1,8 +1,17 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLocalServer } from "./server.js";
-import type { LocalServer, LocalServerOptions } from "./server.js";
+import type {
+  LocalServer,
+  LocalServerOptions,
+  LocalServerRuntime,
+} from "./server.js";
+import type { RuntimeStatus, WorkerStatus } from "./runtime.js";
+import type {
+  ListEventsInput,
+  ListEventsResult,
+} from "@apertureprism/database/sqlite/task-store";
 
 const DATA_DIR = join(tmpdir(), "aprism-local-server-test");
 
@@ -18,16 +27,47 @@ function baseUrl(port: number): string {
   return `http://127.0.0.1:${port}`;
 }
 
+function workerStatus(overrides: Partial<WorkerStatus> = {}): WorkerStatus {
+  return {
+    enabled: true,
+    intervalMs: 5000,
+    running: false,
+    runs: 0,
+    lastStartedAt: null,
+    lastFinishedAt: null,
+    lastError: null,
+    ...overrides,
+  };
+}
+
+function stubRuntimeStatus(): RuntimeStatus {
+  return {
+    startedAt: "2026-12-06T00:00:00.000Z",
+    database: { file: join(DATA_DIR, "app.db"), ready: true },
+    workers: {
+      analysis: workerStatus(),
+      scan: workerStatus({ intervalMs: 60000 }),
+      index: workerStatus({ intervalMs: 300000 }),
+    },
+  };
+}
+
 describe("createLocalServer", () => {
   const servers: LocalServer[] = [];
 
-  function makeServer(overrides: Partial<LocalServerOptions> = {}): LocalServer {
-    const server = createLocalServer({
-      host: "127.0.0.1",
-      port: 0,
-      dataDir: DATA_DIR,
-      ...overrides,
-    });
+  function makeServer(
+    overrides: Partial<LocalServerOptions> = {},
+    runtime?: LocalServerRuntime,
+  ): LocalServer {
+    const server = createLocalServer(
+      {
+        host: "127.0.0.1",
+        port: 0,
+        dataDir: DATA_DIR,
+        ...overrides,
+      },
+      runtime,
+    );
     servers.push(server);
     return server;
   }
@@ -133,5 +173,85 @@ describe("createLocalServer", () => {
     const second = makeServer({ port });
     const result = await second.start();
     expect(result.port).toBe(port);
+  });
+
+  it("exposes runtime status and database readiness when runtime is provided", async () => {
+    const status = stubRuntimeStatus();
+    const runtime: LocalServerRuntime = {
+      status: () => status,
+      listEvents: async () => ({
+        events: [],
+        nextCursor: null,
+        hasMore: false,
+      }),
+    };
+    const server = makeServer({}, runtime);
+    const { port } = await server.start();
+
+    const ready = await fetch(`${baseUrl(port)}/health/ready`);
+    expect(ready.status).toBe(200);
+    expect(await ready.json()).toEqual({
+      ok: true,
+      checks: { dataDir: true, database: true },
+    });
+
+    const runtimeStatus = await fetch(`${baseUrl(port)}/runtime/status`);
+    expect(runtimeStatus.status).toBe(200);
+    expect(await runtimeStatus.json()).toEqual(status);
+  });
+
+  it("polls events with cursor and limit and returns the store payload", async () => {
+    const result = {
+      events: [
+        {
+          id: "event-1",
+          taskId: "task-1",
+          eventType: "task.created",
+          data: {},
+          createdAt: "2026-12-06T00:00:00.000Z",
+        },
+      ],
+      nextCursor: "next",
+      hasMore: true,
+    } as unknown as ListEventsResult;
+    const listEvents = vi.fn(async (_input?: ListEventsInput) => result);
+    const runtime: LocalServerRuntime = {
+      status: stubRuntimeStatus,
+      listEvents,
+    };
+    const server = makeServer({}, runtime);
+    const { port } = await server.start();
+
+    const poll = await fetch(
+      `${baseUrl(port)}/events/poll?cursor=abc&limit=10`,
+    );
+    expect(poll.status).toBe(200);
+    expect(await poll.json()).toEqual(result);
+    expect(listEvents).toHaveBeenCalledWith({ after: "abc", limit: 10 });
+
+    const defaults = await fetch(`${baseUrl(port)}/events/poll`);
+    expect(defaults.status).toBe(200);
+    expect(listEvents).toHaveBeenLastCalledWith({ limit: 50 });
+
+    for (const limit of ["0", "101", "abc"]) {
+      const invalid = await fetch(
+        `${baseUrl(port)}/events/poll?limit=${limit}`,
+      );
+      expect(invalid.status).toBe(400);
+    }
+  });
+
+  it("returns 404 for runtime routes when no runtime is attached", async () => {
+    const server = makeServer();
+    const { port } = await server.start();
+
+    for (const path of ["/runtime/status", "/events/poll"]) {
+      const response = await fetch(`${baseUrl(port)}${path}`);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({
+        status: "error",
+        reason: "not_found",
+      });
+    }
   });
 });
