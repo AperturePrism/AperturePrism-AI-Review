@@ -13,6 +13,12 @@ API 和 worker 已按实际业务拆分，保留原接口与数据。新增审�
 
 运行方式、代码位置、持久卷和升级说明见 [工作流说明](docs/HOP-REFACTOR.md)。新增工具：`npm run workbench -- --help`、`npm run review:evaluate -- --help`、`npm run review:automate -- --help`。构建后可用 `npm run verify:runtime` 核查最终生产模块。
 
+## 本地单机版（APP）
+
+支持把后端与数据一起打包进 APP：Android 端由 Tauri 拉起内嵌 Node，启动只监听 `127.0.0.1` 的本地 HTTP 服务，数据库使用 SQLite；WebView 与同机浏览器访问同一服务，数据互通，不依赖外部服务器。服务器模式（PostgreSQL + Redis）保持原行为，两套模式通过 `AP_RUNTIME` 切换。
+
+架构、环境变量、手动运行与 APK 构建步骤见 [本地单机模式](docs/LOCAL_MODE.md)。
+
 ## 目录
 
 - [项目简介](#项目简介)
