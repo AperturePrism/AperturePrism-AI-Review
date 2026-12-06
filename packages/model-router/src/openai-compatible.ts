@@ -264,7 +264,11 @@ export function createOpenAICompatibleAdapter(
           method: "POST",
           headers: {
             "content-type": "application/json",
-            authorization: `Bearer ${apiKey}`,
+            // 本地网关通常不校验密钥；resolveApiKey 返回空串时不发认证头，
+            // 避免发送无意义的 `Authorization: Bearer `。
+            ...(apiKey.length > 0
+              ? { authorization: `Bearer ${apiKey}` }
+              : {}),
           },
           body: JSON.stringify({
             model: candidate.model,
