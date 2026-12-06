@@ -1,4 +1,4 @@
-name: Node Android arm64 (spike)
+﻿name: Node Android arm64 (spike)
 
 # PR-0 spike：为单机版 APP 产出可在 Android arm64 上执行的 Node 22。
 # 只手动触发，产物通过 Actions artifact 下载后放进 APK 的 jniLibs。
@@ -31,7 +31,7 @@ jobs:
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.3.13750724" >> "$GITHUB_ENV"
 
       - name: Configure Node for Android arm64
-        run: ./android-configure "$ANDROID_NDK_HOME" arm64
+        run: ./android-configure "$ANDROID_NDK_HOME" 24 arm64
 
       - name: Build Node
         run: make -j"$(nproc)"
