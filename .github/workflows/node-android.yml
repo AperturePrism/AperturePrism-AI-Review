@@ -33,6 +33,15 @@ jobs:
       - name: Configure Node for Android arm64
         run: ./android-configure "$ANDROID_NDK_HOME" 24 arm64
 
+      - name: Patch V8 bionic backtrace
+        run: |
+          python3 - <<'PY'
+          p = "deps/v8/src/base/debug/stack_trace_posix.cc"
+          s = open(p).read()
+          s = s.replace("backtrace_symbols(trace, static_cast<int>(size))", "nullptr")
+          s = s.replace("backtrace(trace_, arraysize(trace_))", "0")
+          open(p, "w").write(s)
+          PY
       - name: Build Node
         run: make -j"$(nproc)"
 
