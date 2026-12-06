@@ -17,16 +17,18 @@ jobs:
           ref: v22.20.0
           fetch-depth: 1
 
-      - name: Locate Android NDK
+      # Node 22 的 android-configure 只接受 Python 3.8–3.13；
+      # ubuntu-latest 自带 3.14 会直接报错，这里固定 3.12。
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install NDK r27
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          NDK_DIR="$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -1)"
-          if [ -z "$NDK_DIR" ]; then
-            echo "no NDK on runner" >&2
-            exit 1
-          fi
-          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
-          echo "using NDK: $NDK_DIR"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --install "ndk;27.3.13750724" >/dev/null
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.3.13750724" >> "$GITHUB_ENV"
 
       - name: Configure Node for Android arm64
         run: ./android-configure "$ANDROID_NDK_HOME" arm64
@@ -39,7 +41,7 @@ jobs:
           file out/Release/node
           ls -lh out/Release/node
 
-      - name: Collect libc++ shared runtime
+      - name: Collect runtime files
         run: |
           mkdir -p dist
           cp out/Release/node dist/node
