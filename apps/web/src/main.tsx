@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ToastProvider } from "./components/Toast";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { initLocalApiBase, installApiBaseFetch } from "./lib/api-base";
 import "./index.css";
 
@@ -20,7 +21,11 @@ async function bootstrap(): Promise<void> {
   createRoot(root).render(
     <StrictMode>
       <ToastProvider>
-        <App />
+        {/* 根级兜底：登录页/服务器设置页等的渲染异常此前会整树白屏，
+            这里捕获后显示可读错误面板，避免 APP 只剩空白。 */}
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
       </ToastProvider>
     </StrictMode>,
   );

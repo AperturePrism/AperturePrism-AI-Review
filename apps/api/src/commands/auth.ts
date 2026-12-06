@@ -427,7 +427,15 @@ export async function handleAccount(
 
   if (request.method === "GET") {
     if (!login) {
-      // 未登录：告诉前端是否需要先引导创建本地管理员（无任何本地 admin 时）。
+      // 未登录：告诉前端是否需要先引导创建本地管理员（无任何用户时）。
+      // DB 不可用时降级为 false，而不是让登录页拿到 500（否则 APP 连到后端
+      // 故障时登录页直接报错，用户无从判断是配置问题还是网络问题）。
+      let needsBootstrap = false;
+      try {
+        needsBootstrap = await needsPasswordBootstrap(database.db);
+      } catch {
+        needsBootstrap = false;
+      }
       json(
         response,
         200,
@@ -438,7 +446,7 @@ export async function handleAccount(
           isReadOnly: false,
           hasPassword: false,
           authMethod: "bearer",
-          needsBootstrap: await needsPasswordBootstrap(database.db),
+          needsBootstrap,
         },
         requestId,
       );
