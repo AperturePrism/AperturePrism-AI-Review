@@ -82,6 +82,11 @@ const environmentSchema = z
     /** Defaults to the public GitHub API; override for GitHub Enterprise. */
     GITHUB_API_BASE_URL: z.url().optional(),
     /**
+     * local 单机模式使用的 GitHub Personal Access Token。可选：未配置时
+     * GitHub 相关 API 报 github_not_configured，由 UI 引导用户填入。
+     */
+    GITHUB_PAT: z.string().min(1).optional(),
+    /**
      * JSON object mapping model provider names to OpenAI-compatible base URLs,
      * e.g. {"openai-compatible":"https://models.example/v1"}. Used by the
      * analysis worker to build adapters for the candidates in the role policy.
@@ -234,6 +239,7 @@ export type AppConfig = Readonly<{
   githubAppId: string | undefined;
   githubAppPrivateKeyPath: string | undefined;
   githubApiBaseUrl: string | undefined;
+  githubPat: string | undefined;
   modelProviderBaseUrls: Readonly<Record<string, string>>;
   credentialMasterKey: string | undefined;
   qqBotProtocols: Readonly<Partial<Record<string, QqBotProtocolConfig>>>;
@@ -269,6 +275,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv): AppConfig {
     githubAppId: parsed.GITHUB_APP_ID,
     githubAppPrivateKeyPath: parsed.GITHUB_APP_PRIVATE_KEY_PATH,
     githubApiBaseUrl: parsed.GITHUB_API_BASE_URL,
+    githubPat: parsed.GITHUB_PAT,
     modelProviderBaseUrls: Object.freeze(
       parsed.MODEL_PROVIDER_BASE_URLS
         ? (JSON.parse(parsed.MODEL_PROVIDER_BASE_URLS) as Record<

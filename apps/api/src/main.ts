@@ -122,6 +122,16 @@ async function handleRequest(
       return;
     }
   }
+  // local 单机模式不接收 GitHub webhook：在签名校验与限流前直接拒绝。
+  if (config.runtime === "local" && path === "/github/webhook") {
+    json(
+      response,
+      404,
+      { status: "error", reason: "webhook_disabled" },
+      requestId,
+    );
+    return;
+  }
   const isPublic = publicPaths.has(path);
   // SSE 的轮询替代：由入口直接挂载，沿用下方统一鉴权与限流。
   const isEventPoll = request.method === "GET" && path === "/events/poll";
