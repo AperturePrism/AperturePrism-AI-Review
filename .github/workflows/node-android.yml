@@ -9,6 +9,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      # 交叉编译时 host 工具（ICU 的 icupkg 等）必须用 runner 自己的 gcc
+      CC_host: gcc
+      CXX_host: g++
+      LD_host: g++
+      AR_host: ar
     steps:
       - name: Checkout Node.js v22.20.0
         uses: actions/checkout@v4
