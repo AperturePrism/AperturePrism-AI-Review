@@ -99,25 +99,39 @@ if (!manifest.includes("extractNativeLibs")) {
   manifestChanged = true;
   console.log("[android-spike] AndroidManifest.xml: extractNativeLibs=true");
 }
-// APP 通过 http://127.0.0.1 访问内嵌本地服务，Android 9+ 默认禁止明文流量。
-// Tauri 模板会用 ${usesCleartextTraffic} 占位符（release 默认 false），
-// 因此只有已经是 "true" 时才跳过，其余情况（占位符/缺失）都强制写成 true。
-const cleartextAttr = 'android:usesCleartextTraffic="true"';
-if (!manifest.includes(cleartextAttr)) {
-  if (manifest.includes("android:usesCleartextTraffic=")) {
-    manifest = manifest.replace(
-      /android:usesCleartextTraffic="[^"]*"/,
-      cleartextAttr,
-    );
-  } else {
-    manifest = manifest.replace(
-      "<application",
-      `<application\n        ${cleartextAttr}`,
-    );
-  }
+// APP 只通过 http://127.0.0.1 / http://localhost 访问内嵌服务，其它明文流量
+// 一律禁止。用 network-security-config 精确放行回环，而不是全局
+// usesCleartextTraffic=true。
+const xmlDir = path.join(genAndroid, "app", "src", "main", "res", "xml");
+fs.mkdirSync(xmlDir, { recursive: true });
+const nscPath = path.join(xmlDir, "network_security_config.xml");
+fs.writeFileSync(
+  nscPath,
+  `<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>
+`,
+);
+console.log("[android-spike] network_security_config.xml: 仅回环允许明文");
+
+// 移除全局明文开关，改为引用上面的配置。
+if (manifest.includes("android:usesCleartextTraffic=")) {
+  manifest = manifest.replace(/\s*android:usesCleartextTraffic="[^"]*"/g, "");
   manifestChanged = true;
-  console.log("[android-spike] AndroidManifest.xml: usesCleartextTraffic=true");
 }
+if (!manifest.includes("android:networkSecurityConfig=")) {
+  manifest = manifest.replace(
+    "<application",
+    '<application\n        android:networkSecurityConfig="@xml/network_security_config"',
+  );
+  manifestChanged = true;
+}
+console.log("[android-spike] AndroidManifest.xml: networkSecurityConfig=@xml/network_security_config");
 if (manifestChanged) fs.writeFileSync(manifestPath, manifest);
 
 console.log("[android-spike] 完成");

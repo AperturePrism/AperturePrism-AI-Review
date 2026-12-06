@@ -77,8 +77,10 @@ jobs:
             apps/web/src-tauri/target/release/bundle/msi/*.msi
 
   # Android APK（issue #180 的手机端）：在 Ubuntu runner 上装 JDK17 + SDK/NDK，
-  # 初始化 gen/android 后构建 arm64 等 ABI 的 APK。有 ANDROID_KEYSTORE_BASE64
-  # 时产出「已签名的 release APK」，否则退化为 debug 签名 APK（可直接安装测试）。
+  # 初始化 gen/android 后构建各 ABI 的 debug 签名 APK（可直接侧载安装）。
+  # Tauri v2 生成的工程默认没有 signingConfigs，写 keystore.properties 不会让
+  # release 变体完成签名，`tauri android build`（release）会失败——本工作流
+  # 只产出 debug 包；签名发布需要另行给 build.gradle.kts 加 signingConfigs。
   android:
     name: Build (android)
     runs-on: ubuntu-latest
@@ -146,20 +148,36 @@ jobs:
           set -euo pipefail
           dest="apps/web/src-tauri/binaries/android-arm64"
           mkdir -p "$dest"
-          artifact_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=node-android-arm64&per_page=100" \
-            --jq '.artifacts | map(select(.expired == false)) | sort_by(.created_at) | reverse | .[0].id // empty')"
-          if [ -z "$artifact_id" ]; then
-            echo "::error::未找到未过期的 node-android-arm64 artifact，请先运行 Node Android arm64 (spike) workflow"
+          # 只取 node-android workflow 在 main 上最近一次成功构建的产物，并
+          # 校验该提交是当前构建提交的祖先——不再按 artifact 名字取「最新」，
+          # 避免任意上传的 artifact 被静默打进 APK。
+          node_run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/node-android.yml/runs?status=success&branch=main&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')"
+          if [ -z "$node_run" ]; then
+            echo "::error::未找到 node-android workflow 的成功构建，请先运行 Node Android arm64 (spike)"
             exit 1
           fi
-          echo "downloading node-android-arm64 artifact: $artifact_id"
-          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" \
-            > "$RUNNER_TEMP/node-android-arm64.zip"
-          unzip -o "$RUNNER_TEMP/node-android-arm64.zip" -d "$dest"
+          node_sha="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${node_run}" --jq '.head_sha')"
+          relation="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${node_sha}...${GITHUB_SHA}" --jq '.status')"
+          case "$relation" in
+            ahead|identical) ;;
+            *)
+              echo "::error::Node artifact 来自不相关提交 ${node_sha}（compare=${relation}）"
+              exit 1
+              ;;
+          esac
+          gh run download "$node_run" -n node-android-arm64 -D "$dest"
           test -f "$dest/node" || {
             echo "::error::node-android-arm64 artifact 内缺少 node 可执行文件"
             exit 1
           }
+          sha256sum "$dest/node" | tee "$RUNNER_TEMP/node.sha256"
+          {
+            echo "### Node runtime artifact"
+            echo "- run: ${node_run}"
+            echo "- head_sha: ${node_sha} (${relation} of ${GITHUB_SHA})"
+            echo "- checksum: $(cat "$RUNNER_TEMP/node.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
           ls -lh "$dest"
 
       - name: Generate Android project
@@ -170,34 +188,7 @@ jobs:
       - name: Stage Node runtime into Android project
         run: node scripts/android-spike.mjs
 
-      - name: Detect release signing key
-        id: signing
-        run: |
-          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
-            echo "enabled=1" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=0" >> "$GITHUB_OUTPUT"
-            echo "::warning::未配置 ANDROID_KEYSTORE_BASE64，改为 debug 签名 APK（仅测试用）"
-          fi
-
-      - name: Configure release signing
-        if: steps.signing.outputs.enabled == '1'
-        working-directory: apps/web/src-tauri/gen/android
-        run: |
-          echo "keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}" > keystore.properties
-          echo "password=${{ secrets.ANDROID_KEY_PASSWORD }}" >> keystore.properties
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/keystore.jks"
-          echo "storeFile=$RUNNER_TEMP/keystore.jks" >> keystore.properties
-
-      - name: Build release APKs
-        if: steps.signing.outputs.enabled == '1'
-        working-directory: apps/web
-        env:
-          VITE_API_BASE_URL: ${{ secrets.APERTUREPRISM_API_BASE_URL }}
-        run: npx tauri android build --apk --split-per-abi
-
       - name: Build debug APKs
-        if: steps.signing.outputs.enabled != '1'
         working-directory: apps/web
         env:
           VITE_API_BASE_URL: ${{ secrets.APERTUREPRISM_API_BASE_URL }}

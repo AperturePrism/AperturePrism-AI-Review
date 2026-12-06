@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveLocalServerConfig } from "./config.js";
 import { createLocalRuntime } from "./runtime.js";
@@ -15,15 +15,29 @@ interface RuntimeInfo {
   workers: Record<WorkerName, WorkerStatus>;
 }
 
+/** 数据目录与数据库含会话/凭据，POSIX 下收紧为仅当前用户可读写。 */
+function restrictPermissions(path: string, mode: number): void {
+  if (process.platform === "win32") return;
+  try {
+    chmodSync(path, mode);
+  } catch {
+    // 权限收紧失败不阻断启动；容器/只读挂载场景可能不允许 chmod。
+  }
+}
+
 async function main(): Promise<void> {
   const config = resolveLocalServerConfig();
   mkdirSync(config.dataDir, { recursive: true });
+  restrictPermissions(config.dataDir, 0o700);
 
   const runtime = createLocalRuntime({
     dataDir: config.dataDir,
     intervals: config.intervals,
   });
   const databaseFile = join(config.dataDir, "app.db");
+  for (const file of [databaseFile, `${databaseFile}-wal`, `${databaseFile}-shm`]) {
+    if (existsSync(file)) restrictPermissions(file, 0o600);
+  }
 
   let server: LocalServer | null = null;
   let port: number;
@@ -46,6 +60,7 @@ async function main(): Promise<void> {
     workers: runtime.status().workers,
   };
   writeFileSync(runtimeFile, JSON.stringify(info, null, 2));
+  restrictPermissions(runtimeFile, 0o600);
 
   let shuttingDown = false;
   const shutdown = async (): Promise<void> => {

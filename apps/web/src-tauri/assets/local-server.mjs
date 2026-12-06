@@ -6,7 +6,7 @@ var __export = (target, all) => {
 };
 
 // apps/local-server/src/index.ts
-import { mkdirSync as mkdirSync2, rmSync, writeFileSync } from "node:fs";
+import { chmodSync as chmodSync2, existsSync, mkdirSync as mkdirSync2, rmSync, writeFileSync } from "node:fs";
 import { join as join4 } from "node:path";
 
 // apps/local-server/src/config.ts
@@ -25,6 +25,7 @@ function resolveLocalServerConfig(env = process.env) {
     host: LOCAL_SERVER_HOST,
     port: parsePort(env.AP_PORT ?? env.LOCAL_SERVER_PORT),
     dataDir: parseDataDir(env.AP_DATA_DIR),
+    token: (env.AP_AUTH_TOKEN ?? "").trim(),
     intervals: {
       analysis: parseInterval(
         "AP_ANALYSIS_INTERVAL_MS",
@@ -78,6 +79,7 @@ import { mkdirSync } from "node:fs";
 import { join as join3 } from "node:path";
 
 // packages/database/src/sqlite/client.ts
+import { chmodSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 // node_modules/drizzle-orm/entity.js
@@ -6109,6 +6111,14 @@ function createSqliteDatabase(file) {
   raw.exec("PRAGMA synchronous = NORMAL");
   if (file !== ":memory:") {
     raw.exec("PRAGMA journal_mode = WAL");
+    if (process.platform !== "win32") {
+      for (const target of [file, `${file}-wal`, `${file}-shm`]) {
+        try {
+          chmodSync(target, 384);
+        } catch {
+        }
+      }
+    }
   }
   const db = drizzle(
     async (query, params, method) => {
@@ -6867,8 +6877,9 @@ function createLocalRuntime(options) {
 }
 
 // apps/local-server/src/server.ts
+import { timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
-var LOCAL_SERVER_VERSION = "1.3.0-beta.10";
+var LOCAL_SERVER_VERSION = "1.3.0-beta.11";
 var MAX_PORT_ATTEMPTS = 10;
 var EVENTS_POLL_DEFAULT_LIMIT = 50;
 var EVENTS_POLL_MAX_LIMIT = 100;
@@ -6888,6 +6899,22 @@ function createLocalServer(options, runtime) {
     }
     return void 0;
   }
+  function allowedHost(host) {
+    if (typeof host !== "string") return false;
+    const value = host.toLowerCase();
+    return value === `127.0.0.1:${actualPort}` || value === `localhost:${actualPort}`;
+  }
+  function authorized(request) {
+    const expected = options.token;
+    if (!expected) return true;
+    const header = request.headers.authorization;
+    if (typeof header !== "string" || !header.startsWith("Bearer ")) {
+      return false;
+    }
+    const actual = Buffer.from(header.slice("Bearer ".length));
+    const wanted = Buffer.from(expected);
+    return actual.length === wanted.length && timingSafeEqual(actual, wanted);
+  }
   function sendJson(response, status, body, origin) {
     const payload = JSON.stringify(body);
     const headers = {
@@ -6902,6 +6929,7 @@ function createLocalServer(options, runtime) {
     response.end(payload);
   }
   function sendError(response, status, reason, origin) {
+    if (status === 401) response.setHeader("www-authenticate", "Bearer");
     sendJson(response, status, { status: "error", reason }, origin);
   }
   async function handleEventsPoll(searchParams, response, origin) {
@@ -6936,6 +6964,10 @@ function createLocalServer(options, runtime) {
     }
   }
   async function handleRequest(request, response) {
+    if (!allowedHost(request.headers.host)) {
+      sendError(response, 403, "forbidden_host", void 0);
+      return;
+    }
     const origin = allowedOrigin(request.headers.origin);
     if (request.method === "OPTIONS") {
       if (!origin) {
@@ -6945,19 +6977,23 @@ function createLocalServer(options, runtime) {
       response.writeHead(204, {
         "access-control-allow-origin": origin,
         "access-control-allow-methods": "GET, OPTIONS",
-        "access-control-allow-headers": "content-type",
+        "access-control-allow-headers": "authorization, content-type",
         "access-control-max-age": "600",
         vary: "Origin"
       });
       response.end();
       return;
     }
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    const pathname = url.pathname;
+    if (pathname !== "/health/live" && !authorized(request)) {
+      sendError(response, 401, "unauthorized", origin);
+      return;
+    }
     if (request.method !== "GET") {
       sendError(response, 404, "not_found", origin);
       return;
     }
-    const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    const pathname = url.pathname;
     if (pathname === "/health/live") {
       const body = {
         ok: true,
@@ -7082,14 +7118,25 @@ function createLocalServer(options, runtime) {
 }
 
 // apps/local-server/src/index.ts
+function restrictPermissions(path, mode) {
+  if (process.platform === "win32") return;
+  try {
+    chmodSync2(path, mode);
+  } catch {
+  }
+}
 async function main() {
   const config = resolveLocalServerConfig();
   mkdirSync2(config.dataDir, { recursive: true });
+  restrictPermissions(config.dataDir, 448);
   const runtime = createLocalRuntime({
     dataDir: config.dataDir,
     intervals: config.intervals
   });
   const databaseFile = join4(config.dataDir, "app.db");
+  for (const file of [databaseFile, `${databaseFile}-wal`, `${databaseFile}-shm`]) {
+    if (existsSync(file)) restrictPermissions(file, 384);
+  }
   let server = null;
   let port;
   try {
@@ -7110,6 +7157,7 @@ async function main() {
     workers: runtime.status().workers
   };
   writeFileSync(runtimeFile, JSON.stringify(info, null, 2));
+  restrictPermissions(runtimeFile, 384);
   let shuttingDown = false;
   const shutdown = async () => {
     if (shuttingDown) return;

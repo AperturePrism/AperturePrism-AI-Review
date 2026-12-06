@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type {
@@ -7,7 +8,7 @@ import type {
 import type { RuntimeStatus } from "./runtime.js";
 
 /** 健康检查里暴露的本地服务版本，与 APP 版本保持一致。 */
-const LOCAL_SERVER_VERSION = "1.3.0-beta.10";
+const LOCAL_SERVER_VERSION = "1.3.0-beta.11";
 
 /** 配置端口被占用时最多向后尝试的端口数量。 */
 const MAX_PORT_ATTEMPTS = 10;
@@ -20,6 +21,11 @@ export interface LocalServerOptions {
   host: string;
   port: number;
   dataDir: string;
+  /**
+   * 一次性访问令牌（由 Tauri 启动时生成并通过 AP_AUTH_TOKEN 注入）。
+   * 设置后除 /health/live 外的所有请求都必须带 `Authorization: Bearer <token>`。
+   */
+  token?: string;
 }
 
 /** 只暴露本地服务需要的运行时能力，便于测试注入 stub。 */
@@ -49,7 +55,8 @@ interface HealthLiveBody {
  * 创建本地 HTTP 服务。
  *
  * 仅监听传入的 host（调用方固定为 127.0.0.1）；端口被占用时从配置端口开始
- * 向后尝试最多 10 个端口。runtime 可选：不传时只提供 PR-7 的健康检查。
+ * 向后尝试最多 10 个端口。所有请求都会校验 Host 必须是回环地址 + 实际端口，
+ * 避免 DNS rebinding；配置了 token 时还需通过 Bearer 鉴权。
  */
 export function createLocalServer(
   options: LocalServerOptions,
@@ -78,6 +85,31 @@ export function createLocalServer(
     return undefined;
   }
 
+  /**
+   * 只接受回环 Host。恶意网页把域名解析到 127.0.0.1 时，浏览器仍会发送
+   * 原始域名作为 Host，因此这里能挡住 DNS rebinding。
+   */
+  function allowedHost(host: string | undefined): boolean {
+    if (typeof host !== "string") return false;
+    const value = host.toLowerCase();
+    return (
+      value === `127.0.0.1:${actualPort}` || value === `localhost:${actualPort}`
+    );
+  }
+
+  /** 常量时间比较 Bearer 令牌；未配置 token 时不鉴权（仅供测试）。 */
+  function authorized(request: IncomingMessage): boolean {
+    const expected = options.token;
+    if (!expected) return true;
+    const header = request.headers.authorization;
+    if (typeof header !== "string" || !header.startsWith("Bearer ")) {
+      return false;
+    }
+    const actual = Buffer.from(header.slice("Bearer ".length));
+    const wanted = Buffer.from(expected);
+    return actual.length === wanted.length && timingSafeEqual(actual, wanted);
+  }
+
   function sendJson(
     response: ServerResponse,
     status: number,
@@ -103,6 +135,7 @@ export function createLocalServer(
     reason: string,
     origin: string | undefined,
   ): void {
+    if (status === 401) response.setHeader("www-authenticate", "Bearer");
     sendJson(response, status, { status: "error", reason }, origin);
   }
 
@@ -150,6 +183,12 @@ export function createLocalServer(
     request: IncomingMessage,
     response: ServerResponse,
   ): Promise<void> {
+    // Host 校验必须在最前面：OPTIONS 与所有 GET 都一样。
+    if (!allowedHost(request.headers.host)) {
+      sendError(response, 403, "forbidden_host", undefined);
+      return;
+    }
+
     const origin = allowedOrigin(request.headers.origin);
 
     if (request.method === "OPTIONS") {
@@ -160,7 +199,7 @@ export function createLocalServer(
       response.writeHead(204, {
         "access-control-allow-origin": origin,
         "access-control-allow-methods": "GET, OPTIONS",
-        "access-control-allow-headers": "content-type",
+        "access-control-allow-headers": "authorization, content-type",
         "access-control-max-age": "600",
         vary: "Origin",
       });
@@ -168,13 +207,19 @@ export function createLocalServer(
       return;
     }
 
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    const pathname = url.pathname;
+
+    // 健康探针不返回敏感数据，允许免鉴权（Rust 仍会校验 pid/version）。
+    if (pathname !== "/health/live" && !authorized(request)) {
+      sendError(response, 401, "unauthorized", origin);
+      return;
+    }
+
     if (request.method !== "GET") {
       sendError(response, 404, "not_found", origin);
       return;
     }
-
-    const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    const pathname = url.pathname;
 
     if (pathname === "/health/live") {
       const body: HealthLiveBody = {

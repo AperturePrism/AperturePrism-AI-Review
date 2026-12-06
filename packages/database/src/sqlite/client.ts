@@ -1,3 +1,4 @@
+import { chmodSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { SQLInputValue } from "node:sqlite";
 import { drizzle, type SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
@@ -18,6 +19,16 @@ export function createSqliteDatabase(file: string): SqliteClient {
   raw.exec("PRAGMA synchronous = NORMAL");
   if (file !== ":memory:") {
     raw.exec("PRAGMA journal_mode = WAL");
+    // 数据库里可能存密码哈希/会话/加密凭据：POSIX 下仅当前用户可读写。
+    if (process.platform !== "win32") {
+      for (const target of [file, `${file}-wal`, `${file}-shm`]) {
+        try {
+          chmodSync(target, 0o600);
+        } catch {
+          // 文件可能尚未创建（WAL/SHM）；创建后的下一轮会收紧。
+        }
+      }
+    }
   }
 
   const db = drizzle(

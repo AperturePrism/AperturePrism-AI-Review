@@ -17,8 +17,11 @@ const SERVER_STORAGE_KEY = "apertureprism.serverBase";
 /** 构建期注入的后端地址（官方托管包可预置；自托管留空）。 */
 const buildBase = (import.meta.env.VITE_API_BASE_URL ?? "").trim();
 
-/** 启动时从 Tauri invoke 拿到的本地服务地址；非 APP 版始终为空。 */
+/** 启动时从 Tauri invoke 拿到的本地服务地址；非 APP 版或桌面端始终为空。 */
 let localRuntimeBase = "";
+
+/** 本地服务的一次性访问令牌；仅有本地服务的 Android 端会设置。 */
+let localRuntimeToken = "";
 
 /** 规范化：补协议、去末尾斜杠；非法/空返回 ""。 */
 export function normalizeServerBase(raw: string): string {
@@ -47,11 +50,15 @@ function readStoredBase(): string {
 }
 
 /**
- * APP 版启动时向 Rust 请求内嵌本地服务的回环地址。
- * 仅在 Tauri WebView 内执行；非 APP 版是 no-op。失败/非法地址返回 ""，不抛错。
+ * APP 版启动时向 Rust 请求内嵌本地服务的回环地址，并取一次性访问令牌。
+ *
+ * 仅 Android 打包了内嵌 Node：桌面端的 `local_api_base` 返回 Err，
+ * 这里会保持 `localRuntimeBase` 为空，`getApiBase()` 因此回退到用户设置 /
+ * 构建期地址，不会把请求（及 bearer token）发到本机 37901。
  */
 export async function initLocalApiBase(): Promise<string> {
   localRuntimeBase = "";
+  localRuntimeToken = "";
   if (!isTauri()) return "";
   const internals = window.__TAURI_INTERNALS__;
   if (!internals || typeof internals.invoke !== "function") return "";
@@ -61,7 +68,21 @@ export async function initLocalApiBase(): Promise<string> {
   } catch {
     localRuntimeBase = "";
   }
+  if (localRuntimeBase) {
+    try {
+      const token = await internals.invoke("local_api_token");
+      if (typeof token === "string") localRuntimeToken = token;
+    } catch {
+      // 兼容未实现该命令的旧壳：没有令牌时按原行为继续（服务端不鉴权）。
+      localRuntimeToken = "";
+    }
+  }
   return localRuntimeBase;
+}
+
+/** 当前本地服务令牌；非 Android 或未启动时为空。 */
+export function getLocalApiToken(): string {
+  return localRuntimeToken;
 }
 
 /** 当前生效的后端基地址（用户设置 > 本地服务 > 构建期）；没有则为 ""。 */
@@ -106,7 +127,33 @@ export function apiUrl(path: string): string {
 export function installApiBaseFetch(): void {
   if (typeof window === "undefined") return;
   const nativeFetch = window.fetch.bind(window);
-  window.fetch = (input, init) => nativeFetch(rewriteRequestInput(input), init);
+  window.fetch = (input, init) => {
+    const rewritten = rewriteRequestInput(input);
+    return nativeFetch(rewritten, withLocalAuth(rewritten, init));
+  };
+}
+
+/**
+ * 请求目标是本地服务时补上 Bearer 令牌。
+ * 只对 localRuntimeBase 生效，用户自建服务器不会拿到这个令牌。
+ */
+function withLocalAuth(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+): RequestInit | undefined {
+  if (!localRuntimeToken || !localRuntimeBase) return init;
+  const url =
+    typeof input === "string"
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url;
+  if (!url.startsWith(localRuntimeBase)) return init;
+  const headers = new Headers(init?.headers);
+  if (!headers.has("authorization")) {
+    headers.set("authorization", `Bearer ${localRuntimeToken}`);
+  }
+  return { ...init, headers };
 }
 
 function rewriteRequestInput(input: RequestInfo | URL): RequestInfo | URL {

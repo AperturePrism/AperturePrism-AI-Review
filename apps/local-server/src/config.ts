@@ -29,6 +29,8 @@ export interface LocalServerConfig {
   host: LocalServerHost;
   port: number;
   dataDir: string;
+  /** 一次性访问令牌；由 Tauri 通过 AP_AUTH_TOKEN 注入，手动运行时可为空。 */
+  token: string;
   intervals: WorkerIntervals;
 }
 
@@ -47,6 +49,7 @@ export function resolveLocalServerConfig(
     host: LOCAL_SERVER_HOST,
     port: parsePort(env.AP_PORT ?? env.LOCAL_SERVER_PORT),
     dataDir: parseDataDir(env.AP_DATA_DIR),
+    token: (env.AP_AUTH_TOKEN ?? "").trim(),
     intervals: {
       analysis: parseInterval(
         "AP_ANALYSIS_INTERVAL_MS",

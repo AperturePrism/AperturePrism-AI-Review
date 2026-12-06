@@ -55,8 +55,10 @@ describe("api-base 运行时服务器地址", () => {
     expect(base.apiUrl("/tasks")).toBe("/tasks");
   });
 
-  it("initLocalApiBase 用 Tauri invoke 的本地地址作为后端基地址", async () => {
-    const invoke = vi.fn(async () => "http://127.0.0.1:39001");
+  it("initLocalApiBase 取本地地址与一次性令牌", async () => {
+    const invoke = vi.fn(async (command: string) =>
+      command === "local_api_token" ? "secret-token" : "http://127.0.0.1:39001",
+    );
     stubTauriInternals(invoke);
 
     const base = await import("../lib/api-base");
@@ -64,8 +66,22 @@ describe("api-base 运行时服务器地址", () => {
       "http://127.0.0.1:39001",
     );
     expect(invoke).toHaveBeenCalledWith("local_api_base");
+    expect(invoke).toHaveBeenCalledWith("local_api_token");
+    expect(base.getLocalApiToken()).toBe("secret-token");
     expect(base.getApiBase()).toBe("http://127.0.0.1:39001");
     expect(base.apiUrl("/tasks")).toBe("http://127.0.0.1:39001/tasks");
+  });
+
+  it("桌面端 local_api_base 返回 Err 时不会指向 127.0.0.1", async () => {
+    stubTauriInternals(async (command: string) => {
+      throw new Error(`${command} unavailable on desktop`);
+    });
+
+    const base = await import("../lib/api-base");
+    await expect(base.initLocalApiBase()).resolves.toBe("");
+    expect(base.getApiBase()).toBe("");
+    expect(base.hasApiBase()).toBe(false);
+    expect(base.getLocalApiToken()).toBe("");
   });
 
   it("localStorage 显式设置的地址优先于本地服务地址", async () => {
@@ -118,5 +134,32 @@ describe("api-base 运行时服务器地址", () => {
     base.setServerBase("https://review.example.com");
     await window.fetch("/tasks");
     expect(calls.at(-1)).toBe("https://review.example.com/tasks"); // 配置后改写
+  });
+
+  it("本地服务请求自动带 Bearer 令牌，用户自建服务器不带", async () => {
+    stubTauriInternals(async (command: string) =>
+      command === "local_api_token" ? "secret-token" : "http://127.0.0.1:39001",
+    );
+    const base = await import("../lib/api-base");
+    await base.initLocalApiBase();
+
+    const headers: Array<HeadersInit | undefined> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        headers.push(init?.headers);
+        return new Response("{}", { status: 200 });
+      }),
+    );
+    base.installApiBaseFetch();
+
+    await window.fetch("/events/poll");
+    const localAuth = new Headers(headers.at(-1)).get("authorization");
+    expect(localAuth).toBe("Bearer secret-token");
+
+    base.setServerBase("https://review.example.com");
+    await window.fetch("/tasks");
+    const remoteAuth = new Headers(headers.at(-1)).get("authorization");
+    expect(remoteAuth).toBeNull();
   });
 });
