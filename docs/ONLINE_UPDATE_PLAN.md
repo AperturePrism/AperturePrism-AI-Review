@@ -162,7 +162,7 @@ scripts/update.sh \
   --compose-file docker/docker-compose.prod.yml \
   --env-file /path/.env.production \
   --project apertureprism-ai-review \
-  --api http://127.0.0.1:3300 \
+  --api http://127.0.0.1:30001 \
   --token "$WEBUI_API_TOKEN" \
   [--backup] [--dry-run]
 ```

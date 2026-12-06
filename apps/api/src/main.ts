@@ -45,9 +45,33 @@ const publicPaths = new Set([
   "/auth/status",
   "/auth/login",
   "/auth/callback",
+  "/auth/exchange",
   "/auth/register",
   "/setup/status",
 ]);
+
+/** Tauri WebView 自身的 Origin（桌面端与移动端），仅这些来源默认放行。 */
+const TAURI_ORIGINS = new Set([
+  "tauri://localhost",
+  "http://tauri.localhost",
+  "https://tauri.localhost",
+]);
+
+/**
+ * APP 版直接跨域访问公网 API，浏览器需要 CORS 响应头。
+ * 默认只放行 Tauri WebView 来源，其它站点需通过
+ * CORS_ALLOWED_ORIGINS（逗号分隔）显式登记。
+ */
+function corsOrigin(request: IncomingMessage): string | null {
+  const origin = request.headers.origin;
+  if (typeof origin !== "string" || origin.length === 0) return null;
+  const extra = (process.env.CORS_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    // 只接受逐一登记的来源；"*" 不是合法 Origin，也绝不当作通配。
+    .filter((item) => item.length > 0 && item !== "*");
+  return TAURI_ORIGINS.has(origin) || extra.includes(origin) ? origin : null;
+}
 
 let routes: readonly HttpRoute[] = [];
 let repositorySyncTimer: ReturnType<typeof setInterval> | null = null;
@@ -63,6 +87,37 @@ async function handleRequest(
   const requestLogger = withCorrelation(logger, { requestId });
   const path = new URL(request.url ?? "/", "http://localhost").pathname;
   const ip = clientIp(request);
+  // APP 版跨域访问：先写 CORS 头；预检单独计数后再放行，避免无限 OPTIONS 绕过限流。
+  const allowedOrigin = corsOrigin(request);
+  if (allowedOrigin) {
+    response.setHeader("access-control-allow-origin", allowedOrigin);
+    response.setHeader("vary", "origin");
+    response.setHeader(
+      "access-control-allow-headers",
+      "authorization, content-type, accept, x-request-id",
+    );
+    // 只放行前端实际使用的方法；APP 用 Bearer 令牌，不需要 credentials。
+    response.setHeader(
+      "access-control-allow-methods",
+      "GET, POST, PUT, DELETE, OPTIONS",
+    );
+    response.setHeader("access-control-max-age", "600");
+    if (request.method === "OPTIONS") {
+      if (rateLimited(`cors:${ip}`, config.apiRateLimit, Date.now())) {
+        response.setHeader("retry-after", "60");
+        json(
+          response,
+          429,
+          { status: "error", reason: "rate_limited" },
+          requestId,
+        );
+      } else {
+        response.writeHead(204);
+        response.end();
+      }
+      return;
+    }
+  }
   const isPublic = publicPaths.has(path);
   const known = routes.some((route) => {
     if (route.path instanceof RegExp) {
@@ -95,10 +150,26 @@ async function handleRequest(
     return;
   }
   const webhook = path === "/github/webhook";
-  const limit = webhook ? config.webhookRateLimit : config.apiRateLimit;
+  // 凭据入口（登录/注册/回调/密码/登出）过去完全免限流：可无限爆破密码，且每次
+  // GET /auth/login 都向 oauthStates 写入一个 UUID（无上限、不回收）。只对真正
+  // 承载凭据的端点加紧额度；/auth/me、/auth/sessions 等会话类接口仍共用 api 桶，
+  // 避免把所有 /auth 请求掐死。
+  const credentialEndpoint =
+    path === "/auth/login" ||
+    path === "/auth/register" ||
+    path === "/auth/callback" ||
+    path === "/auth/exchange" ||
+    path === "/auth/password" ||
+    path === "/auth/logout";
+  const rateKey = webhook ? "webhook" : credentialEndpoint ? "auth" : "api";
+  const limit = webhook
+    ? config.webhookRateLimit
+    : credentialEndpoint
+      ? config.authRateLimit
+      : config.apiRateLimit;
   if (
-    (!isPublic || webhook) &&
-    rateLimited(`${webhook ? "webhook" : "api"}:${ip}`, limit, Date.now())
+    (!isPublic || webhook || credentialEndpoint) &&
+    rateLimited(`${rateKey}:${ip}`, limit, Date.now())
   ) {
     response.setHeader("retry-after", "60");
     json(response, 429, { status: "error", reason: "rate_limited" }, requestId);

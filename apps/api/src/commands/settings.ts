@@ -136,7 +136,16 @@ export function settingDefaultValue(key: string): string {
 }
 
 /** 只能由专用接口管理的设置；通用接口读写会绕过其管理员校验。 */
-const DEDICATED_SETTING_KEYS = new Set(["review_rules_global"]);
+/**
+ * 只能经专用接口写入的设置键，通用 PUT /settings 一律拒绝。
+ * - review_rules_global：有独立的全局规则接口。
+ * - github_app_private_key：必须经 /setup/github-app 用 AES-GCM 封装后入库；
+ *   通用写路径只存明文，既泄露私钥又让凭据解析失败（App 变“未配置”）。
+ */
+const DEDICATED_SETTING_KEYS = new Set([
+  "review_rules_global",
+  "github_app_private_key",
+]);
 
 /** Runtime settings: GET lists (secret values masked); PUT upserts a key. */
 export async function handleSettings(
@@ -160,13 +169,17 @@ export async function handleSettings(
     }
     const key = typeof parsed.key === "string" ? parsed.key : null;
     if (key && DEDICATED_SETTING_KEYS.has(key)) {
+      const message =
+        key === "review_rules_global"
+          ? "该设置只能通过全局审核规则接口修改"
+          : "GitHub App 私钥只能通过「配置 GitHub App」表单保存（加密入库）";
       json(
         response,
         400,
         {
           status: "error",
           reason: "dedicated_settings_endpoint_required",
-          message: "该设置只能通过全局审核规则接口修改",
+          message,
         },
         requestId,
       );

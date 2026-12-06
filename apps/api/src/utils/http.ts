@@ -35,7 +35,15 @@ export function requestIdOf(request: IncomingMessage): string {
   return id;
 }
 
-/** 代理头只在部署明确声明可信代理时使用，公网调用者不能伪造来源绕过限额。 */
+/**
+ * 代理头只在部署明确声明可信代理时使用，公网调用者不能伪造来源绕过限额。
+ *
+ * X-Forwarded-For 可能是「客户端自带段 + 代理逐跳追加」的组合，最左端由
+ * 请求方任意填写。过去取最左端，伪造该头轮换来源即可绕过全部限流、并让审计
+ * 记录伪造 IP。现在按可信代理跳数从右往左取：默认 1 跳（只有 nginx 一层），
+ * 部署有多层可信代理时用 TRUST_PROXY_HOPS 指定。取到的值若不像 IP 则回落到
+ * TCP 对端地址。
+ */
 export function clientIp(request: IncomingMessage): string {
   const forwarded = request.headers["x-forwarded-for"];
   if (
@@ -43,7 +51,17 @@ export function clientIp(request: IncomingMessage): string {
     typeof forwarded === "string" &&
     forwarded.length > 0
   ) {
-    return forwarded.split(",")[0]!.trim();
+    const hops = Math.max(
+      1,
+      Number.parseInt(process.env.TRUST_PROXY_HOPS ?? "1", 10) || 1,
+    );
+    const chain = forwarded
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0);
+    // 从右数第 hops 个即最近一层可信代理看到的真实来源。
+    const candidate = chain[chain.length - hops];
+    if (candidate && candidate.length <= 128) return candidate;
   }
   return request.socket.remoteAddress ?? "unknown";
 }

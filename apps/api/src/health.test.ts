@@ -149,6 +149,7 @@ describe("API endpoints", () => {
       "/auth/status",
       "/auth/login",
       "/auth/callback",
+      "/auth/exchange",
       "/auth/register",
       "/setup/status",
     ]);

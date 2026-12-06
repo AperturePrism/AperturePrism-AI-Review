@@ -87,7 +87,7 @@ export type IssueAnalysisServices = {
     analysis: GradedIssueAnalysis,
     related: readonly RelatedIssueRow[],
     signal: AbortSignal,
-  ) => Promise<void>;
+  ) => Promise<void | "superseded">;
   recordUsage: (
     task: LeasedTask,
     outcome: IssueAnalysisOutcome,
@@ -247,8 +247,16 @@ export function createIssueAnalysisHandler(
           "AbortError",
         );
       signal.throwIfAborted();
-      await services.publishFinal(task, outcome.analysis, related, signal);
+      const published = await services.publishFinal(
+        task,
+        outcome.analysis,
+        related,
+        signal,
+      );
       signal.throwIfAborted();
+      // 占位评论已被同一 Issue 更新的尝试接管：本次结果不能发布，也不能
+      // 宣称 completed —— 否则这条分析被静默丢弃却显示成功。
+      if (published === "superseded") return { outcome: "superseded" };
       try {
         await services.recordMemory?.(task, outcome.analysis, signal);
       } catch {

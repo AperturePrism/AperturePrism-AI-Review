@@ -180,16 +180,18 @@ export async function setLastLogin(
 }
 
 /**
- * 判断是否需要进行本地账号引导：没有任何 isAdmin 的本地（设置了密码）用户时
- * 返回 true（此时 `/auth/register` 开放，创建首个本地管理员）。
+ * 判断是否需要进行本地账号引导：系统里还没有任何用户时才返回 true
+ * （此时 `/auth/register` 开放，创建首个本地管理员）。
+ *
+ * 此前只判「有没有设置了密码的管理员」。OAuth 首次登录创建的管理员
+ * （ensureUser，password_hash 为 NULL）永远不满足该条件，于是仅启用 OAuth 的
+ * 部署里 /auth/register 永久开放，任意人可凭空注册一个管理员（提权）。改成
+ * 「系统尚无任何用户」后，一旦存在 OAuth / 本地管理员，引导入口即关闭。
  */
 export async function needsPasswordBootstrap(db: Database): Promise<boolean> {
-  const rows = await db
-    .select(USER_COLUMNS)
+  const [row] = await db
+    .select({ id: schema.users.id })
     .from(schema.users)
-    .where(eq(schema.users.isAdmin, true));
-  return !rows.some(
-    (row) =>
-      row.passwordHash !== null && row.passwordHash.length > 0,
-  );
+    .limit(1);
+  return row === undefined;
 }

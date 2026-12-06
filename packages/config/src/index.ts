@@ -158,9 +158,11 @@ const environmentSchema = z.object({
   /**
    * Base URL of the AperturePrism API that the bot calls to trigger manual
    * analysis/review tasks (POST /tasks/manual). Defaults to the in-compose
-   * service name so the qq-bot container can reach the API without extra env.
+   * service name on API's listening port so the qq-bot container can reach the
+   * API without extra env. The port must match compose's `PORT` (30001);
+   * a stale 3300 here made every bot command fail with "cannot reach API".
    */
-  QQ_BOT_API_BASE_URL: z.string().min(1).default("http://api:3300"),
+  QQ_BOT_API_BASE_URL: z.string().min(1).default("http://api:30001"),
   /** Optional separate embedding endpoint (review vs embedding must differ). */
   EMBEDDING_BASE_URL: z.string().min(1).optional(),
   /** Separate embedding API key; if unset, EMBEDDING_BASE_URL is ignored. */
@@ -179,6 +181,13 @@ const environmentSchema = z.object({
   WEBHOOK_RATE_LIMIT: z.coerce.number().int().positive().default(60),
   /** Per-IP budget for protected API routes per minute. */
   API_RATE_LIMIT: z.coerce.number().int().positive().default(300),
+  /**
+   * Per-IP budget per minute for the public auth endpoints
+   * (/auth/login, /auth/register, /auth/callback). These used to be exempt
+   * from throttling, which allowed unlimited password brute force and
+   * unbounded OAuth state growth. Kept tight by default.
+   */
+  AUTH_RATE_LIMIT: z.coerce.number().int().positive().default(20),
 });
 
 export type AppConfig = Readonly<{
@@ -204,6 +213,7 @@ export type AppConfig = Readonly<{
   webuiApiToken: string | undefined;
   webhookRateLimit: number;
   apiRateLimit: number;
+  authRateLimit: number;
   defaultLlmModel: string;
   embedding: Readonly<{
     baseUrl: string | undefined;
@@ -244,6 +254,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv): AppConfig {
     webuiApiToken: parsed.WEBUI_API_TOKEN,
     webhookRateLimit: parsed.WEBHOOK_RATE_LIMIT,
     apiRateLimit: parsed.API_RATE_LIMIT,
+    authRateLimit: parsed.AUTH_RATE_LIMIT,
     defaultLlmModel: parsed.DEFAULT_LLM_MODEL,
     embedding: Object.freeze({
       baseUrl: parsed.EMBEDDING_BASE_URL,

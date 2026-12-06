@@ -7,8 +7,9 @@ const HISTORY_SETTING_KEY = "update_history";
 const HISTORY_LIMIT = 50;
 const PENDING_TIMEOUT_MS = 3 * 60_000;
 const RUNNING_TIMEOUT_MS = 30 * 60_000;
-const VERSION_PATTERN = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?![\s\S])/;
-/** 展示用：允许 -beta/-rc 与 +build 后缀，更新目标仍走严格正式版校验。 */
+const VERSION_PATTERN =
+  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+/** 展示用：允许 -beta/-rc 与 +build 后缀；更新目标允许预发布，但不接受 +build。 */
 const VERSION_LABEL_PATTERN =
   /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 

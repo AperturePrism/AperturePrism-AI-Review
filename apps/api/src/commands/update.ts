@@ -15,8 +15,13 @@ export const routes = [
   {
     path: "/update/status",
     methods: ["GET"],
-    handle: (_request, response, id) =>
-      handleUpdateStatus(response, id, database.db),
+    handle: (request, response, id) =>
+      handleUpdateStatus(
+        response,
+        id,
+        database.db,
+        new URL(request.url ?? "/", "http://localhost").searchParams.get("prerelease") === "true",
+      ),
   },
   {
     path: "/update/history",

@@ -37,6 +37,19 @@ async function tableCount(names: string[]): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
+/** 系统里是否还没有任何用户；首次安装时才为 true（决定是否回传令牌）。 */
+async function noUsersExist(): Promise<boolean> {
+  try {
+    const rows = await database.sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM users
+    `;
+    return (rows[0]?.n ?? 0) === 0;
+  } catch {
+    // 表还不存在（全新库）视为无用户；查询异常时保守返回 false，不回传令牌。
+    return false;
+  }
+}
+
 /** Setup diagnostics (public; shown by the install wizard before login). */
 export async function handleSetupStatus(
   response: ServerResponse,
@@ -79,6 +92,11 @@ export async function handleSetupStatus(
   const providerKey = Object.keys(config.modelProviderBaseUrls)[0] ?? "";
   const initialized =
     dbOk && tablesReady === 6 && policyCount >= DEFAULT_POLICIES.length;
+  // 令牌只在「系统里还没有任何用户且从未初始化」时回传：这才真正是首次安装
+  // 的窗口。此前只判 initialized（依赖模型策略数），任何迁移后策略不足 4 条
+  // 的实例（全新安装、初始化中断、备份恢复）都会把令牌明文回传给未认证调用者
+  // ——等于泄露管理员凭据。有用户在即视为已接管，不再暴露令牌。
+  const provisionToken = !initialized && (await noUsersExist());
   const appConfigured = await githubAppConfiguredFlag();
   json(
     response,
@@ -99,9 +117,10 @@ export async function handleSetupStatus(
       ),
       initialized,
       // The WebUI bearer token is surfaced only while the system is still
-      // uninitialized so a fresh install can record it once. Once installed,
-      // the token is never exposed through this public endpoint.
-      ...(initialized ? {} : { webuiToken: webuiToken() }),
+      // uninitialized AND has no users yet, so a fresh install can record it
+      // once. Once anyone exists (OAuth admin, local admin), the token is
+      // never exposed through this public endpoint.
+      ...(provisionToken ? { webuiToken: webuiToken() } : {}),
     },
     requestId,
   );

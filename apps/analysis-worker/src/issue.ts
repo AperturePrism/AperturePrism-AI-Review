@@ -884,7 +884,7 @@ export function createIssueWorkflow(input: IssueWorkflowInput): TaskHandler {
         signal,
         kind: "final",
         body: buildIssueAnalysisComment(analysis, related),
-      }))) return;
+      }))) return "superseded";
       signal.throwIfAborted();
       await persistSubjectResult({
         execution: task,

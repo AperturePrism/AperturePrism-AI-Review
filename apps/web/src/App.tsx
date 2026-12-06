@@ -4,9 +4,11 @@ import { navigate, tabOf, useHashRoute } from "./hooks/useHash";
 import { useTheme } from "./hooks/useTheme";
 import { useToast } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { eventsUrl, getToken, onUnauthorized, setToken } from "./lib/auth";
+import { eventsUrl, exchangeAppOAuthCode, getToken, onUnauthorized, setToken } from "./lib/auth";
+import { isTauri, hasApiBase } from "./lib/api-base";
 import { fetchSetupStatus } from "./lib/api";
 import { Login } from "./pages/Login";
+import { ServerSetup } from "./pages/ServerSetup";
 import { SetupPage } from "./pages/SetupPage";
 import { NAV, renderConsolePage, routeGroupTitle } from "./lib/navigation";
 export { NAV, routeGroupTitle } from "./lib/navigation";
@@ -27,6 +29,8 @@ export function App() {
   // Install state: `null` = still probing; `false` = not initialized (wizard
   // is public); `true` = already installed (wizard requires auth / is hidden).
   const [setupInstalled, setSetupInstalled] = useState<boolean | null>(null);
+  // 同一 code 可能同时来自 getCurrent() 与 onOpenUrl，只兑换一次。
+  const handledDeepLinkCodes = useRef<Set<string>>(new Set());
 
   // On the setup route, decide whether the wizard may be shown without auth.
   // A fresh install keeps it public; once initialized it must be gated behind
@@ -56,6 +60,59 @@ export function App() {
     }
   }, [toast]);
 
+  // APP 版：系统浏览器完成 GitHub 登录后，后端会跳转 aprism://auth/callback，
+  // 这里接收深链并落地令牌。网页版不注册该监听。
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    const apply = (urls: string[] | null): void => {
+      if (disposed || !urls) return;
+      for (const raw of urls) {
+        let parsed: URL;
+        try {
+          parsed = new URL(raw);
+        } catch {
+          continue;
+        }
+        // 只接受约定的 aprism://auth/callback，避免任意深链写入令牌。
+        if (parsed.protocol !== "aprism:" || parsed.host !== "auth") continue;
+        if (parsed.pathname !== "/callback") continue;
+        const exchangeCode = parsed.searchParams.get("code");
+        const oauthError = parsed.searchParams.get("oauth_error");
+        if (exchangeCode) {
+          if (handledDeepLinkCodes.current.has(exchangeCode)) continue;
+          handledDeepLinkCodes.current.add(exchangeCode);
+          // 深链只有一次性 code：用本机 PKCE verifier 换取会话令牌。
+          void exchangeAppOAuthCode(exchangeCode)
+            .then((sessionToken) => {
+              setToken(sessionToken);
+              setTokenState(sessionToken);
+              navigate("/");
+            })
+            .catch((error: unknown) => {
+              toast.error(`GitHub 登录失败：${String(error)}`);
+            });
+        } else if (oauthError) {
+          toast.error(`GitHub 登录失败：${oauthError}`);
+        }
+      }
+    };
+    void import("@tauri-apps/plugin-deep-link")
+      .then(async ({ getCurrent, onOpenUrl }) => {
+        if (disposed) return;
+        unlisten = await onOpenUrl(apply);
+        apply(await getCurrent());
+      })
+      .catch(() => {
+        // 非 Tauri 环境或插件不可用时保持网页版行为。
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [toast, navigate]);
+
   // 令牌失效（任一 API 401）→ 清空会话回到登录页：真正的密码门禁。
   useEffect(() => {
     onUnauthorized(() => {
@@ -73,6 +130,12 @@ export function App() {
       }}
     />
   );
+
+  // APP 版必须先确定后端地址：没有同源反代，未配置时所有请求都会失败。
+  // 用户填写后 reload，让 installApiBaseFetch 与各请求按新地址生效。
+  if (isTauri() && !hasApiBase()) {
+    return <ServerSetup />;
+  }
 
   if (showSetup) {
     if (setupInstalled === null) return null; // probing install state

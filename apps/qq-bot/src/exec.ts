@@ -14,7 +14,7 @@ import {
 
 /** Dependencies the real task executor needs to trigger and inspect tasks. */
 export type TaskActionDeps = {
-  /** API base URL (default http://api:3300), used for POST /tasks/manual. */
+  /** API base URL (default http://api:30001), used for POST /tasks/manual. */
   apiBaseUrl: string;
   /** WebUI bearer token; empty in open (no-auth) deployments. */
   apiToken: string;
