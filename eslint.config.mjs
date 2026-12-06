@@ -11,6 +11,7 @@ export default tseslint.config(
       ".secrets/**",
       // 由 scripts/build-local-server.mjs 生成的单文件产物，不参与 lint。
       "apps/web/src-tauri/assets/**",
+      "apps/local-server/src/migrations.generated.ts",
       "apps/web/src-tauri/target/**",
       "apps/web/src-tauri/gen/**",
     ],
