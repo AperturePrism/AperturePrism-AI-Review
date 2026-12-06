@@ -113,14 +113,25 @@ export class GitHubApiError extends Error {
   }
 }
 
-export type GitHubClientOptions = {
-  appId: string;
-  /** PEM-encoded GitHub App private key, used only to mint JWTs. */
-  privateKeyPem: string;
-  apiBaseUrl?: string;
-  fetchImpl?: typeof fetch;
-  now?: () => number;
-};
+/**
+ * App 模式用 App JWT 换 installation token；PAT 模式直接使用个人访问令牌。
+ * 两者互斥，避免在 PAT 模式下读写私钥或签发 JWT。
+ */
+export type GitHubClientOptions =
+  | {
+      appId: string;
+      /** PEM-encoded GitHub App private key, used only to mint JWTs. */
+      privateKeyPem: string;
+      apiBaseUrl?: string;
+      fetchImpl?: typeof fetch;
+      now?: () => number;
+    }
+  | {
+      personalAccessToken: string;
+      apiBaseUrl?: string;
+      fetchImpl?: typeof fetch;
+      now?: () => number;
+    };
 
 export type InstallationToken = {
   token: string;
@@ -643,6 +654,8 @@ function categorizeStatus(
 }
 
 const REQUEST_TIMEOUT_MS = 15_000;
+/** PAT 没有真实过期时间；换 token 接口按 365 天给出稳定占位。 */
+const PAT_TTL_MS = 365 * 24 * 60 * 60 * 1_000;
 
 export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -651,6 +664,17 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     "",
   );
   const now = options.now ?? (() => Date.now());
+  // 判别模式：PAT 模式下不触碰 App 凭据，也不签发 JWT。
+  const appOptions = "appId" in options ? options : null;
+  const personalAccessToken =
+    "personalAccessToken" in options ? options.personalAccessToken : null;
+  /** App 专属端点（/app、/app/hook、/app/installations）在 PAT 模式下不可用。 */
+  const appOnlyUnavailable = (): GitHubApiError =>
+    new GitHubApiError(
+      "invalid_request",
+      "not available with personal access token",
+      null,
+    );
 
   const request = async <T>(
     path: string,
@@ -662,6 +686,8 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
       /** Override the Accept header, e.g. for a diff (text/plain). */
       accept?: string | undefined;
       rawText?: boolean | undefined;
+      /** PAT 使用 `token` 方案，App installation token 使用 `Bearer`。 */
+      authScheme?: "Bearer" | "token" | undefined;
     },
   ): Promise<T> => {
     // Keep the deadline active through body consumption, not just until headers.
@@ -677,7 +703,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
         headers: {
           accept: init.accept ?? "application/vnd.github+json",
           "x-github-api-version": "2022-11-28",
-          authorization: `Bearer ${init.token}`,
+          authorization: `${init.authScheme ?? "Bearer"} ${init.token}`,
           ...(init.body === undefined
             ? {}
             : { "content-type": "application/json" }),
@@ -736,12 +762,15 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     signal?: AbortSignal,
     attempt = 0,
   ): Promise<string> => {
+    // PAT 模式不需要也不应该有安装令牌交换；安装 ID 直接忽略。
+    if (personalAccessToken !== null) return personalAccessToken;
+    if (!appOptions) throw appOnlyUnavailable();
     try {
       const response = await request<{ token: string }>(
         `/app/installations/${encodeURIComponent(installationId)}/access_tokens`,
         {
           method: "POST",
-          token: signAppJwt(options.appId, options.privateKeyPem, now()),
+          token: signAppJwt(appOptions.appId, appOptions.privateKeyPem, now()),
           body: {},
           signal,
         },
@@ -785,6 +814,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
           accept: init.accept,
           rawText: init.rawText,
           signal,
+          authScheme: personalAccessToken !== null ? "token" : "Bearer",
         });
       } catch (error) {
         if (
@@ -804,12 +834,19 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
   };
 
   return {
-    getInstallationToken: async (installationId, signal) => ({
-      token: await getInstallationToken(installationId, signal),
-      expiresAt: new Date(now() + 60_000).toISOString(),
-    }),
+    getInstallationToken: async (installationId, signal) => {
+      const token = await getInstallationToken(installationId, signal);
+      return {
+        token,
+        // PAT 无真实过期时间，按 365 天给出一个稳定的占位值。
+        expiresAt: new Date(
+          now() + (personalAccessToken !== null ? PAT_TTL_MS : 60_000),
+        ).toISOString(),
+      };
+    },
 
     getAppMetadata: async (signal) => {
+      if (!appOptions) throw appOnlyUnavailable();
       // 用 App JWT（而非 installation token）直调 /app：这是验证 appId 与私钥
       // 是否匹配的最轻量方式，不需要任何仓库或安装。
       const app = await request<{
@@ -818,7 +855,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
         name?: unknown;
       }>("/app", {
         method: "GET",
-        token: signAppJwt(options.appId, options.privateKeyPem, now()),
+        token: signAppJwt(appOptions.appId, appOptions.privateKeyPem, now()),
         ...(signal ? { signal } : {}),
       });
       return {
@@ -829,6 +866,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     },
 
     getWebhookConfig: async (signal) => {
+      if (!appOptions) throw appOnlyUnavailable();
       // /app/hook/config 返回的是扁平配置对象：{url, content_type, secret, ...}，
       // 没有 config 包裹，也没有 active 字段（active 在 /app/hook 里，但该端点对
       // App JWT 实测返回 401——scope 限制）。因此这里只读 url 与 content_type。
@@ -837,7 +875,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
         content_type?: unknown;
       }>("/app/hook/config", {
         method: "GET",
-        token: signAppJwt(options.appId, options.privateKeyPem, now()),
+        token: signAppJwt(appOptions.appId, appOptions.privateKeyPem, now()),
         ...(signal ? { signal } : {}),
       });
       return {
@@ -848,6 +886,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     },
 
     pingAppWebhook: async (signal) => {
+      if (!appOptions) throw appOnlyUnavailable();
       // 说明：GitHub 的 App 级 webhook 没有可程序化触发的 ping 端点
       // （POST /app/hook/ping 与 /pings 均 404，实测于 App 4486804；仓库级
       // /repos/*/hooks/{id}/pings 对 App token 返回 403）。自检流程因此不
@@ -856,6 +895,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     },
 
     listRecentWebhookDeliveries: async (signal) => {
+      if (!appOptions) throw appOnlyUnavailable();
       const deliveries = await request<
         {
           id?: unknown;
@@ -865,7 +905,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
         }[]
       >("/app/hook/deliveries?per_page=10", {
         method: "GET",
-        token: signAppJwt(options.appId, options.privateKeyPem, now()),
+        token: signAppJwt(appOptions.appId, appOptions.privateKeyPem, now()),
         ...(signal ? { signal } : {}),
       });
       return deliveries.map((entry) => ({
@@ -1787,12 +1827,13 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     },
 
     listInstallations: async (signal) => {
+      if (!appOptions) throw appOnlyUnavailable();
       // App 级端点：用 App JWT（每次现签），不需要安装令牌。
       const data = await request<Record<string, unknown>[]>(
         "/app/installations?per_page=100",
         {
           method: "GET",
-          token: signAppJwt(options.appId, options.privateKeyPem, now()),
+          token: signAppJwt(appOptions.appId, appOptions.privateKeyPem, now()),
           signal,
         },
       );

@@ -60,6 +60,20 @@ describe("loadConfig", () => {
     ).toThrow("REDIS_URL must use redis:// or rediss://");
   });
 
+  it("parses GITHUB_PAT and defaults it to undefined", () => {
+    expect(loadConfig(validEnvironment).githubPat).toBeUndefined();
+    expect(
+      loadConfig({ ...validEnvironment, GITHUB_PAT: "ghp_example" }).githubPat,
+    ).toBe("ghp_example");
+  });
+
+  it("keeps server behavior unchanged when GITHUB_PAT is set", () => {
+    const config = loadConfig({ ...validEnvironment, GITHUB_PAT: "ghp_example" });
+    expect(config.runtime).toBe("server");
+    expect(config.redisUrl).toBe(validEnvironment.REDIS_URL);
+    expect(config.githubPat).toBe("ghp_example");
+  });
+
   it("rejects ports outside the TCP range", () => {
     expect(() => loadConfig({ ...validEnvironment, PORT: "70000" })).toThrow(
       ZodError,

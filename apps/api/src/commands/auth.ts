@@ -32,7 +32,7 @@ import {
   clearSessionCookie,
 } from "../identity.js";
 import { oauthConfigured, currentOAuth } from "../preferences.js";
-import { database } from "../runtime.js";
+import { config, database } from "../runtime.js";
 import { json, readBody, clientIp } from "../utils/http.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { type IncomingMessage, type ServerResponse } from "node:http";
@@ -168,6 +168,28 @@ export async function handleAuth(
 ): Promise<void> {
   const url = new URL(request.url ?? "/", "http://localhost");
   const path = url.pathname;
+
+  // local 单机模式不提供 GitHub OAuth：状态接口保持字段兼容，登录/回调返回 404。
+  if (config.runtime === "local") {
+    if (path === "/auth/status") {
+      json(
+        response,
+        200,
+        { oauthConfigured: false, local: true, authenticated: true },
+        requestId,
+      );
+      return;
+    }
+    if (path === "/auth/login" || path === "/auth/callback") {
+      json(
+        response,
+        404,
+        { status: "error", reason: "oauth_disabled" },
+        requestId,
+      );
+      return;
+    }
+  }
 
   if (path === "/auth/status") {
     json(response, 200, { oauthConfigured: oauthConfigured() }, requestId);
