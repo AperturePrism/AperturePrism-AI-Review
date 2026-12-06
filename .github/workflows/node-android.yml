@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 240
     env:
       # 交叉编译时 host 工具（ICU 的 icupkg 等）必须用 runner 自己的 gcc
       CC_host: gcc
