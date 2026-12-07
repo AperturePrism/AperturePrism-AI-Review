@@ -32,7 +32,7 @@ describe("sqlite 方言层", () => {
       const count = instance.raw
         .prepare("SELECT count(*) AS n FROM __sqlite_migrations")
         .get();
-      expect(count?.n).toBe(2);
+      expect(count?.n).toBe(3);
     } finally {
       instance.close();
       rmSync(dir, { recursive: true, force: true });
