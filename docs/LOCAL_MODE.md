@@ -1,18 +1,18 @@
 # 本地单机模式（APP / 无服务器）
 
-本地单机模式把 API 运行时、SQLite 数据库和后台任务全部放进 APP：Android 端由 Tauri 启动内嵌 Node，监听 `127.0.0.1`，WebView 与同机浏览器共用同一个 HTTP 服务。
+本地单机模式把 API 运行时、SQLite 数据库和后台任务全部放进 APP：Android 端由 Tauri 启动内嵌 Node，监听 `127.0.0.1`，WebView 与同机浏览器共用同一个 HTTP 服务。**本地模式可以真实完成 Issue 分析与 PR 审查**（调用模型并写回 GitHub），不是只读骨架。
 
 ## 架构
 
 | 层 | 服务器模式 | 本地单机模式 |
 | --- | --- | --- |
 | 数据库 | PostgreSQL + pgvector | SQLite（`<dataDir>/app.db`），WAL |
-| 向量检索 | pgvector 余弦相似度 | FTS5 trigram + bm25，必要时 LIKE 降级 |
-| 事件 | Redis Pub/Sub + SSE | 进程内 EventEmitter + `GET /events/poll` |
-| 任务租约 | Redis 租约 + 常驻 worker | SQLite `task_queue` 租约 + APP 内定时器 |
+| 向量检索 | pgvector 余弦相似度 | FTS5 trigram + 关键词召回（可用 `EMBEDDING_*` 落库，但不做向量裁决） |
+| 事件 | Redis Pub/Sub + SSE | 进程内 EventBus + `GET /events/poll` 轮询 |
+| 任务租约 | Redis 租约 + 常驻 worker | SQLite 任务表租约 + APP 内定时器 |
 | GitHub | GitHub App / OAuth | Personal Access Token（`GITHUB_PAT`） |
-| 模型 | 多 provider 路由 | OpenAI 兼容网关（`LOCAL_LLM_*`） |
-| 触发方式 | Webhook 自动触发 | 手动/定时，Webhook 返回 404 |
+| 模型 | 多 provider 路由 | OpenAI 兼容网关（`LOCAL_LLM_*` 或 SQLite 中的 provider/角色策略） |
+| 触发方式 | Webhook 自动触发 + 手动 | 手动触发 + scan worker 定时发现；Webhook 返回 404 |
 
 进程链路：
 
@@ -22,13 +22,62 @@ Tauri (Rust)
        └─ assets/local-server.mjs
             ├─ 127.0.0.1:37901..37910（端口占用时顺延）
             ├─ SQLite 迁移 + 任务队列
-            ├─ analysis / scan / index 定时器
+            ├─ analysis / scan / index 定时 worker（真实 handler）
+            ├─ HTTP API（任务/结果/仓库/模型/扫描/日志）
             └─ runtime.json / backend.log（写在 dataDir）
 ```
 
-前端通过 Tauri 命令 `local_api_base` 取得实际端口；基地址优先级为：用户手动设置 > 本地服务端口 > `VITE_API_BASE_URL`。
+前端通过 Tauri 命令 `local_api_base` 取得实际端口；基地址优先级为：用户手动设置 > 本地服务端口 > `VITE_API_BASE_URL`（桌面端未启动本地服务时不会采用本地端口）。
 
-## 数据目录
+## 首次使用
+
+1. **准备 PAT**：GitHub → Settings → Developer settings → Personal access tokens，至少授予目标仓库的 `repo`（读 Issue/PR、拉 diff、发评论）权限，写入 `GITHUB_PAT`。
+2. **配置模型**：两种方式任选
+   - 环境变量：`LOCAL_LLM_BASE_URL`（需含 `/v1`）、`LOCAL_LLM_MODEL`、可选 `LOCAL_LLM_API_KEY`；
+   - 打开 APP 后 `POST /providers`（或 WebUI 模型设置页）保存 provider 基址、模型与密钥，会写入 SQLite 的 `provider_accounts` / `model_role_policies`，优先于环境变量。
+3. **添加仓库**：`POST /repositories {"fullName":"owner/name"}`。
+4. **触发分析/审查**：`POST /tasks/manual {"repositoryFullName":"owner/name","number":12,"taskType":"issue_analysis"}`（PR 用 `pr_review`）。
+5. **查看结果**：`GET /tasks/:id`、`GET /results?type=issue&limit=20`、`GET /events/poll?cursor=`。
+
+未配置 PAT 或模型时，任务会以 `configuration_missing` 失败并记录原因，不会写入伪造结果。
+
+## HTTP API
+
+除 `/health/live` 外全部要求 `Authorization: Bearer <AP_AUTH_TOKEN>`；所有请求校验 `Host` 必须是 `127.0.0.1:<port>` 或 `localhost:<port>`（DNS rebinding 防护）；写接口仅接受 `application/json`，请求体上限 64KB。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/health/live`、`/health/ready` | 存活 / SQLite 就绪 |
+| GET | `/runtime/status` | 三个 worker 的 `enabled`、`runs`、`lastStartedAt`、`lastFinishedAt`、`lastRunAt`、`lastError` |
+| GET | `/integrations/status` | PAT / 模型 / embedding 是否已配置（不回显密钥） |
+| GET | `/events/poll?cursor=&limit=` | 增量拉取任务事件 |
+| POST | `/tasks/manual` | 手动触发 issue 分析 / PR 审查 |
+| GET | `/tasks`、`/tasks/:id` | 任务列表 / 详情（含结果与发布记录） |
+| GET | `/results?type=issue\|pr&limit&offset`、`/results/:type/:number` | 结果查看 |
+| GET/POST/PATCH | `/repositories`、`/repositories/:id` | 仓库列表、添加、启用开关 |
+| GET/POST | `/providers`、`/providers/delete` | 模型账号与角色策略；密钥永不回显 |
+| GET/PUT | `/scans/config` | 仓库扫描配置 |
+| GET | `/scans/runs` | 最近扫描记录 |
+| GET | `/logs` | 最近任务事件 / 失败诊断 |
+
+## 能力边界（对比服务器模式）
+
+| 能力 | 服务器模式 | 本地单机模式 |
+| --- | --- | --- |
+| Issue 分析（结构化分级 + 评论） | ✅ Webhook / 手动 | ✅ 手动 / scan 入队 |
+| PR 审查（diff + findings + Review） | ✅ | ✅ 手动 / scan 入队；Review 绑定 head SHA |
+| 重复检测 | ✅ 全文 + 信号 + pgvector 裁决 | 关键词索引与召回；**不做 RAG 裁决** |
+| 仓库记忆 | ✅ 反思沉淀 + 合并回灌 | ❌ |
+| Agent Skills / 专家团队 | ✅ | ❌（单次模型调用 + 一次 repair） |
+| 自动修复 / 自动合并 / Workbench 自动化 | ✅ | ❌ |
+| 扫描 | ✅ WebUI 配置 + 独立 scan-worker | ✅ 简化版：按仓库配置发现最近 open Issue/PR（单页 ≤100 条） |
+| 实时事件 | SSE | 轮询 `/events/poll` |
+| GitHub 登录 / 多用户 / 角色权限 | ✅ OAuth + 管理员 | ❌ 单用户；以 `AP_AUTH_TOKEN` 保护本地 API |
+| Webhook 自动触发 | ✅ | ❌ 返回 404 |
+| QQ 机器人、导出 SARIF、备份/审计页面 | ✅ | ❌ |
+| 部署依赖 | PostgreSQL + Redis + 多个常驻进程 | 单进程 + SQLite，无外部依赖 |
+
+## 数据目录与备份
 
 | 环境 | 默认位置 |
 | --- | --- |
@@ -36,7 +85,14 @@ Tauri (Rust)
 | 手动运行（Windows） | `%USERPROFILE%\.apertureprism` |
 | 手动运行（Linux/macOS） | `~/.apertureprism` |
 
-目录内容：`app.db`、`runtime.json`、`backend.log`、`local-server.mjs`（Rust 从安装包写出）。
+目录内容：`app.db`（含会话/任务/结果/模型密钥密文）、`runtime.json`、`backend.log`、`local-server.mjs`（Rust 从安装包写出）。POSIX 下目录收紧为 `0700`、数据库文件 `0600`。
+
+备份/迁移：
+
+1. 退出 APP（确保 SQLite 完成 WAL checkpoint、无写入）；
+2. 复制整个数据目录（至少 `app.db`，如存在同时复制 `app.db-wal` / `app.db-shm`）；
+3. 恢复时把文件放回同一路径并重新启动，迁移会在启动时自动补齐；
+4. 数据库含凭据密文与 API token，备份文件按敏感数据保管。
 
 ## 环境变量
 
@@ -45,56 +101,56 @@ Tauri (Rust)
 | `AP_RUNTIME` | `server` | `local` 时允许不配 Redis；Webhook/OAuth 路由返回 404 |
 | `AP_DATA_DIR` | `~/.apertureprism` | 本地服务数据目录 |
 | `AP_PORT` / `LOCAL_SERVER_PORT` | `37901` | 仅监听 `127.0.0.1`，APP 内由 Tauri 协商注入 |
+| `AP_AUTH_TOKEN` | 空 | APP 启动时生成的一次性 Bearer token；手动运行可留空 |
 | `GITHUB_PAT` | 空 | GitHub Personal Access Token；PAT 模式不换取 installation token |
 | `LOCAL_LLM_BASE_URL` | 空 | OpenAI 兼容地址，需包含 `/v1` |
-| `LOCAL_LLM_API_KEY` | 空 | 本地/自建网关的密钥 |
+| `LOCAL_LLM_API_KEY` | 空 | 本地/自建网关的密钥（可空） |
 | `LOCAL_LLM_MODEL` | 空 | 默认模型名 |
+| `EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY` / `EMBEDDING_MODEL` | 空 | 可选；配置后 index worker 会写入 embedding |
 | `AP_ANALYSIS_INTERVAL_MS` | `5000` | 分析轮询间隔 |
 | `AP_SCAN_INTERVAL_MS` | `60000` | 扫描间隔 |
 | `AP_INDEX_INTERVAL_MS` | `300000` | 索引间隔 |
+
+> `DATABASE_URL` / `REDIS_URL` 只属于 server 模式的 `apps/api` 与各 worker；内嵌的 `local-server` 不读取它们。若要在 local 模式下手动运行 `apps/api`（而非内嵌服务），仍需按 server 模式提供 PostgreSQL 连接，当前不支持把 `apps/api` 跑在 SQLite 上。
 
 ## 手动运行本地服务
 
 ```bash
 npm ci
 npm run build:local-server
-AP_DATA_DIR=/tmp/aprism-data node apps/web/src-tauri/assets/local-server.mjs
+AP_DATA_DIR=/tmp/aprism-data AP_AUTH_TOKEN=dev-token node apps/web/src-tauri/assets/local-server.mjs
 ```
 
-启动成功会输出 `READY <port>`，并写入 `runtime.json`。可用端点：
-
-- `GET /health/live`
-- `GET /health/ready`（含 SQLite 检查）
-- `GET /runtime/status`（数据库与三个 worker 状态）
-- `GET /events/poll?cursor=&limit=`
+启动成功会输出 `READY <port>`，并写入 `runtime.json`。后续请求需带 `Authorization: Bearer dev-token`。
 
 ## 构建 Android APK
 
-前置：Node 22、JDK 17、Android SDK/NDK、Rust `aarch64-linux-android` 目标，以及 Node 22 arm64 产物（`node-android-arm64` artifact）。
+前置：Node 22、JDK 17、Android SDK/NDK、Rust `aarch64-linux-android` 目标，以及 Node 22 arm64 产物（`node-android-arm64` artifact，由 `.github/workflows/node-android.yml` 生成）。
 
 ```bash
 npm ci
 npm run build:local-server
-node scripts/android-spike.mjs   # 安装 libnode.so，补 extractNativeLibs / usesCleartextTraffic
+node scripts/android-spike.mjs   # 安装 libnode.so，补 extractNativeLibs / network_security_config
 cd apps/web && npm run app:android:init
 cd apps/web && npm run app:android:build
 ```
 
-CI 的 android job 已包含以上步骤，并会下载最新的 `node-android-arm64` artifact。设备上验证：
+CI 的 Android job 会按 fork main 最近一次成功的 node-android 构建取产物。设备上验证：
 
 1. 安装 APK 并启动；
 2. 浏览器访问 `http://127.0.0.1:37901/health/live`；
 3. 返回 `{"ok":true,...}` 即本地服务已就绪。
 
+## 安全边界
+
+- HTTP 服务只绑定 `127.0.0.1`，并对 `Host` 做回环校验，阻止 DNS rebinding；
+- `AP_AUTH_TOKEN` 由 Tauri 启动时生成并通过 `invoke` 下发给 WebView，不落盘；
+- Android 仅对回环地址放行明文（`network-security-config`），不使用全局 `usesCleartextTraffic`；
+- 数据目录/数据库文件在 POSIX 下收紧为 `0700` / `0600`；
+- 本地 API 不回显 PAT、模型密钥或 `CREDENTIAL_MASTER_KEY`。
+
 ## 与服务器模式共存
 
-- `AP_RUNTIME=server` 仍是默认值，PostgreSQL/Redis 依赖与现有部署方式不变。
-- `AP_RUNTIME=local` 只影响 API/worker 的依赖选择，不会改写数据库结构。
-- 两套数据独立：服务器模式使用 PG，本地模式使用 SQLite，互不同步。
+- `AP_RUNTIME=server` 仍是默认值，PostgreSQL/Redis 依赖与现有部署方式不变；
+- 两套数据独立：服务器模式使用 PG，本地模式使用 SQLite，互不同步；
 - 本地服务只绑定回环地址，局域网其他设备无法访问。
-
-## 已知限制
-
-- 不包含 Webhook 自动触发、SSE 实时事件、多用户 OAuth。
-- 向量检索降级为关键词召回，语义近似能力弱于 pgvector。
-- 业务 API 路由与真实 analysis/scan/index handler 的本地接线仍在推进；当前本地服务已提供健康检查、运行时状态与任务事件。

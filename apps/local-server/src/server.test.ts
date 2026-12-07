@@ -35,6 +35,7 @@ function workerStatus(overrides: Partial<WorkerStatus> = {}): WorkerStatus {
     runs: 0,
     lastStartedAt: null,
     lastFinishedAt: null,
+    lastRunAt: null,
     lastError: null,
     ...overrides,
   };

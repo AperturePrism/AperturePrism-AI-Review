@@ -2903,6 +2903,11 @@ var TransactionRollbackError = class extends DrizzleError {
   }
 };
 
+// node_modules/drizzle-orm/sql/functions/aggregate.js
+function count(expression) {
+  return sql`count(${expression || sql.raw("*")})`.mapWith(Number);
+}
+
 // node_modules/drizzle-orm/sqlite-core/view-base.js
 var SQLiteViewBase = class extends View {
   static [entityKind] = "SQLiteViewBase";
@@ -9520,6 +9525,548 @@ function integrationStatus(db, env) {
   return readIntegrationStatus(db, env);
 }
 
+// apps/local-server/src/api-error.ts
+var LocalApiError = class extends Error {
+  status;
+  reason;
+  constructor(status, reason) {
+    super(reason);
+    this.name = "LocalApiError";
+    this.status = status;
+    this.reason = reason;
+  }
+};
+
+// apps/local-server/src/results-api.ts
+var resultColumns = {
+  subjectType: subjectResults.subjectType,
+  subjectNumber: subjectResults.subjectNumber,
+  repositoryFullName: subjectResults.repositoryFullName,
+  revision: subjectResults.revision,
+  result: subjectResults.result,
+  published: subjectResults.published,
+  createdAt: subjectResults.createdAt
+};
+var RESULTS_DEFAULT_LIMIT = 25;
+var RESULTS_MAX_LIMIT = 100;
+var SUBJECT_RESULT_LIMIT = 50;
+function parseLimit(raw, fallback, max) {
+  if (raw === null || raw.trim() === "") return fallback;
+  const value = Number(raw.trim());
+  if (!Number.isFinite(value)) {
+    throw new LocalApiError(400, "invalid_limit");
+  }
+  return Math.min(Math.max(Math.trunc(value), 1), max);
+}
+function parseOffset(raw) {
+  if (raw === null || raw.trim() === "") return 0;
+  const value = Number(raw.trim());
+  if (!Number.isFinite(value)) {
+    throw new LocalApiError(400, "invalid_offset");
+  }
+  return Math.max(Math.trunc(value), 0);
+}
+function parseSubjectType(raw) {
+  if (raw === "issue" || raw === "pr") return raw;
+  throw new LocalApiError(400, "type=issue|pr required");
+}
+async function listResults(db, searchParams) {
+  const taskId = searchParams.get("taskId")?.trim() ?? "";
+  if (taskId.length > 0) {
+    const items2 = await db.select(resultColumns).from(subjectResults).where(eq(subjectResults.taskId, taskId)).orderBy(desc(subjectResults.createdAt)).limit(SUBJECT_RESULT_LIMIT);
+    return { items: items2 };
+  }
+  const type = parseSubjectType(searchParams.get("type"));
+  const limit = parseLimit(searchParams.get("limit"), RESULTS_DEFAULT_LIMIT, RESULTS_MAX_LIMIT);
+  const offset = parseOffset(searchParams.get("offset"));
+  const items = await db.select(resultColumns).from(subjectResults).where(eq(subjectResults.subjectType, type)).orderBy(desc(subjectResults.createdAt), desc(subjectResults.id)).limit(limit).offset(offset);
+  return items.length === limit ? { items, nextOffset: offset + limit } : { items };
+}
+async function listSubjectResults(db, type, number) {
+  const subjectType = parseSubjectType(type);
+  const subjectNumber = Number(number);
+  if (!Number.isInteger(subjectNumber) || subjectNumber <= 0) {
+    throw new LocalApiError(400, "invalid result path");
+  }
+  const items = await db.select(resultColumns).from(subjectResults).where(
+    and(
+      eq(subjectResults.subjectType, subjectType),
+      eq(subjectResults.subjectNumber, subjectNumber)
+    )
+  ).orderBy(desc(subjectResults.createdAt)).limit(SUBJECT_RESULT_LIMIT);
+  return { items };
+}
+
+// apps/local-server/src/repositories-api.ts
+var DEFAULT_SCAN_SUMMARY = {
+  enabled: true,
+  intervalMinutes: 1440,
+  maxIssues: 50,
+  maxPrs: 20,
+  autoAnalyzeIssues: true,
+  autoAnalyzePrs: true,
+  createTrackingIssues: false,
+  updatedAt: null
+};
+function scanSummaryOf(row) {
+  if (!row) return { ...DEFAULT_SCAN_SUMMARY };
+  return {
+    enabled: row.enabled,
+    intervalMinutes: row.intervalMinutes,
+    maxIssues: row.maxIssues,
+    maxPrs: row.maxPrs,
+    autoAnalyzeIssues: row.autoAnalyzeIssues,
+    autoAnalyzePrs: row.autoAnalyzePrs,
+    createTrackingIssues: row.createTrackingIssues,
+    updatedAt: row.updatedAt
+  };
+}
+async function listRepositoriesOverview(db, env) {
+  const [repoRows, taskRows, resultRows, scanRows] = await Promise.all([
+    db.select({
+      id: repositories.id,
+      owner: repositories.owner,
+      name: repositories.name,
+      createdAt: repositories.createdAt
+    }).from(repositories).orderBy(asc(repositories.name)),
+    db.select({ repositoryId: analysisTasks.repositoryId, total: count() }).from(analysisTasks).where(isNotNull(analysisTasks.repositoryId)).groupBy(analysisTasks.repositoryId),
+    db.select({
+      repositoryFullName: subjectResults.repositoryFullName,
+      total: count()
+    }).from(subjectResults).groupBy(subjectResults.repositoryFullName),
+    db.select().from(scanConfigs)
+  ]);
+  const taskByRepo = new Map(
+    taskRows.map((row) => [row.repositoryId, Number(row.total)])
+  );
+  const resultByName = new Map(
+    resultRows.map((row) => [row.repositoryFullName, Number(row.total)])
+  );
+  const scanById = new Map(scanRows.map((row) => [row.repositoryId, row]));
+  const byName = /* @__PURE__ */ new Map();
+  for (const repo of repoRows) {
+    const fullName = `${repo.owner}/${repo.name}`;
+    const existing = byName.get(fullName);
+    const taskCount = taskByRepo.get(repo.id) ?? 0;
+    const resultCount = resultByName.get(fullName) ?? 0;
+    if (!existing) {
+      byName.set(fullName, {
+        id: repo.id,
+        owner: repo.owner,
+        taskCount,
+        resultCount,
+        createdAt: repo.createdAt
+      });
+    } else {
+      existing.taskCount += taskCount;
+      existing.resultCount = Math.max(existing.resultCount, resultCount);
+    }
+  }
+  return {
+    githubConfigured: readGithubPat(env) !== null,
+    items: [...byName.entries()].map(([fullName, info]) => ({
+      id: info.id,
+      owner: info.owner,
+      name: fullName.split("/")[1] ?? fullName,
+      fullName,
+      taskCount: info.taskCount,
+      resultCount: info.resultCount,
+      createdAt: info.createdAt,
+      scan: scanSummaryOf(scanById.get(info.id))
+    }))
+  };
+}
+async function addRepository(db, body) {
+  const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
+  const identity = splitRepositoryFullName(fullName);
+  if (!identity) {
+    throw new LocalApiError(400, "fullName must be owner/repo");
+  }
+  const enabled = typeof body.enabled === "boolean" ? body.enabled : true;
+  const existing = await findRepositoryByFullName(db, fullName);
+  const repository = existing ?? await ensureRepository(db, fullName);
+  if (!repository) {
+    throw new LocalApiError(400, "fullName must be owner/repo");
+  }
+  await upsertScanEnabled(db, repository.id, enabled);
+  return {
+    status: "ok",
+    created: existing === null,
+    repository: {
+      id: repository.id,
+      owner: repository.owner,
+      name: repository.name,
+      fullName: `${repository.owner}/${repository.name}`,
+      scanEnabled: enabled
+    }
+  };
+}
+async function setRepositoryEnabled(db, repositoryId, body) {
+  if (typeof body.enabled !== "boolean") {
+    throw new LocalApiError(400, "invalid_enabled");
+  }
+  const repository = await findRepositoryById(db, repositoryId);
+  if (!repository) {
+    throw new LocalApiError(404, "repository_not_found");
+  }
+  await upsertScanEnabled(db, repository.id, body.enabled);
+  return { status: "ok", repositoryId: repository.id, enabled: body.enabled };
+}
+async function upsertScanEnabled(db, repositoryId, enabled) {
+  const now = /* @__PURE__ */ new Date();
+  await db.insert(scanConfigs).values({ repositoryId, enabled, updatedAt: now }).onConflictDoUpdate({
+    target: scanConfigs.repositoryId,
+    set: { enabled, updatedAt: now }
+  });
+}
+
+// apps/local-server/src/providers-api.ts
+import { randomUUID as randomUUID3 } from "node:crypto";
+var SETUP_ROLES = [
+  { role: "issue_analysis", version: "issue-analysis-v1" },
+  { role: "pr_review", version: "pr-review-v1" },
+  { role: "duplicate_judgment", version: "duplicate-judgment-v1" },
+  { role: "memory_consolidation", version: "memory-consolidation-v1" },
+  { role: "expert_review", version: "expert-review-v1" },
+  { role: "spam_detection", version: "spam-detection-v1" },
+  { role: "issue_analysis_vision", version: "issue-analysis-v1" }
+];
+var BASE_URL_PREFIX = "model_provider_base_url:";
+function openAiApiRoot(rawBaseUrl) {
+  let base = rawBaseUrl.trim().replace(/\/+$/, "");
+  base = base.replace(/\/(?:chat\/)?completions$/i, "");
+  base = base.replace(/\/models$/i, "");
+  base = base.replace(/\/+$/, "");
+  if (!/\/v\d+$/i.test(base)) base = `${base}/v1`;
+  return base;
+}
+function providerBaseUrlsFromEnv(env) {
+  const result = /* @__PURE__ */ new Map();
+  const raw = env.MODEL_PROVIDER_BASE_URLS;
+  if (!raw) return result;
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return result;
+    for (const [provider, value] of Object.entries(
+      parsed
+    )) {
+      if (typeof value === "string" && value.length > 0) {
+        result.set(provider, value);
+      }
+    }
+  } catch {
+  }
+  return result;
+}
+async function listProviders(db, env = process.env) {
+  const [policies, accounts, baseRows] = await Promise.all([
+    db.select({
+      role: modelRolePolicies.role,
+      version: modelRolePolicies.version,
+      candidates: modelRolePolicies.candidates,
+      createdAt: modelRolePolicies.createdAt
+    }).from(modelRolePolicies).orderBy(asc(modelRolePolicies.role)),
+    db.select({
+      provider: providerAccounts.provider,
+      name: providerAccounts.name,
+      credential: providerAccounts.encryptedCredential
+    }).from(providerAccounts).orderBy(asc(providerAccounts.provider)),
+    db.select({ key: systemSettings.key, value: systemSettings.value }).from(systemSettings).where(like(systemSettings.key, `${BASE_URL_PREFIX}%`))
+  ]);
+  const baseByProvider = providerBaseUrlsFromEnv(env);
+  for (const row of baseRows) {
+    baseByProvider.set(row.key.slice(BASE_URL_PREFIX.length), row.value);
+  }
+  return {
+    policies,
+    accounts: accounts.map((account) => ({
+      provider: account.provider,
+      name: account.name,
+      baseUrl: baseByProvider.get(account.provider) ?? "",
+      available: account.credential.length > 0
+    }))
+  };
+}
+async function saveProvider(db, env, body) {
+  const provider = typeof body.provider === "string" ? body.provider.trim() : "";
+  const baseUrl = typeof body.baseUrl === "string" ? body.baseUrl.trim() : "";
+  const model = typeof body.model === "string" ? body.model.trim() : "";
+  const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+  const accountName = typeof body.accountName === "string" && body.accountName.trim().length > 0 ? body.accountName.trim() : `${provider || "model"}-main`;
+  if (!provider || !baseUrl || !model) {
+    throw new LocalApiError(400, "provider, baseUrl and model required");
+  }
+  let sealed = "";
+  if (apiKey.length > 0) {
+    const masterKey = (env.CREDENTIAL_MASTER_KEY ?? "").trim();
+    if (masterKey.length === 0) {
+      throw new LocalApiError(400, "master_key_missing");
+    }
+    sealed = createCredentialCipher(masterKey).seal(apiKey);
+  } else {
+    const existing = await findProviderCredential(db, provider, accountName);
+    sealed = existing ?? "";
+  }
+  const now = /* @__PURE__ */ new Date();
+  await db.insert(providerAccounts).values({
+    id: randomUUID3(),
+    provider,
+    name: accountName,
+    encryptedCredential: sealed,
+    createdAt: now,
+    updatedAt: now
+  }).onConflictDoUpdate({
+    target: [providerAccounts.provider, providerAccounts.name],
+    set: { encryptedCredential: sealed, updatedAt: now }
+  });
+  const apiRoot = openAiApiRoot(baseUrl);
+  await db.insert(systemSettings).values({ key: `${BASE_URL_PREFIX}${provider}`, value: apiRoot }).onConflictDoUpdate({
+    target: systemSettings.key,
+    set: { value: apiRoot, updatedAt: now }
+  });
+  const newCandidate = { provider, model, accountName };
+  let policiesUpdated = 0;
+  for (const { role, version: version3 } of SETUP_ROLES) {
+    const [current] = await db.select({ candidates: modelRolePolicies.candidates }).from(modelRolePolicies).where(eq(modelRolePolicies.role, role)).orderBy(desc(modelRolePolicies.createdAt)).limit(1);
+    const existing = Array.isArray(current?.candidates) ? current.candidates : [];
+    const merged = [
+      newCandidate,
+      ...existing.filter((entry) => {
+        const value = entry;
+        return !(value.provider === provider && value.accountName === accountName);
+      })
+    ];
+    await db.insert(modelRolePolicies).values({ id: randomUUID3(), role, version: version3, candidates: merged }).onConflictDoUpdate({
+      target: [modelRolePolicies.role, modelRolePolicies.version],
+      set: { candidates: merged }
+    });
+    policiesUpdated += 1;
+  }
+  return { status: "ok", provider, accountName, model, policiesUpdated };
+}
+async function deleteProvider(db, body) {
+  const provider = typeof body.provider === "string" ? body.provider.trim() : "";
+  const accountName = typeof body.accountName === "string" ? body.accountName.trim() : "";
+  if (!provider || !accountName) {
+    throw new LocalApiError(400, "provider and accountName required");
+  }
+  await db.delete(providerAccounts).where(
+    and(
+      eq(providerAccounts.provider, provider),
+      eq(providerAccounts.name, accountName)
+    )
+  );
+  const rows = await db.select({
+    id: modelRolePolicies.id,
+    candidates: modelRolePolicies.candidates
+  }).from(modelRolePolicies);
+  for (const row of rows) {
+    const candidates = Array.isArray(row.candidates) ? row.candidates : [];
+    const pruned = candidates.filter((entry) => {
+      const value = entry;
+      return !(value.provider === provider && value.accountName === accountName);
+    });
+    if (pruned.length === candidates.length) continue;
+    await db.update(modelRolePolicies).set({ candidates: pruned }).where(eq(modelRolePolicies.id, row.id));
+  }
+  return { status: "ok", provider, accountName };
+}
+
+// apps/local-server/src/scans-api.ts
+var SCAN_ENABLED_KEY = "scan_enabled";
+function parseBooleanSetting(raw, fallback) {
+  if (raw === null) return fallback;
+  const value = raw.trim().toLowerCase();
+  if (value === "true" || value === "1") return true;
+  if (value === "false" || value === "0") return false;
+  return fallback;
+}
+function parseLimit2(raw) {
+  if (raw === null || raw.trim() === "") return 50;
+  const value = Number(raw.trim());
+  if (!Number.isFinite(value)) {
+    throw new LocalApiError(400, "invalid_limit");
+  }
+  return Math.min(Math.max(Math.trunc(value), 1), 200);
+}
+function parseOffset2(raw) {
+  if (raw === null || raw.trim() === "") return 0;
+  const value = Number(raw.trim());
+  if (!Number.isFinite(value)) {
+    throw new LocalApiError(400, "invalid_offset");
+  }
+  return Math.max(Math.trunc(value), 0);
+}
+var SCAN_DEFAULTS = {
+  enabled: true,
+  intervalMinutes: 1440,
+  maxIssues: 50,
+  maxPrs: 20,
+  autoAnalyzeIssues: true,
+  autoAnalyzePrs: true,
+  createTrackingIssues: false
+};
+async function getScansConfig(db) {
+  const [rawGlobal, repoRows, configRows] = await Promise.all([
+    getSetting(db, SCAN_ENABLED_KEY),
+    db.select({
+      id: repositories.id,
+      owner: repositories.owner,
+      name: repositories.name,
+      installationId: repositories.installationId
+    }).from(repositories).orderBy(repositories.name),
+    db.select().from(scanConfigs)
+  ]);
+  const configById = new Map(configRows.map((row) => [row.repositoryId, row]));
+  return {
+    enabled: parseBooleanSetting(rawGlobal, true),
+    items: repoRows.map((repo) => {
+      const config = configById.get(repo.id);
+      return {
+        repositoryId: repo.id,
+        owner: repo.owner,
+        name: repo.name,
+        fullName: `${repo.owner}/${repo.name}`,
+        installed: Boolean(repo.installationId),
+        enabled: config?.enabled ?? SCAN_DEFAULTS.enabled,
+        intervalMinutes: config?.intervalMinutes ?? SCAN_DEFAULTS.intervalMinutes,
+        maxIssues: config?.maxIssues ?? SCAN_DEFAULTS.maxIssues,
+        maxPrs: config?.maxPrs ?? SCAN_DEFAULTS.maxPrs,
+        autoAnalyzeIssues: config?.autoAnalyzeIssues ?? SCAN_DEFAULTS.autoAnalyzeIssues,
+        autoAnalyzePrs: config?.autoAnalyzePrs ?? SCAN_DEFAULTS.autoAnalyzePrs,
+        createTrackingIssues: config?.createTrackingIssues ?? SCAN_DEFAULTS.createTrackingIssues,
+        updatedAt: config?.updatedAt ?? null
+      };
+    })
+  };
+}
+async function updateScansConfig(db, body) {
+  const repositoryId = typeof body.repositoryId === "string" ? body.repositoryId.trim() : "";
+  if (repositoryId.length === 0) {
+    if (typeof body.enabled !== "boolean") {
+      throw new LocalApiError(400, "global update requires boolean enabled");
+    }
+    await db.insert(systemSettings).values({ key: SCAN_ENABLED_KEY, value: String(body.enabled) }).onConflictDoUpdate({
+      target: systemSettings.key,
+      set: { value: String(body.enabled), updatedAt: /* @__PURE__ */ new Date() }
+    });
+    return { status: "ok", enabled: body.enabled };
+  }
+  const [repo] = await db.select({ id: repositories.id }).from(repositories).where(eq(repositories.id, repositoryId)).limit(1);
+  if (!repo) {
+    throw new LocalApiError(404, "repository not found");
+  }
+  const bool = (value, fallback) => typeof value === "boolean" ? value : fallback;
+  const int = (value, fallback, min, max) => typeof value === "number" && Number.isFinite(value) ? Math.min(Math.max(Math.trunc(value), min), max) : fallback;
+  const now = /* @__PURE__ */ new Date();
+  const values = {
+    repositoryId,
+    enabled: bool(body.enabled, true),
+    intervalMinutes: int(body.intervalMinutes, 1440, 1, 60 * 24 * 30),
+    maxIssues: int(body.maxIssues, 50, 1, 1e3),
+    maxPrs: int(body.maxPrs, 20, 1, 1e3),
+    autoAnalyzeIssues: bool(body.autoAnalyzeIssues, true),
+    autoAnalyzePrs: bool(body.autoAnalyzePrs, true),
+    createTrackingIssues: bool(body.createTrackingIssues, false),
+    updatedAt: now
+  };
+  await db.insert(scanConfigs).values(values).onConflictDoUpdate({
+    target: scanConfigs.repositoryId,
+    set: {
+      enabled: values.enabled,
+      intervalMinutes: values.intervalMinutes,
+      maxIssues: values.maxIssues,
+      maxPrs: values.maxPrs,
+      autoAnalyzeIssues: values.autoAnalyzeIssues,
+      autoAnalyzePrs: values.autoAnalyzePrs,
+      createTrackingIssues: values.createTrackingIssues,
+      updatedAt: now
+    }
+  });
+  return { status: "ok", repositoryId };
+}
+async function listScanRuns(db, searchParams) {
+  const limit = parseLimit2(searchParams.get("limit"));
+  const offset = parseOffset2(searchParams.get("offset"));
+  const runs = await db.select().from(scanRuns).orderBy(desc(scanRuns.startedAt), desc(scanRuns.id)).limit(limit).offset(offset);
+  const repoIds = [
+    ...new Set(
+      runs.map((run) => run.repositoryId).filter((value) => Boolean(value))
+    )
+  ];
+  const repos = repoIds.length > 0 ? await db.select({
+    id: repositories.id,
+    owner: repositories.owner,
+    name: repositories.name
+  }).from(repositories).where(inArray(repositories.id, repoIds)) : [];
+  const byId = new Map(
+    repos.map((repo) => [repo.id, `${repo.owner}/${repo.name}`])
+  );
+  const items = runs.map((run) => ({
+    ...run,
+    repositoryFullName: run.repositoryId ? byId.get(run.repositoryId) ?? null : null
+  }));
+  return items.length === limit ? { items, nextOffset: offset + limit } : { items };
+}
+
+// apps/local-server/src/logs-api.ts
+var DEFAULT_EVENT_LIMIT = 60;
+var DEFAULT_DELIVERY_LIMIT = 30;
+var HISTORY_MAX_LIMIT = 200;
+var SINCE_EVENT_LIMIT = 500;
+var eventColumns = {
+  taskId: taskEvents.taskId,
+  eventType: taskEvents.eventType,
+  data: taskEvents.data,
+  createdAt: taskEvents.createdAt
+};
+function parseLimit3(raw, fallback, max) {
+  if (raw === null || raw.trim() === "") return fallback;
+  const value = Number(raw.trim());
+  if (!Number.isFinite(value)) {
+    throw new LocalApiError(400, "invalid_limit");
+  }
+  return Math.min(Math.max(Math.trunc(value), 1), max);
+}
+function parseOffset3(raw) {
+  if (raw === null || raw.trim() === "") return 0;
+  const value = Number(raw.trim());
+  if (!Number.isFinite(value)) {
+    throw new LocalApiError(400, "invalid_offset");
+  }
+  return Math.max(Math.trunc(value), 0);
+}
+function listDeliveries(db) {
+  return db.select({
+    eventName: webhookDeliveries.eventName,
+    status: webhookDeliveries.processingStatus,
+    outcomeReason: webhookDeliveries.outcomeReason,
+    receivedAt: webhookDeliveries.receivedAt
+  }).from(webhookDeliveries).orderBy(desc(webhookDeliveries.receivedAt)).limit(DEFAULT_DELIVERY_LIMIT);
+}
+async function listLogs(db, searchParams) {
+  const sinceRaw = searchParams.get("since");
+  if (sinceRaw !== null && sinceRaw !== "" && !Number.isNaN(Date.parse(sinceRaw))) {
+    const events2 = await db.select(eventColumns).from(taskEvents).where(gt(taskEvents.createdAt, new Date(sinceRaw))).orderBy(asc(taskEvents.createdAt)).limit(SINCE_EVENT_LIMIT);
+    return { events: events2, deliveries: [] };
+  }
+  if (searchParams.get("history") === "1") {
+    const limit = parseLimit3(
+      searchParams.get("limit"),
+      50,
+      HISTORY_MAX_LIMIT
+    );
+    const offset = parseOffset3(searchParams.get("offset"));
+    const events2 = await db.select(eventColumns).from(taskEvents).orderBy(desc(taskEvents.createdAt), desc(taskEvents.id)).limit(limit).offset(offset);
+    return events2.length === limit ? { events: events2, deliveries: [], nextOffset: offset + limit } : { events: events2, deliveries: [] };
+  }
+  const [events, deliveries] = await Promise.all([
+    db.select(eventColumns).from(taskEvents).orderBy(desc(taskEvents.createdAt), desc(taskEvents.id)).limit(DEFAULT_EVENT_LIMIT),
+    listDeliveries(db)
+  ]);
+  return { events, deliveries };
+}
+
 // apps/local-server/src/runtime.ts
 var WORKER_NAMES = [
   "analysis",
@@ -9602,6 +10149,7 @@ function createLocalRuntime(options) {
       runs: 0,
       lastStartedAt: null,
       lastFinishedAt: null,
+      lastRunAt: null,
       lastError: null,
       timer: null
     };
@@ -9705,7 +10253,9 @@ function createLocalRuntime(options) {
         return false;
       } finally {
         state.running = false;
-        state.lastFinishedAt = (/* @__PURE__ */ new Date()).toISOString();
+        const finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+        state.lastFinishedAt = finishedAt;
+        state.lastRunAt = finishedAt;
       }
     })();
   }
@@ -9777,6 +10327,7 @@ function createLocalRuntime(options) {
         runs: state.runs,
         lastStartedAt: state.lastStartedAt,
         lastFinishedAt: state.lastFinishedAt,
+        lastRunAt: state.lastRunAt,
         lastError: state.lastError
       };
     }
@@ -9814,6 +10365,42 @@ function createLocalRuntime(options) {
     },
     integrationsStatus() {
       return integrationStatus(client.db, options.env);
+    },
+    listResults(searchParams) {
+      return listResults(client.db, searchParams);
+    },
+    listSubjectResults(type, number) {
+      return listSubjectResults(client.db, type, number);
+    },
+    listRepositories() {
+      return listRepositoriesOverview(client.db, options.env);
+    },
+    addRepository(body) {
+      return addRepository(client.db, body);
+    },
+    setRepositoryEnabled(repositoryId, body) {
+      return setRepositoryEnabled(client.db, repositoryId, body);
+    },
+    listProviders() {
+      return listProviders(client.db, options.env);
+    },
+    saveProvider(body) {
+      return saveProvider(client.db, options.env ?? process.env, body);
+    },
+    deleteProvider(body) {
+      return deleteProvider(client.db, body);
+    },
+    getScansConfig() {
+      return getScansConfig(client.db);
+    },
+    updateScansConfig(body) {
+      return updateScansConfig(client.db, body);
+    },
+    listScanRuns(searchParams) {
+      return listScanRuns(client.db, searchParams);
+    },
+    listLogs(searchParams) {
+      return listLogs(client.db, searchParams);
     }
   };
 }
@@ -10076,6 +10663,28 @@ function createLocalServer(options, runtime) {
     }
     sendJson(response, 200, await runtime.integrationsStatus(), origin);
   }
+  async function readBodyOrRespond(request, response, origin) {
+    try {
+      return await readJsonBody(request);
+    } catch (error) {
+      if (error instanceof HttpRequestError) {
+        sendError(response, error.status, error.reason, origin);
+        return null;
+      }
+      throw error;
+    }
+  }
+  async function respondWithApi(response, origin, run) {
+    try {
+      sendJson(response, 200, await run(), origin);
+    } catch (error) {
+      if (error instanceof LocalApiError) {
+        sendError(response, error.status, error.reason, origin);
+        return;
+      }
+      throw error;
+    }
+  }
   async function handleRequest(request, response) {
     if (!allowedHost(request.headers.host)) {
       sendError(response, 403, "forbidden_host", void 0);
@@ -10089,7 +10698,7 @@ function createLocalServer(options, runtime) {
       }
       response.writeHead(204, {
         "access-control-allow-origin": origin,
-        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-methods": "GET, POST, PUT, PATCH, OPTIONS",
         "access-control-allow-headers": "authorization, content-type",
         "access-control-max-age": "600",
         vary: "Origin"
@@ -10108,11 +10717,171 @@ function createLocalServer(options, runtime) {
         await handleManualTask(request, response, origin);
         return;
       }
+      if (pathname === "/repositories") {
+        const addRepository2 = runtime?.addRepository;
+        if (!addRepository2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => addRepository2(body));
+        return;
+      }
+      if (pathname === "/providers") {
+        const saveProvider2 = runtime?.saveProvider;
+        if (!saveProvider2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => saveProvider2(body));
+        return;
+      }
+      if (pathname === "/providers/delete") {
+        const deleteProvider2 = runtime?.deleteProvider;
+        if (!deleteProvider2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => deleteProvider2(body));
+        return;
+      }
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    if (request.method === "PUT") {
+      if (pathname === "/scans/config") {
+        const updateScansConfig2 = runtime?.updateScansConfig;
+        if (!updateScansConfig2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => updateScansConfig2(body));
+        return;
+      }
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    if (request.method === "PATCH") {
+      if (pathname.startsWith("/repositories/")) {
+        const rawId = pathname.slice("/repositories/".length);
+        if (rawId.length === 0 || rawId.includes("/")) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        let repositoryId;
+        try {
+          repositoryId = decodeURIComponent(rawId);
+        } catch {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const setRepositoryEnabled2 = runtime?.setRepositoryEnabled;
+        if (!setRepositoryEnabled2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(
+          response,
+          origin,
+          () => setRepositoryEnabled2(repositoryId, body)
+        );
+        return;
+      }
       sendError(response, 404, "not_found", origin);
       return;
     }
     if (request.method !== "GET") {
       sendError(response, 404, "not_found", origin);
+      return;
+    }
+    if (pathname === "/results") {
+      const listResults2 = runtime?.listResults;
+      if (!listResults2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(
+        response,
+        origin,
+        () => listResults2(url.searchParams)
+      );
+      return;
+    }
+    if (pathname.startsWith("/results/")) {
+      const parts = pathname.slice("/results/".length).split("/").filter(Boolean);
+      const [type, number] = parts;
+      if (parts.length !== 2 || type === void 0 || number === void 0) {
+        sendError(response, 400, "invalid result path", origin);
+        return;
+      }
+      const listSubjectResults2 = runtime?.listSubjectResults;
+      if (!listSubjectResults2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(
+        response,
+        origin,
+        () => listSubjectResults2(type, number)
+      );
+      return;
+    }
+    if (pathname === "/repositories") {
+      const listRepositories2 = runtime?.listRepositories;
+      if (!listRepositories2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listRepositories2());
+      return;
+    }
+    if (pathname === "/providers") {
+      const listProviders2 = runtime?.listProviders;
+      if (!listProviders2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listProviders2());
+      return;
+    }
+    if (pathname === "/scans/config") {
+      const getScansConfig2 = runtime?.getScansConfig;
+      if (!getScansConfig2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getScansConfig2());
+      return;
+    }
+    if (pathname === "/scans/runs") {
+      const listScanRuns2 = runtime?.listScanRuns;
+      if (!listScanRuns2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(
+        response,
+        origin,
+        () => listScanRuns2(url.searchParams)
+      );
+      return;
+    }
+    if (pathname === "/logs") {
+      const listLogs2 = runtime?.listLogs;
+      if (!listLogs2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listLogs2(url.searchParams));
       return;
     }
     if (pathname === "/integrations/status") {

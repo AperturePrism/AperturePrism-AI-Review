@@ -34,6 +34,26 @@ import {
   type TaskListQuery,
 } from "./tasks-api.js";
 import type { IntegrationStatus } from "./model-runtime.js";
+import {
+  listResults,
+  listSubjectResults,
+} from "./results-api.js";
+import {
+  addRepository,
+  listRepositoriesOverview,
+  setRepositoryEnabled,
+} from "./repositories-api.js";
+import {
+  deleteProvider,
+  listProviders,
+  saveProvider,
+} from "./providers-api.js";
+import {
+  getScansConfig,
+  listScanRuns,
+  updateScansConfig,
+} from "./scans-api.js";
+import { listLogs } from "./logs-api.js";
 
 export const WORKER_NAMES: readonly WorkerName[] = [
   "analysis",
@@ -90,6 +110,8 @@ export interface WorkerStatus {
   runs: number;
   lastStartedAt: string | null;
   lastFinishedAt: string | null;
+  /** 最近一次运行结束时间（ISO）；等价于 lastFinishedAt，供 APP 直接消费。 */
+  lastRunAt: string | null;
   lastError: string | null;
 }
 
@@ -113,6 +135,21 @@ export interface LocalRuntime {
   ): Promise<{ items: unknown[]; nextOffset?: number }>;
   getTaskDetail(taskId: string): Promise<unknown>;
   integrationsStatus(): Promise<IntegrationStatus>;
+  listResults(searchParams: URLSearchParams): Promise<unknown>;
+  listSubjectResults(type: string, number: string): Promise<unknown>;
+  listRepositories(): Promise<unknown>;
+  addRepository(body: Record<string, unknown>): Promise<unknown>;
+  setRepositoryEnabled(
+    repositoryId: string,
+    body: Record<string, unknown>,
+  ): Promise<unknown>;
+  listProviders(): Promise<unknown>;
+  saveProvider(body: Record<string, unknown>): Promise<unknown>;
+  deleteProvider(body: Record<string, unknown>): Promise<unknown>;
+  getScansConfig(): Promise<unknown>;
+  updateScansConfig(body: Record<string, unknown>): Promise<unknown>;
+  listScanRuns(searchParams: URLSearchParams): Promise<unknown>;
+  listLogs(searchParams: URLSearchParams): Promise<unknown>;
 }
 
 interface WorkerState {
@@ -122,6 +159,7 @@ interface WorkerState {
   runs: number;
   lastStartedAt: string | null;
   lastFinishedAt: string | null;
+  lastRunAt: string | null;
   lastError: string | null;
   timer: NodeJS.Timeout | null;
 }
@@ -215,6 +253,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       runs: 0,
       lastStartedAt: null,
       lastFinishedAt: null,
+      lastRunAt: null,
       lastError: null,
       timer: null,
     };
@@ -333,7 +372,9 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
         return false;
       } finally {
         state.running = false;
-        state.lastFinishedAt = new Date().toISOString();
+        const finishedAt = new Date().toISOString();
+        state.lastFinishedAt = finishedAt;
+        state.lastRunAt = finishedAt;
       }
     })();
   }
@@ -412,6 +453,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
         runs: state.runs,
         lastStartedAt: state.lastStartedAt,
         lastFinishedAt: state.lastFinishedAt,
+        lastRunAt: state.lastRunAt,
         lastError: state.lastError,
       };
     }
@@ -451,6 +493,42 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     integrationsStatus() {
       return integrationStatus(client.db, options.env);
+    },
+    listResults(searchParams) {
+      return listResults(client.db, searchParams);
+    },
+    listSubjectResults(type, number) {
+      return listSubjectResults(client.db, type, number);
+    },
+    listRepositories() {
+      return listRepositoriesOverview(client.db, options.env);
+    },
+    addRepository(body) {
+      return addRepository(client.db, body);
+    },
+    setRepositoryEnabled(repositoryId, body) {
+      return setRepositoryEnabled(client.db, repositoryId, body);
+    },
+    listProviders() {
+      return listProviders(client.db, options.env);
+    },
+    saveProvider(body) {
+      return saveProvider(client.db, options.env ?? process.env, body);
+    },
+    deleteProvider(body) {
+      return deleteProvider(client.db, body);
+    },
+    getScansConfig() {
+      return getScansConfig(client.db);
+    },
+    updateScansConfig(body) {
+      return updateScansConfig(client.db, body);
+    },
+    listScanRuns(searchParams) {
+      return listScanRuns(client.db, searchParams);
+    },
+    listLogs(searchParams) {
+      return listLogs(client.db, searchParams);
     },
   };
 }

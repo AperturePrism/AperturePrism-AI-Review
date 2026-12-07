@@ -6,6 +6,7 @@ import type {
   ListEventsResult,
 } from "@apertureprism/database/sqlite/task-store";
 import type { RuntimeStatus } from "./runtime.js";
+import { LocalApiError } from "./api-error.js";
 import { LocalTaskRequestError } from "./tasks-api.js";
 import type {
   ManualTaskInput,
@@ -61,6 +62,21 @@ export interface LocalServerRuntime {
   ) => Promise<{ items: unknown[]; nextOffset?: number }>;
   getTaskDetail?: (taskId: string) => Promise<unknown>;
   integrationsStatus?: () => Promise<IntegrationStatus>;
+  listResults?: (searchParams: URLSearchParams) => Promise<unknown>;
+  listSubjectResults?: (type: string, number: string) => Promise<unknown>;
+  listRepositories?: () => Promise<unknown>;
+  addRepository?: (body: Record<string, unknown>) => Promise<unknown>;
+  setRepositoryEnabled?: (
+    repositoryId: string,
+    body: Record<string, unknown>,
+  ) => Promise<unknown>;
+  listProviders?: () => Promise<unknown>;
+  saveProvider?: (body: Record<string, unknown>) => Promise<unknown>;
+  deleteProvider?: (body: Record<string, unknown>) => Promise<unknown>;
+  getScansConfig?: () => Promise<unknown>;
+  updateScansConfig?: (body: Record<string, unknown>) => Promise<unknown>;
+  listScanRuns?: (searchParams: URLSearchParams) => Promise<unknown>;
+  listLogs?: (searchParams: URLSearchParams) => Promise<unknown>;
 }
 
 class HttpRequestError extends Error {
@@ -423,6 +439,40 @@ export function createLocalServer(
     sendJson(response, 200, await runtime.integrationsStatus(), origin);
   }
 
+  /** 读取 JSON 请求体；失败时自己写响应并返回 null。 */
+  async function readBodyOrRespond(
+    request: IncomingMessage,
+    response: ServerResponse,
+    origin: string | undefined,
+  ): Promise<Record<string, unknown> | null> {
+    try {
+      return await readJsonBody(request);
+    } catch (error) {
+      if (error instanceof HttpRequestError) {
+        sendError(response, error.status, error.reason, origin);
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /** 执行业务并把 LocalApiError 统一映射为错误响应。 */
+  async function respondWithApi(
+    response: ServerResponse,
+    origin: string | undefined,
+    run: () => Promise<unknown>,
+  ): Promise<void> {
+    try {
+      sendJson(response, 200, await run(), origin);
+    } catch (error) {
+      if (error instanceof LocalApiError) {
+        sendError(response, error.status, error.reason, origin);
+        return;
+      }
+      throw error;
+    }
+  }
+
   async function handleRequest(
     request: IncomingMessage,
     response: ServerResponse,
@@ -442,7 +492,7 @@ export function createLocalServer(
       }
       response.writeHead(204, {
         "access-control-allow-origin": origin,
-        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-methods": "GET, POST, PUT, PATCH, OPTIONS",
         "access-control-allow-headers": "authorization, content-type",
         "access-control-max-age": "600",
         vary: "Origin",
@@ -465,12 +515,176 @@ export function createLocalServer(
         await handleManualTask(request, response, origin);
         return;
       }
+      if (pathname === "/repositories") {
+        const addRepository = runtime?.addRepository;
+        if (!addRepository) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => addRepository(body));
+        return;
+      }
+      if (pathname === "/providers") {
+        const saveProvider = runtime?.saveProvider;
+        if (!saveProvider) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => saveProvider(body));
+        return;
+      }
+      if (pathname === "/providers/delete") {
+        const deleteProvider = runtime?.deleteProvider;
+        if (!deleteProvider) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => deleteProvider(body));
+        return;
+      }
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+
+    if (request.method === "PUT") {
+      if (pathname === "/scans/config") {
+        const updateScansConfig = runtime?.updateScansConfig;
+        if (!updateScansConfig) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => updateScansConfig(body));
+        return;
+      }
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+
+    if (request.method === "PATCH") {
+      if (pathname.startsWith("/repositories/")) {
+        const rawId = pathname.slice("/repositories/".length);
+        if (rawId.length === 0 || rawId.includes("/")) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        let repositoryId: string;
+        try {
+          repositoryId = decodeURIComponent(rawId);
+        } catch {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const setRepositoryEnabled = runtime?.setRepositoryEnabled;
+        if (!setRepositoryEnabled) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () =>
+          setRepositoryEnabled(repositoryId, body),
+        );
+        return;
+      }
       sendError(response, 404, "not_found", origin);
       return;
     }
 
     if (request.method !== "GET") {
       sendError(response, 404, "not_found", origin);
+      return;
+    }
+
+    if (pathname === "/results") {
+      const listResults = runtime?.listResults;
+      if (!listResults) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () =>
+        listResults(url.searchParams),
+      );
+      return;
+    }
+
+    if (pathname.startsWith("/results/")) {
+      const parts = pathname
+        .slice("/results/".length)
+        .split("/")
+        .filter(Boolean);
+      const [type, number] = parts;
+      if (parts.length !== 2 || type === undefined || number === undefined) {
+        sendError(response, 400, "invalid result path", origin);
+        return;
+      }
+      const listSubjectResults = runtime?.listSubjectResults;
+      if (!listSubjectResults) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () =>
+        listSubjectResults(type, number),
+      );
+      return;
+    }
+
+    if (pathname === "/repositories") {
+      const listRepositories = runtime?.listRepositories;
+      if (!listRepositories) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listRepositories());
+      return;
+    }
+
+    if (pathname === "/providers") {
+      const listProviders = runtime?.listProviders;
+      if (!listProviders) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listProviders());
+      return;
+    }
+
+    if (pathname === "/scans/config") {
+      const getScansConfig = runtime?.getScansConfig;
+      if (!getScansConfig) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getScansConfig());
+      return;
+    }
+
+    if (pathname === "/scans/runs") {
+      const listScanRuns = runtime?.listScanRuns;
+      if (!listScanRuns) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () =>
+        listScanRuns(url.searchParams),
+      );
+      return;
+    }
+
+    if (pathname === "/logs") {
+      const listLogs = runtime?.listLogs;
+      if (!listLogs) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listLogs(url.searchParams));
       return;
     }
 
