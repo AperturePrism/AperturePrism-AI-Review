@@ -6,11 +6,28 @@ sources/android/cpufeatures/cpu-features.c 提供：Node 的 common.gypi 只加�
 头文件搜索路径，没有把实现编进链接，导致链接 node 时报
 `undefined symbol: android_getCpuFeatures`。
 
-这里把实现源文件加入 zlib_arm_crc32 目标，必须在 ./android-configure 之前执行。
+gyp 的 sources 不能使用绝对路径（会生成 obj.target/zlib/<绝对路径>.o 这种
+伪路径），这里先把 NDK 源文件复制到 deps/zlib，再以相对路径加入
+zlib_arm_crc32 目标。必须在 ./android-configure 之前执行。
 """
 
 from pathlib import Path
+import os
+import shutil
 import sys
+
+ndk = os.environ.get("ANDROID_NDK_HOME", "").strip()
+if not ndk:
+    print("ANDROID_NDK_HOME is not set", file=sys.stderr)
+    sys.exit(1)
+
+cpufeatures_dir = Path(ndk) / "sources" / "android" / "cpufeatures"
+for name in ("cpu-features.c", "cpu-features.h"):
+    source = cpufeatures_dir / name
+    if not source.is_file():
+        print(f"missing {source}", file=sys.stderr)
+        sys.exit(1)
+    shutil.copyfile(source, Path("deps/zlib") / name)
 
 path = Path("deps/zlib/zlib.gyp")
 text = path.read_text().replace("\r\n", "\n")
@@ -24,8 +41,7 @@ anchor = (
 replacement = (
     "                ['OS==\"android\"', {\n"
     "                  'defines': [ 'ARMV8_OS_ANDROID' ],\n"
-    "                  'include_dirs': [ '<(android_ndk_path)/sources/android/cpufeatures' ],\n"
-    "                  'sources': [ '<(android_ndk_path)/sources/android/cpufeatures/cpu-features.c' ],\n"
+    "                  'sources': [ '<(ZLIB_ROOT)/cpu-features.c' ],\n"
     "                }],\n"
 )
 
