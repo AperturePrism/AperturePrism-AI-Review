@@ -42,6 +42,13 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/.github/scripts/patch-v8-host.py" -o /tmp/patch-v8-host.py
           python3 /tmp/patch-v8-host.py
 
+      # zlib-ng 在 Android 上调用 android_getCpuFeatures()，其实现来自 NDK
+      # cpufeatures；官方 gyp 只加了头文件路径，需要把源文件补进目标。
+      - name: Patch zlib cpufeatures for Android
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/.github/scripts/patch-android-zlib-cpufeatures.py" -o /tmp/patch-android-zlib-cpufeatures.py
+          python3 /tmp/patch-android-zlib-cpufeatures.py
+
       - name: Configure Node for Android arm64
         run: ./android-configure "$ANDROID_NDK_HOME" 24 arm64
 
