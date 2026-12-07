@@ -63,6 +63,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # 校验 .github/workflows 的语法与表达式：工作流写错时这里先失败，
+      # 而不是等到合并后 push 才在 GitHub 上炸掉。版本 pin 到具体 tag。
+      - name: Lint workflows
+        uses: raven-actions/actionlint@v2
+        with:
+          version: 1.7.7
+
+      # 依赖安全基线：生产依赖一旦出现 high/critical advisory 直接失败。
+      # 开发依赖与暂时无修复的项不阻塞（--omit=dev + 只按 high 阈值退出）。
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Lint
         run: npm run lint
 
