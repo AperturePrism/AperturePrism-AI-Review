@@ -6,7 +6,10 @@
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { createSqliteDatabase } from "@apertureprism/database/sqlite/client";
+import {
+  createSqliteDatabase,
+  type SqliteDatabase,
+} from "@apertureprism/database/sqlite/client";
 import { applySqliteMigrations } from "@apertureprism/database/sqlite/migrate";
 import {
   createSqliteTaskStore,
@@ -21,6 +24,16 @@ import {
   type WorkerName,
 } from "./config.js";
 import { sqliteMigrations } from "./migrations.generated.js";
+import {
+  enqueueManualTask,
+  getTaskDetail,
+  integrationStatus,
+  listTasks,
+  type ManualTaskInput,
+  type ManualTaskResult,
+  type TaskListQuery,
+} from "./tasks-api.js";
+import type { IntegrationStatus } from "./model-runtime.js";
 
 export const WORKER_NAMES: readonly WorkerName[] = [
   "analysis",
@@ -51,11 +64,21 @@ export interface RuntimeLogger {
   error(message: string, details?: Record<string, unknown>): void;
 }
 
+/** 注入给 handler 工厂的数据库能力，避免 handler 自己打开第二个连接。 */
+export interface RuntimeHandlerDeps {
+  db: SqliteDatabase;
+  store: SqliteTaskStore;
+}
+
+export type RuntimeHandlersFactory = (deps: RuntimeHandlerDeps) => RuntimeHandlers;
+
 export interface LocalRuntimeOptions {
   dataDir: string;
   intervals?: Partial<WorkerIntervals>;
-  handlers?: RuntimeHandlers;
+  handlers?: RuntimeHandlers | RuntimeHandlersFactory;
   logger?: RuntimeLogger;
+  env?: NodeJS.ProcessEnv;
+  fetchImpl?: typeof fetch;
   leaseMs?: number;
   heartbeatMs?: number;
 }
@@ -82,6 +105,14 @@ export interface LocalRuntime {
   status(): RuntimeStatus;
   listEvents(input?: ListEventsInput): Promise<ListEventsResult>;
   runWorkerOnce(name: WorkerName): Promise<boolean>;
+  /** HTTP 接口使用的任务读写能力。 */
+  database(): RuntimeHandlerDeps;
+  enqueueManualTask(input: ManualTaskInput): Promise<ManualTaskResult>;
+  listTasks(
+    query: TaskListQuery,
+  ): Promise<{ items: unknown[]; nextOffset?: number }>;
+  getTaskDetail(taskId: string): Promise<unknown>;
+  integrationsStatus(): Promise<IntegrationStatus>;
 }
 
 interface WorkerState {
@@ -123,7 +154,6 @@ function resolveInterval(
 
 export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
   const logger = options.logger ?? defaultLogger;
-  const handlers = options.handlers ?? {};
   const leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) {
@@ -143,6 +173,10 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     throw error;
   }
   const store: SqliteTaskStore = createSqliteTaskStore(client.db);
+  const handlers: RuntimeHandlers =
+    typeof options.handlers === "function"
+      ? options.handlers({ db: client.db, store })
+      : (options.handlers ?? {});
 
   const workers = {
     analysis: createWorkerState(
@@ -388,6 +422,13 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     };
   }
 
+  const apiOptions = {
+    db: client.db,
+    store,
+    ...(options.env === undefined ? {} : { env: options.env }),
+    ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+  };
+
   return {
     start,
     close,
@@ -396,5 +437,20 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       return store.listEvents(input);
     },
     runWorkerOnce,
+    database() {
+      return { db: client.db, store };
+    },
+    enqueueManualTask(input) {
+      return enqueueManualTask(apiOptions, input);
+    },
+    listTasks(query) {
+      return listTasks(client.db, query);
+    },
+    getTaskDetail(taskId) {
+      return getTaskDetail(client.db, taskId);
+    },
+    integrationsStatus() {
+      return integrationStatus(client.db, options.env);
+    },
   };
 }

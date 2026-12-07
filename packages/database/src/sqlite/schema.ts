@@ -261,7 +261,8 @@ export const externalPublications = sqliteTable(
   ],
 );
 
-// 向量列 embedding 及其索引在 SQLite 版本中删除。
+// SQLite 不建向量索引；本地 index worker 在配置 EMBEDDING_* 时把向量 JSON
+// 写入 embedding 列，供后续重复检测扩展，未配置时保持为空。
 export const issueDocuments = sqliteTable(
   "issue_documents",
   {
@@ -293,6 +294,8 @@ export const issueDocuments = sqliteTable(
       .default(false)
       .notNull(),
     contentHash: text("content_hash"),
+    /** 配置了 EMBEDDING_* 时写入的向量（JSON 数组）；未配置时为空。 */
+    embedding: text("embedding"),
     indexedAt: timestamp("indexed_at")
       .default(sql`(unixepoch() * 1000)`)
       .notNull(),

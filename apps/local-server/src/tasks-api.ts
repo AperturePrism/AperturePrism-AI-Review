@@ -1,0 +1,202 @@
+/**
+ * 本地 HTTP API 的业务层：手动入队、任务列表/详情、集成状态。
+ * 只接收已校验的输入，错误以 LocalTaskRequestError 表达给 server 映射状态码。
+ */
+import { createPatGithubClient } from "../../../packages/github-adapter/src/index.js";
+import { GitHubApiError } from "../../../packages/github-adapter/src/index.js";
+import type { SqliteDatabase } from "@apertureprism/database/sqlite/client";
+import type { SqliteTaskStore } from "@apertureprism/database/sqlite/task-store";
+import {
+  ensureRepository,
+  findRepositoryById,
+  findRepositoryByFullName,
+  findSubjectResult,
+  getTask,
+  getTaskAttempts,
+  getTaskPublications,
+  getTaskTimeline,
+  listTaskSummaries,
+  splitRepositoryFullName,
+  type TaskSummary,
+} from "./local-store.js";
+import { ISSUE_POLICY_VERSION, PR_REVIEW_POLICY_VERSION } from "./analysis-contract.js";
+import { readGithubPat, readIntegrationStatus, type IntegrationStatus } from "./model-runtime.js";
+
+export class LocalTaskRequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "LocalTaskRequestError";
+    this.status = status;
+  }
+}
+
+export type ManualTaskInput = {
+  repositoryFullName?: string | undefined;
+  repositoryId?: string | undefined;
+  number: number;
+  taskType: "issue_analysis" | "pr_review";
+};
+
+export type ManualTaskResult = {
+  outcome: "created" | "duplicate";
+  id: string;
+  taskType: "issue_analysis" | "pr_review";
+  repositoryId: string;
+  repositoryFullName: string;
+  subjectNumber: number;
+  subjectRevision: string;
+  status: string;
+};
+
+export type TasksApiOptions = {
+  db: SqliteDatabase;
+  store: SqliteTaskStore;
+  env?: NodeJS.ProcessEnv;
+  fetchImpl?: typeof fetch;
+};
+
+export async function enqueueManualTask(
+  options: TasksApiOptions,
+  input: ManualTaskInput,
+): Promise<ManualTaskResult> {
+  if (input.taskType !== "issue_analysis" && input.taskType !== "pr_review") {
+    throw new LocalTaskRequestError(400, "taskType must be issue_analysis or pr_review");
+  }
+  if (!Number.isInteger(input.number) || input.number <= 0) {
+    throw new LocalTaskRequestError(400, "number must be a positive integer");
+  }
+
+  let repository = input.repositoryId
+    ? await findRepositoryById(options.db, input.repositoryId)
+    : null;
+  let fullName = "";
+  if (repository) {
+    fullName = `${repository.owner}/${repository.name}`;
+    if (
+      input.repositoryFullName !== undefined &&
+      input.repositoryFullName.toLowerCase() !== fullName.toLowerCase()
+    ) {
+      throw new LocalTaskRequestError(
+        400,
+        "repositoryFullName does not match repositoryId",
+      );
+    }
+  } else if (input.repositoryFullName !== undefined) {
+    fullName = input.repositoryFullName.trim();
+    if (!splitRepositoryFullName(fullName)) {
+      throw new LocalTaskRequestError(400, "repositoryFullName must be owner/repo");
+    }
+    repository = await ensureRepository(options.db, fullName);
+  }
+  if (!repository) {
+    throw new LocalTaskRequestError(404, "repository_not_found");
+  }
+  fullName = `${repository.owner}/${repository.name}`;
+
+  const isPr = input.taskType === "pr_review";
+  let subjectRevision = new Date().toISOString();
+  if (isPr) {
+    const pat = readGithubPat(options.env);
+    if (pat) {
+      const github = createPatGithubClient(pat, {
+        ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+      });
+      try {
+        const pull = await github.getPullRequest({
+          installationId: "",
+          owner: repository.owner,
+          name: repository.name,
+          number: input.number,
+        });
+        subjectRevision = pull.headSha;
+      } catch (error) {
+        if (error instanceof GitHubApiError) {
+          throw new LocalTaskRequestError(
+            error.category === "not_found" ? 404 : 400,
+            error.category === "not_found" ? "pull_request_not_found" : error.category,
+          );
+        }
+        throw error;
+      }
+    }
+  }
+
+  const policyVersion = isPr ? PR_REVIEW_POLICY_VERSION : ISSUE_POLICY_VERSION;
+  const keyPrefix = isPr ? "pr-review" : "issue-analysis";
+  const result = await options.store.enqueue({
+    taskType: input.taskType,
+    repositoryId: repository.id,
+    subjectNumber: input.number,
+    subjectRevision,
+    policyVersion,
+    dedupeKey: `${keyPrefix}:${repository.id}:${input.number}:${subjectRevision}:${policyVersion}`,
+    payload: {
+      installationId: "",
+      repositoryExternalId: repository.githubId,
+      repositoryFullName: fullName,
+      subjectNumber: input.number,
+      subjectRevision,
+      sourceEvent: "manual",
+    },
+  });
+
+  return {
+    outcome: result.outcome,
+    id: result.id,
+    taskType: input.taskType,
+    repositoryId: repository.id,
+    repositoryFullName: fullName,
+    subjectNumber: input.number,
+    subjectRevision,
+    status: result.task.status,
+  };
+}
+
+export type TaskListQuery = {
+  statuses?: readonly string[] | undefined;
+  limit: number;
+  offset: number;
+};
+
+export async function listTasks(
+  db: SqliteDatabase,
+  query: TaskListQuery,
+): Promise<{ items: TaskSummary[]; nextOffset?: number }> {
+  const items = await listTaskSummaries(db, {
+    ...(query.statuses === undefined ? {} : { statuses: query.statuses }),
+    limit: query.limit,
+    offset: query.offset,
+  });
+  return items.length === query.limit
+    ? { items, nextOffset: query.offset + query.limit }
+    : { items };
+}
+
+export async function getTaskDetail(db: SqliteDatabase, taskId: string) {
+  const task = await getTask(db, taskId);
+  if (!task) return null;
+  const [timeline, attempts, publications, subjectResult] = await Promise.all([
+    getTaskTimeline(db, taskId),
+    getTaskAttempts(db, taskId),
+    getTaskPublications(db, taskId),
+    findSubjectResult(db, taskId),
+  ]);
+  return {
+    ...task,
+    result: subjectResult?.result ?? null,
+    timeline,
+    attempts,
+    publications,
+  };
+}
+
+export function integrationStatus(
+  db: SqliteDatabase,
+  env?: NodeJS.ProcessEnv,
+): Promise<IntegrationStatus> {
+  return readIntegrationStatus(db, env);
+}
+
+export { findRepositoryByFullName, findRepositoryById };

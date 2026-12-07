@@ -8,4 +8,8 @@ export const sqliteMigrations = [
     name: "0001_fts.sql",
     sql: "CREATE VIRTUAL TABLE `issue_documents_fts` USING fts5(\n\t`title`,\n\t`body`,\n\tcontent = 'issue_documents',\n\tcontent_rowid = 'rowid',\n\ttokenize = 'trigram'\n);\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ai` AFTER INSERT ON `issue_documents` BEGIN\n\tINSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n\tVALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ad` AFTER DELETE ON `issue_documents` BEGIN\n\tINSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n\tVALUES ('delete', old.`rowid`, old.`title`, old.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_au` AFTER UPDATE ON `issue_documents` BEGIN\n\tINSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n\tVALUES ('delete', old.`rowid`, old.`title`, old.`body`);\n\tINSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n\tVALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n",
   },
+  {
+    name: "0002_issue_documents_embedding.sql",
+    sql: "ALTER TABLE `issue_documents` ADD `embedding` text;--> statement-breakpoint\n",
+  },
 ];

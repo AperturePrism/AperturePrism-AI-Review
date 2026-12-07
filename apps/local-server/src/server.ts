@@ -6,6 +6,13 @@ import type {
   ListEventsResult,
 } from "@apertureprism/database/sqlite/task-store";
 import type { RuntimeStatus } from "./runtime.js";
+import { LocalTaskRequestError } from "./tasks-api.js";
+import type {
+  ManualTaskInput,
+  ManualTaskResult,
+  TaskListQuery,
+} from "./tasks-api.js";
+import type { IntegrationStatus } from "./model-runtime.js";
 
 /** 健康检查里暴露的本地服务版本，与 APP 版本保持一致。 */
 const LOCAL_SERVER_VERSION = "1.3.0-beta.11";
@@ -16,6 +23,22 @@ const MAX_PORT_ATTEMPTS = 10;
 /** `/events/poll` 默认与最大返回条数。 */
 const EVENTS_POLL_DEFAULT_LIMIT = 50;
 const EVENTS_POLL_MAX_LIMIT = 100;
+
+/** 新增写接口的请求体上限。 */
+const REQUEST_BODY_MAX_BYTES = 64 * 1024;
+const TASKS_LIST_DEFAULT_LIMIT = 50;
+const TASKS_LIST_MAX_LIMIT = 200;
+
+const TASK_STATUSES = [
+  "queued",
+  "leased",
+  "running",
+  "publishing",
+  "completed",
+  "retry_wait",
+  "failed",
+  "canceled",
+] as const;
 
 export interface LocalServerOptions {
   host: string;
@@ -32,6 +55,23 @@ export interface LocalServerOptions {
 export interface LocalServerRuntime {
   status(): RuntimeStatus;
   listEvents(input?: ListEventsInput): Promise<ListEventsResult>;
+  enqueueManualTask?: (input: ManualTaskInput) => Promise<ManualTaskResult>;
+  listTasks?: (
+    query: TaskListQuery,
+  ) => Promise<{ items: unknown[]; nextOffset?: number }>;
+  getTaskDetail?: (taskId: string) => Promise<unknown>;
+  integrationsStatus?: () => Promise<IntegrationStatus>;
+}
+
+class HttpRequestError extends Error {
+  readonly status: number;
+  readonly reason: string;
+
+  constructor(status: number, reason: string) {
+    super(reason);
+    this.status = status;
+    this.reason = reason;
+  }
 }
 
 export interface LocalServerStartResult {
@@ -179,6 +219,210 @@ export function createLocalServer(
     }
   }
 
+  /** POST 只接受 application/json，且请求体不超过 64KB。 */
+  async function readJsonBody(
+    request: IncomingMessage,
+  ): Promise<Record<string, unknown>> {
+    const contentType = request.headers["content-type"];
+    if (
+      typeof contentType !== "string" ||
+      !contentType.toLowerCase().startsWith("application/json")
+    ) {
+      throw new HttpRequestError(415, "unsupported_media_type");
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of request) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buffer.byteLength;
+      if (total > REQUEST_BODY_MAX_BYTES) {
+        request.resume();
+        throw new HttpRequestError(413, "payload_too_large");
+      }
+      chunks.push(buffer);
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+      throw new HttpRequestError(400, "invalid_json");
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new HttpRequestError(400, "invalid_json");
+    }
+    return parsed as Record<string, unknown>;
+  }
+
+  function parseTaskListQuery(
+    searchParams: URLSearchParams,
+  ): TaskListQuery {
+    const rawLimit = searchParams.get("limit");
+    const limit =
+      rawLimit === null || rawLimit.trim() === ""
+        ? TASKS_LIST_DEFAULT_LIMIT
+        : Number(rawLimit.trim());
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > TASKS_LIST_MAX_LIMIT
+    ) {
+      throw new HttpRequestError(400, "invalid_limit");
+    }
+    const rawOffset = searchParams.get("offset");
+    const offset =
+      rawOffset === null || rawOffset.trim() === ""
+        ? 0
+        : Number(rawOffset.trim());
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new HttpRequestError(400, "invalid_offset");
+    }
+    const statuses = [
+      ...new Set(
+        searchParams
+          .getAll("status")
+          .flatMap((value) => value.split(","))
+          .map((value) => value.trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (
+      statuses.some(
+        (status) => !(TASK_STATUSES as readonly string[]).includes(status),
+      )
+    ) {
+      throw new HttpRequestError(400, "invalid_status");
+    }
+    return {
+      ...(statuses.length === 0 ? {} : { statuses }),
+      limit,
+      offset,
+    };
+  }
+
+  async function handleTasksList(
+    searchParams: URLSearchParams,
+    response: ServerResponse,
+    origin: string | undefined,
+  ): Promise<void> {
+    if (!runtime?.listTasks) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    let query: TaskListQuery;
+    try {
+      query = parseTaskListQuery(searchParams);
+    } catch (error) {
+      if (error instanceof HttpRequestError) {
+        sendError(response, error.status, error.reason, origin);
+        return;
+      }
+      throw error;
+    }
+    const result = await runtime.listTasks(query);
+    sendJson(response, 200, result, origin);
+  }
+
+  async function handleTaskDetail(
+    taskId: string,
+    response: ServerResponse,
+    origin: string | undefined,
+  ): Promise<void> {
+    if (!runtime?.getTaskDetail) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    if (taskId.length === 0 || taskId.length > 200) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(taskId);
+    } catch {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    const detail = await runtime.getTaskDetail(decoded);
+    if (!detail) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    sendJson(response, 200, detail, origin);
+  }
+
+  async function handleManualTask(
+    request: IncomingMessage,
+    response: ServerResponse,
+    origin: string | undefined,
+  ): Promise<void> {
+    if (!runtime?.enqueueManualTask) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    let body: Record<string, unknown>;
+    try {
+      body = await readJsonBody(request);
+    } catch (error) {
+      if (error instanceof HttpRequestError) {
+        sendError(response, error.status, error.reason, origin);
+        return;
+      }
+      throw error;
+    }
+
+    const taskType = body.taskType;
+    if (taskType !== "issue_analysis" && taskType !== "pr_review") {
+      sendError(response, 400, "invalid_task_type", origin);
+      return;
+    }
+    const repositoryFullName =
+      typeof body.repositoryFullName === "string"
+        ? body.repositoryFullName.trim()
+        : undefined;
+    const repositoryId =
+      typeof body.repositoryId === "string" ? body.repositoryId.trim() : undefined;
+    if (!repositoryFullName && !repositoryId) {
+      sendError(response, 400, "repository_required", origin);
+      return;
+    }
+    const number = body.number;
+    if (
+      typeof number !== "number" ||
+      !Number.isInteger(number) ||
+      number <= 0
+    ) {
+      sendError(response, 400, "invalid_number", origin);
+      return;
+    }
+
+    try {
+      const result = await runtime.enqueueManualTask({
+        taskType,
+        number,
+        ...(repositoryFullName === undefined ? {} : { repositoryFullName }),
+        ...(repositoryId === undefined ? {} : { repositoryId }),
+      });
+      sendJson(response, 200, { status: "ok", task: result }, origin);
+    } catch (error) {
+      if (error instanceof LocalTaskRequestError) {
+        sendError(response, error.status, error.message, origin);
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async function handleIntegrationStatus(
+    response: ServerResponse,
+    origin: string | undefined,
+  ): Promise<void> {
+    if (!runtime?.integrationsStatus) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    sendJson(response, 200, await runtime.integrationsStatus(), origin);
+  }
+
   async function handleRequest(
     request: IncomingMessage,
     response: ServerResponse,
@@ -198,7 +442,7 @@ export function createLocalServer(
       }
       response.writeHead(204, {
         "access-control-allow-origin": origin,
-        "access-control-allow-methods": "GET, OPTIONS",
+        "access-control-allow-methods": "GET, POST, OPTIONS",
         "access-control-allow-headers": "authorization, content-type",
         "access-control-max-age": "600",
         vary: "Origin",
@@ -216,8 +460,32 @@ export function createLocalServer(
       return;
     }
 
+    if (request.method === "POST") {
+      if (pathname === "/tasks/manual") {
+        await handleManualTask(request, response, origin);
+        return;
+      }
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+
     if (request.method !== "GET") {
       sendError(response, 404, "not_found", origin);
+      return;
+    }
+
+    if (pathname === "/integrations/status") {
+      await handleIntegrationStatus(response, origin);
+      return;
+    }
+
+    if (pathname === "/tasks") {
+      await handleTasksList(url.searchParams, response, origin);
+      return;
+    }
+
+    if (pathname.startsWith("/tasks/")) {
+      await handleTaskDetail(pathname.slice("/tasks/".length), response, origin);
       return;
     }
 

@@ -29,6 +29,7 @@ export function createSqliteTestDatabase(): DatabaseSync {
       has_stack_trace integer not null default 0,
       has_reproduction integer not null default 0,
       content_hash text,
+      embedding text,
       indexed_at integer,
       created_at integer,
       updated_at integer not null default 0,

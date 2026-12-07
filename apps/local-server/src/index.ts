@@ -6,6 +6,9 @@ import type { WorkerStatus } from "./runtime.js";
 import { createLocalServer } from "./server.js";
 import type { LocalServer } from "./server.js";
 import type { WorkerName } from "./config.js";
+import { createLocalAnalysisHandler } from "./analysis-handler.js";
+import { createLocalScanHandler } from "./scan-handler.js";
+import { createLocalIndexHandler } from "./index-handler.js";
 
 interface RuntimeInfo {
   port: number;
@@ -33,7 +36,32 @@ async function main(): Promise<void> {
   const runtime = createLocalRuntime({
     dataDir: config.dataDir,
     intervals: config.intervals,
+    env: process.env,
+    handlers: ({ db, store }) => ({
+      analysis: createLocalAnalysisHandler({ db, store, env: process.env }),
+      scan: createLocalScanHandler({ db, store, env: process.env }),
+      index: createLocalIndexHandler({ db, env: process.env }),
+    }),
   });
+  const integrations = await runtime.integrationsStatus();
+  const workerReasons: Record<WorkerName, string> = {
+    analysis: integrations.model.configured
+      ? "ready"
+      : `model not configured (${integrations.model.missing.join(", ") || "unknown"})`,
+    scan: integrations.github.configured
+      ? "ready"
+      : "skipped: GITHUB_PAT is not configured",
+    index: integrations.github.configured
+      ? integrations.embedding.configured
+        ? "ready (embedding + keyword)"
+        : "ready (keyword fallback, EMBEDDING_* not configured)"
+      : "skipped: GITHUB_PAT is not configured",
+  };
+  for (const [name, worker] of Object.entries(runtime.status().workers)) {
+    console.log(
+      `[aprism-local] worker ${name}: enabled=${worker.enabled} intervalMs=${worker.intervalMs} ${workerReasons[name as WorkerName]}`,
+    );
+  }
   const databaseFile = join(config.dataDir, "app.db");
   for (const file of [databaseFile, `${databaseFile}-wal`, `${databaseFile}-shm`]) {
     if (existsSync(file)) restrictPermissions(file, 0o600);
