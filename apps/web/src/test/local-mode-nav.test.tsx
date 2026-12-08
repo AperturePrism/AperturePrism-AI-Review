@@ -45,6 +45,7 @@ describe("本地模式导航过滤", () => {
       expect(paths).not.toContain(hidden);
     }
     expect(paths).toContain("/local-settings");
+    expect(paths).toContain("/analysis");
   });
 
   it("服务器模式隐藏本地专属设置页，其余导航保持不变", () => {
@@ -61,6 +62,7 @@ describe("本地模式导航过滤", () => {
   it("任务详情等子路由仍属于本地能力", () => {
     expect(isLocalModePath("/tasks/abc")).toBe(true);
     expect(isLocalModePath("/tasks")).toBe(true);
+    expect(isLocalModePath("/analysis")).toBe(true);
     expect(isLocalModePath("/config")).toBe(false);
   });
 

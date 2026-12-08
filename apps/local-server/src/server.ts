@@ -91,6 +91,8 @@ export interface LocalServerRuntime {
   updateScansConfig?: (body: Record<string, unknown>) => Promise<unknown>;
   listScanRuns?: (searchParams: URLSearchParams) => Promise<unknown>;
   listLogs?: (searchParams: URLSearchParams) => Promise<unknown>;
+  listSettings?: () => Promise<unknown>;
+  saveSetting?: (body: Record<string, unknown>) => Promise<unknown>;
 }
 
 class HttpRequestError extends Error {
@@ -204,9 +206,17 @@ export function createLocalServer(
     status: number,
     reason: string,
     origin: string | undefined,
+    detail?: string,
   ): void {
     if (status === 401) response.setHeader("www-authenticate", "Bearer");
-    sendJson(response, status, { status: "error", reason }, origin);
+    sendJson(
+      response,
+      status,
+      detail === undefined
+        ? { status: "error", reason }
+        : { status: "error", reason, detail },
+      origin,
+    );
   }
 
   function sendNoContent(
@@ -493,7 +503,7 @@ export function createLocalServer(
       sendJson(response, 200, await run(), origin);
     } catch (error) {
       if (error instanceof LocalApiError) {
-        sendError(response, error.status, error.reason, origin);
+        sendError(response, error.status, error.reason, origin, error.detail);
         return;
       }
       throw error;
@@ -598,6 +608,17 @@ export function createLocalServer(
     }
 
     if (request.method === "PUT") {
+      if (pathname === "/settings") {
+        const saveSetting = runtime?.saveSetting;
+        if (!saveSetting) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => saveSetting(body));
+        return;
+      }
       if (pathname === "/scans/config") {
         const updateScansConfig = runtime?.updateScansConfig;
         if (!updateScansConfig) {
@@ -720,6 +741,16 @@ export function createLocalServer(
       await respondWithApi(response, origin, () =>
         listScanRuns(url.searchParams),
       );
+      return;
+    }
+
+    if (pathname === "/settings") {
+      const listSettings = runtime?.listSettings;
+      if (!listSettings) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listSettings());
       return;
     }
 

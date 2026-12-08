@@ -55,6 +55,10 @@ import {
   updateScansConfig,
 } from "./scans-api.js";
 import { listLogs } from "./logs-api.js";
+import {
+  listSettings,
+  saveSetting as writeSetting,
+} from "./settings-api.js";
 
 export const WORKER_NAMES: readonly WorkerName[] = [
   "analysis",
@@ -152,6 +156,8 @@ export interface LocalRuntime {
   updateScansConfig(body: Record<string, unknown>): Promise<unknown>;
   listScanRuns(searchParams: URLSearchParams): Promise<unknown>;
   listLogs(searchParams: URLSearchParams): Promise<unknown>;
+  listSettings(): Promise<unknown>;
+  saveSetting(body: Record<string, unknown>): Promise<unknown>;
 }
 
 interface WorkerState {
@@ -538,6 +544,12 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     listLogs(searchParams) {
       return listLogs(client.db, searchParams);
+    },
+    listSettings() {
+      return listSettings(client.db, options.env);
+    },
+    saveSetting(body) {
+      return writeSetting(client.db, body);
     },
   };
 }

@@ -58,6 +58,7 @@ export const LOCAL_MODE_PATHS: readonly string[] = [
   "/tasks",
   "/issues",
   "/pr",
+  "/analysis",
   "/repos",
   "/scan",
   "/provider",

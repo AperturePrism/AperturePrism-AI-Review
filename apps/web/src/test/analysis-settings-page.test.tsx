@@ -48,7 +48,11 @@ beforeEach(() => {
         setting("review_rules_global", savedRules),
         setting("repo_rules_enabled", "true"),
         setting("issue_auto_assign", "false"),
+        setting("pr_check_run", "true"),
         setting("pr_auto_review", "true"),
+        setting("pr_auto_merge_enabled", "false"),
+        setting("pr_auto_merge_method", "squash"),
+        setting("pr_auto_merge_required_checks", ""),
       ],
     });
   });
@@ -100,6 +104,27 @@ describe("review rules have one editing location", () => {
       screen.getByRole("button", { name: "前往「审核规则」" }),
     );
     expect(window.location.hash).toBe("#/repo-rules");
+  });
+
+  it("puts the auto merge settings last in the PR review group", async () => {
+    render(
+      <ToastProvider>
+        <AnalysisSettingsPage />
+      </ToastProvider>,
+    );
+    const heading = await screen.findByRole("heading", { name: "PR 审查" });
+    const panel = heading.closest("section");
+    expect(panel).not.toBeNull();
+    const labels = Array.from(
+      panel!.querySelectorAll(".result-card > div:first-child > span:first-child"),
+    ).map((node) => node.textContent);
+    expect(labels).toEqual([
+      "PR Check Run 可视化",
+      "PR 自动提交 Review",
+      "检查通过后自动合并",
+      "自动合并方式",
+      "自动合并必需检查",
+    ]);
   });
 
   it("shows the existing global policy even when GitHub is not configured and no repositories exist", async () => {

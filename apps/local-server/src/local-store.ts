@@ -14,6 +14,7 @@ import {
   modelRolePolicies,
   providerAccounts,
   repositories,
+  repositorySettings,
   scanConfigs,
   scanRuns,
   subjectResults,
@@ -363,6 +364,41 @@ export async function setSetting(
       target: systemSettings.key,
       set: { value, updatedAt: new Date() },
     });
+}
+
+/** 一次读出若干全局设置；缺失的键不出现在 Map 里。 */
+export async function listSettingValues(
+  db: SqliteDatabase,
+  keys: readonly string[],
+): Promise<Map<string, string>> {
+  if (keys.length === 0) return new Map();
+  const rows = await db
+    .select({ key: systemSettings.key, value: systemSettings.value })
+    .from(systemSettings)
+    .where(inArray(systemSettings.key, [...keys]));
+  return new Map(rows.map((row) => [row.key, row.value]));
+}
+
+/** 仓库级覆盖；本地自动合并优先使用这些值，缺失的键再回落到全局。 */
+export async function getRepositorySettingValues(
+  db: SqliteDatabase,
+  repositoryId: string,
+  keys: readonly string[],
+): Promise<Map<string, string>> {
+  if (keys.length === 0) return new Map();
+  const rows = await db
+    .select({
+      key: repositorySettings.key,
+      value: repositorySettings.value,
+    })
+    .from(repositorySettings)
+    .where(
+      and(
+        eq(repositorySettings.repositoryId, repositoryId),
+        inArray(repositorySettings.key, [...keys]),
+      ),
+    );
+  return new Map(rows.map((row) => [row.key, row.value]));
 }
 
 export async function listRepositories(

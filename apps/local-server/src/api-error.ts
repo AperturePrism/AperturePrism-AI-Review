@@ -5,11 +5,14 @@
 export class LocalApiError extends Error {
   readonly status: number;
   readonly reason: string;
+  /** 给人看的具体原因（如非法设置值），不得包含凭据或上游响应正文。 */
+  readonly detail: string | undefined;
 
-  constructor(status: number, reason: string) {
+  constructor(status: number, reason: string, detail?: string) {
     super(reason);
     this.name = "LocalApiError";
     this.status = status;
     this.reason = reason;
+    this.detail = detail;
   }
 }

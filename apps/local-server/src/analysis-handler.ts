@@ -39,6 +39,7 @@ import {
   upsertSubjectResult,
 } from "./local-store.js";
 import { readGithubPat, resolveModelRuntime } from "./model-runtime.js";
+import { maybeAutoMergePullRequest } from "./auto-merge.js";
 
 export type LocalAnalysisHandlerOptions = {
   db: SqliteDatabase;
@@ -548,6 +549,41 @@ async function runPrReview(
     result: review,
     published: true,
   });
+
+  // 自动合并是审查成功后的附加动作：任何不满足或 GitHub 失败都只记录 skip，
+  // 不让任务失败，也不影响已发布的 Review。
+  const autoMerge = await maybeAutoMergePullRequest({
+    db: options.db,
+    github,
+    repositoryId: task.repositoryId ?? null,
+    owner: identity.owner,
+    name: identity.name,
+    pullNumber: pullRequest.number,
+    headSha: revision,
+    signal,
+  });
+  try {
+    await options.store.appendEvent(task.id, "task.auto_merge", {
+      taskId: task.id,
+      pullNumber: pullRequest.number,
+      headSha: revision,
+      ...autoMerge,
+    });
+  } catch {
+    // 事件记录失败不影响任务完成。
+  }
+  if (autoMerge.status === "merged") {
+    try {
+      await recordPublication(options.db, {
+        taskId: task.id,
+        idempotencyKey: `pr-auto-merge:${identity.owner}/${identity.name}#${pullRequest.number}:${revision}`,
+        externalObjectId: autoMerge.sha ?? "merged",
+        channel: "github_pull_request_merge",
+      });
+    } catch {
+      // 合并已完成；书签写入失败不改变审查成功。
+    }
+  }
 }
 
 /** 构造 RuntimeHandlers.analysis：按 taskType 分派，异常统一映射为失败分类。 */

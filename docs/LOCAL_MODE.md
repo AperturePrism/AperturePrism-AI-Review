@@ -63,6 +63,7 @@ Tauri (Rust)
 | GET/PUT | `/scans/config` | 仓库扫描配置 |
 | GET | `/scans/runs` | 最近扫描记录 |
 | GET | `/logs` | 最近任务事件 / 失败诊断 |
+| GET/PUT | `/settings` | 分析设置（Issue / PR / 检查通过自动合并）读写 |
 
 ## 能力边界（对比服务器模式）
 
@@ -70,6 +71,7 @@ Tauri (Rust)
 | --- | --- | --- |
 | Issue 分析（结构化分级 + 评论） | ✅ Webhook / 手动 | ✅ 手动 / scan 入队 |
 | PR 审查（diff + findings + Review） | ✅ | ✅ 手动 / scan 入队；Review 绑定 head SHA |
+| 检查通过自动合并 | ✅ 全局 + 仓库覆盖 | ✅ 全局默认（读取已有仓库覆盖）；head 检查全部通过且可合并时按方法合并，跳过原因写入任务事件 |
 | 重复检测 | ✅ 全文 + 信号 + pgvector 裁决 | 关键词索引与召回；**不做 RAG 裁决** |
 | 仓库记忆 | ✅ 反思沉淀 + 合并回灌 | ❌ |
 | Agent Skills / 专家团队 | ✅ | ❌（单次模型调用 + 一次 repair） |
