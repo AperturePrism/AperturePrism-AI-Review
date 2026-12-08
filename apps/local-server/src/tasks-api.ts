@@ -98,7 +98,7 @@ export async function enqueueManualTask(
   const isPr = input.taskType === "pr_review";
   let subjectRevision = new Date().toISOString();
   if (isPr) {
-    const pat = readGithubPat(options.env);
+    const pat = await readGithubPat(options.db, options.env);
     if (pat) {
       const github = createPatGithubClient(pat, {
         ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),

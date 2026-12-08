@@ -30,6 +30,19 @@ const REQUEST_BODY_MAX_BYTES = 64 * 1024;
 const TASKS_LIST_DEFAULT_LIMIT = 50;
 const TASKS_LIST_MAX_LIMIT = 200;
 
+/**
+ * 本地单机身份。字段与 apps/api 的 GET /auth/me（以及 WebUI AccountInfo）
+ * 保持一致；本地模式没有多用户体系，token 校验通过即视为管理员。
+ */
+const LOCAL_ACCOUNT = {
+  login: "local",
+  displayName: "本地用户",
+  isAdmin: true,
+  isReadOnly: false,
+  hasPassword: false,
+  authMethod: "bearer",
+} as const;
+
 const TASK_STATUSES = [
   "queued",
   "leased",
@@ -62,6 +75,7 @@ export interface LocalServerRuntime {
   ) => Promise<{ items: unknown[]; nextOffset?: number }>;
   getTaskDetail?: (taskId: string) => Promise<unknown>;
   integrationsStatus?: () => Promise<IntegrationStatus>;
+  saveGithubPat?: (body: Record<string, unknown>) => Promise<unknown>;
   listResults?: (searchParams: URLSearchParams) => Promise<unknown>;
   listSubjectResults?: (type: string, number: string) => Promise<unknown>;
   listRepositories?: () => Promise<unknown>;
@@ -193,6 +207,19 @@ export function createLocalServer(
   ): void {
     if (status === 401) response.setHeader("www-authenticate", "Bearer");
     sendJson(response, status, { status: "error", reason }, origin);
+  }
+
+  function sendNoContent(
+    response: ServerResponse,
+    origin: string | undefined,
+  ): void {
+    const headers: Record<string, string> = {};
+    if (origin) {
+      headers["access-control-allow-origin"] = origin;
+      headers["vary"] = "Origin";
+    }
+    response.writeHead(204, headers);
+    response.end();
   }
 
   async function handleEventsPoll(
@@ -548,6 +575,24 @@ export function createLocalServer(
         await respondWithApi(response, origin, () => deleteProvider(body));
         return;
       }
+      if (pathname === "/integrations/github") {
+        const saveGithubPat = runtime?.saveGithubPat;
+        if (!saveGithubPat) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, async () => {
+          await saveGithubPat(body);
+          return { status: "ok", configured: true };
+        });
+        return;
+      }
+      if (pathname === "/auth/logout") {
+        sendNoContent(response, origin);
+        return;
+      }
       sendError(response, 404, "not_found", origin);
       return;
     }
@@ -685,6 +730,11 @@ export function createLocalServer(
         return;
       }
       await respondWithApi(response, origin, () => listLogs(url.searchParams));
+      return;
+    }
+
+    if (pathname === "/auth/me") {
+      sendJson(response, 200, LOCAL_ACCOUNT, origin);
       return;
     }
 

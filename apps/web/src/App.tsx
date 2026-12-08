@@ -5,12 +5,12 @@ import { useTheme } from "./hooks/useTheme";
 import { useToast } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { eventsUrl, exchangeAppOAuthCode, getToken, onUnauthorized, setToken } from "./lib/auth";
-import { isTauri, hasApiBase } from "./lib/api-base";
+import { isTauri, hasApiBase, isLocalRuntime } from "./lib/api-base";
 import { fetchSetupStatus } from "./lib/api";
 import { Login } from "./pages/Login";
 import { ServerSetup } from "./pages/ServerSetup";
 import { SetupPage } from "./pages/SetupPage";
-import { NAV, renderConsolePage, routeGroupTitle } from "./lib/navigation";
+import { navForMode, renderConsolePage, routeGroupTitle } from "./lib/navigation";
 export { NAV, routeGroupTitle } from "./lib/navigation";
 export type { NavGroup } from "./lib/navigation";
 import { LogoutIcon, MenuIcon, MoonIcon, SunIcon, UserCircleIcon } from "./components/icons";
@@ -161,6 +161,8 @@ export function App() {
 function AuthedConsole(props: { onLogout: () => void }) {
   const route = useHashRoute();
   const active = tabOf(route);
+  const localMode = isLocalRuntime();
+  const nav = useMemo(() => navForMode(localMode), [localMode]);
   const sse = useSse(eventsUrl());
   const { theme, toggle } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -187,12 +189,12 @@ function AuthedConsole(props: { onLogout: () => void }) {
     if (route.startsWith("/tasks/") && route.length > "/tasks/".length) {
       return { eyebrow: "审查队列", title: `任务 #${route.slice("/tasks/".length).slice(0, 8)}` };
     }
-    const match = NAV.flatMap((g) => g.items).find((i) => i.path === active);
+    const match = nav.flatMap((g) => g.items).find((i) => i.path === active);
     if (match) return { eyebrow: routeGroupTitle(active) ?? "工作台", title: match.label };
     return { eyebrow: "工作台", title: "关于" };
-  }, [route, active]);
+  }, [route, active, nav]);
 
-  let page = renderConsolePage(active || "/", { route, sse });
+  let page = renderConsolePage(active || "/", { route, sse }, localMode);
 
   // ErrorBoundary 按路由 key 重置：切页自动清除上一次的错误态，页面组件抛错
   // 时只替换内容区，侧栏 / 登录态保持可用。
@@ -210,7 +212,7 @@ function AuthedConsole(props: { onLogout: () => void }) {
         </div>
 
         <nav className="nav" ref={navRef}>
-          {NAV.map((group, gi) => (
+          {nav.map((group, gi) => (
             <div key={gi} className="nav-group">
               {group.title ? <div className="nav-title">{group.title}</div> : null}
               {group.items.map((item) => {
@@ -237,25 +239,28 @@ function AuthedConsole(props: { onLogout: () => void }) {
           ))}
         </nav>
 
-        <div className="side-foot">
-          <a
-            className="account-entry"
-            href="#/account"
-            aria-current={active === "/account" ? "page" : undefined}
-            onClick={(event) => {
-              event.preventDefault();
-              navigate("/account");
-              closeDrawer();
-            }}
-          >
-            <UserCircleIcon size={18} />
-            <span>个人设置</span>
-          </a>
-          <button className="btn btn-ghost" onClick={props.onLogout}>
-            <LogoutIcon size={16} />
-            退出登录
-          </button>
-        </div>
+        {/* 本地单机模式没有多账号/可填写登录页：个人设置与退出登录都不适用。 */}
+        {localMode ? null : (
+          <div className="side-foot">
+            <a
+              className="account-entry"
+              href="#/account"
+              aria-current={active === "/account" ? "page" : undefined}
+              onClick={(event) => {
+                event.preventDefault();
+                navigate("/account");
+                closeDrawer();
+              }}
+            >
+              <UserCircleIcon size={18} />
+              <span>个人设置</span>
+            </a>
+            <button className="btn btn-ghost" onClick={props.onLogout}>
+              <LogoutIcon size={16} />
+              退出登录
+            </button>
+          </div>
+        )}
       </aside>
 
       {drawerOpen ? (

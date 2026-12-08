@@ -146,7 +146,7 @@ export function createLocalScanHandler(
   options: LocalScanHandlerOptions,
 ): (signal: AbortSignal) => Promise<void> {
   return async (signal) => {
-    const pat = readGithubPat(options.env);
+    const pat = await readGithubPat(options.db, options.env);
     if (!pat) throw new Error("scan skipped: GITHUB_PAT is not configured");
     const targets = await listScanTargets(options.db);
     if (targets.length === 0) return;

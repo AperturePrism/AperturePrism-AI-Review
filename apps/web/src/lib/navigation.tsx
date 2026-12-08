@@ -49,17 +49,95 @@ export const NAV: NavGroup[] = GROUPS.map(({ key, title }) => ({
   items: PAGES.filter((page) => page.group === key && !page.hidden),
 })).filter((group) => group.items.length > 0);
 
+/**
+ * 本地单机模式已实现的页面。未列出的路由（系统配置、备份、记忆等）
+ * 依赖服务器端能力，导航中隐藏并渲染统一占位页。
+ * 概览依赖 /summary 与 PostgreSQL/Redis 健康检查，本地模式暂不提供。
+ */
+export const LOCAL_MODE_PATHS: readonly string[] = [
+  "/tasks",
+  "/issues",
+  "/pr",
+  "/repos",
+  "/scan",
+  "/provider",
+  "/logs",
+  "/local-settings",
+];
+
+/** 当前路由是否由本地服务实现（/tasks/:id 复用任务页）。 */
+export function isLocalModePath(active: string): boolean {
+  return LOCAL_MODE_PATHS.some(
+    (path) => active === path || (path === "/tasks" && active.startsWith("/tasks/")),
+  );
+}
+
+/** 仅本地模式可见、服务器模式必须隐藏的页面。 */
+const LOCAL_ONLY_PATHS = new Set(["/local-settings"]);
+
+/** 按运行模式过滤导航；服务器模式返回除本地专属页外的完整 NAV。 */
+export function navForMode(localMode: boolean): NavGroup[] {
+  if (!localMode) {
+    return NAV.map((group) => ({
+      ...(group.title ? { title: group.title } : {}),
+      items: group.items.filter((page) => !LOCAL_ONLY_PATHS.has(page.path)),
+    })).filter((group) => group.items.length > 0);
+  }
+  return NAV.map((group) => ({
+    ...(group.title ? { title: group.title } : {}),
+    items: group.items.filter((page) => LOCAL_MODE_PATHS.includes(page.path)),
+  })).filter((group) => group.items.length > 0);
+}
+
+/** 本地模式访问未实现路由时的统一占位。 */
+export function ServerOnlyPage() {
+  return (
+    <div className="stack">
+      <section className="panel">
+        <div className="panel-title">
+          <h2>该功能仅服务器模式可用</h2>
+        </div>
+        <p className="state state-empty">
+          当前运行在本地单机模式，该页面依赖服务器端能力。请使用左侧的本地功能，
+          或切换到服务器模式后访问。
+        </p>
+      </section>
+    </div>
+  );
+}
+
+/** 本地模式访问根路径（本地暂无仪表盘）时的引导。 */
+function LocalHomePage() {
+  return (
+    <div className="stack">
+      <section className="panel">
+        <div className="panel-title">
+          <h2>本地单机模式</h2>
+        </div>
+        <p className="state state-empty">
+          请从左侧选择审查队列、Issue/PR 结果、仓库、扫描、模型路由、日志或本地设置。
+          本地模式暂不提供仪表盘与系统配置页面。
+        </p>
+      </section>
+    </div>
+  );
+}
+
 /** 返回页面所属的业务分组，用于顶部面包屑。 */
 export function routeGroupTitle(active: string): string | undefined {
   return NAV.find((group) => group.items.some((page) => page.path === active))
     ?.title;
 }
 
-/** 路由与导航取自同一个页面声明，未知路径保持原来的关于页行为。 */
+/** 路由与导航取自同一个页面声明；未知路径保持原来的关于页行为。 */
 export function renderConsolePage(
   active: string,
   context: PageContext,
+  localMode = false,
 ): ReactElement {
+  if (localMode && !isLocalModePath(active)) {
+    return active === "/" ? <LocalHomePage /> : <ServerOnlyPage />;
+  }
   const page =
     PAGES.find((item) => item.path === active) ??
     PAGES.find((item) => item.path === "/about");

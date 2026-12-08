@@ -34,6 +34,7 @@ import {
   type TaskListQuery,
 } from "./tasks-api.js";
 import type { IntegrationStatus } from "./model-runtime.js";
+import { saveGithubPat as writeGithubPat } from "./model-runtime.js";
 import {
   listResults,
   listSubjectResults,
@@ -135,6 +136,7 @@ export interface LocalRuntime {
   ): Promise<{ items: unknown[]; nextOffset?: number }>;
   getTaskDetail(taskId: string): Promise<unknown>;
   integrationsStatus(): Promise<IntegrationStatus>;
+  saveGithubPat(body: Record<string, unknown>): Promise<unknown>;
   listResults(searchParams: URLSearchParams): Promise<unknown>;
   listSubjectResults(type: string, number: string): Promise<unknown>;
   listRepositories(): Promise<unknown>;
@@ -493,6 +495,13 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     integrationsStatus() {
       return integrationStatus(client.db, options.env);
+    },
+    saveGithubPat(body) {
+      return writeGithubPat(
+        client.db,
+        options.env ?? process.env,
+        body.pat,
+      );
     },
     listResults(searchParams) {
       return listResults(client.db, searchParams);

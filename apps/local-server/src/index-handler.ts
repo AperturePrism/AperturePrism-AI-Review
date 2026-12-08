@@ -153,7 +153,7 @@ export function createLocalIndexHandler(
   options: LocalIndexHandlerOptions,
 ): (signal: AbortSignal) => Promise<void> {
   return async (signal) => {
-    const pat = readGithubPat(options.env);
+    const pat = await readGithubPat(options.db, options.env);
     if (!pat) throw new Error("index skipped: GITHUB_PAT is not configured");
     const repositories = await listRepositories(options.db);
     if (repositories.length === 0) return;

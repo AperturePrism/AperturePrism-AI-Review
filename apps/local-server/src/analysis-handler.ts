@@ -292,7 +292,7 @@ async function runIssueAnalysis(
 ): Promise<void> {
   const identity = splitRepositoryFullName(payload.repositoryFullName);
   if (!identity) throw new LocalAnalysisError("invalid_payload", "invalid repositoryFullName");
-  const pat = readGithubPat(options.env);
+  const pat = await readGithubPat(options.db, options.env);
   if (!pat) throw new LocalAnalysisError("configuration_missing", "GITHUB_PAT is not configured");
 
   const github = createPatGithubClient(pat, {
@@ -406,7 +406,7 @@ async function runPrReview(
 ): Promise<void> {
   const identity = splitRepositoryFullName(payload.repositoryFullName);
   if (!identity) throw new LocalAnalysisError("invalid_payload", "invalid repositoryFullName");
-  const pat = readGithubPat(options.env);
+  const pat = await readGithubPat(options.db, options.env);
   if (!pat) throw new LocalAnalysisError("configuration_missing", "GITHUB_PAT is not configured");
 
   const github = createPatGithubClient(pat, {

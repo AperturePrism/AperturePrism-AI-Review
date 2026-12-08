@@ -76,8 +76,23 @@ export async function initLocalApiBase(): Promise<string> {
       // 兼容未实现该命令的旧壳：没有令牌时按原行为继续（服务端不鉴权）。
       localRuntimeToken = "";
     }
+    // 本地单机模式没有登录页可填：拿到本地地址 + 令牌后直接写入登录态，
+    // 让 App 跳过 LoginGate。用户显式配置了服务器地址时不写入，避免污染。
+    if (localRuntimeToken && readStoredBase() === "") {
+      try {
+        const { setToken } = await import("./auth");
+        setToken(localRuntimeToken);
+      } catch {
+        // 存储不可用时保持原行为，由登录页处理。
+      }
+    }
   }
   return localRuntimeBase;
+}
+
+/** 当前是否运行在 Tauri 内嵌本地服务模式（未被用户配置的服务器地址覆盖）。 */
+export function isLocalRuntime(): boolean {
+  return localRuntimeBase.length > 0 && readStoredBase() === "";
 }
 
 /** 当前本地服务令牌；非 Android 或未启动时为空。 */

@@ -351,6 +351,20 @@ export async function getSetting(
   return row?.value ?? null;
 }
 
+export async function setSetting(
+  db: SqliteDatabase,
+  key: string,
+  value: string,
+): Promise<void> {
+  await db
+    .insert(systemSettings)
+    .values({ key, value })
+    .onConflictDoUpdate({
+      target: systemSettings.key,
+      set: { value, updatedAt: new Date() },
+    });
+}
+
 export async function listRepositories(
   db: SqliteDatabase,
 ): Promise<LocalRepository[]> {

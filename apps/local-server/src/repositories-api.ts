@@ -145,7 +145,7 @@ export async function listRepositoriesOverview(
   }
 
   return {
-    githubConfigured: readGithubPat(env) !== null,
+    githubConfigured: (await readGithubPat(db, env)) !== null,
     items: [...byName.entries()].map(([fullName, info]) => ({
       id: info.id,
       owner: info.owner,

@@ -13,7 +13,9 @@ import {
   findLatestModelPolicy,
   findProviderCredential,
   getSetting,
+  setSetting,
 } from "./local-store.js";
+import { LocalApiError } from "./api-error.js";
 
 export type ModelRuntime = {
   configured: boolean;
@@ -26,11 +28,61 @@ export type ModelRuntime = {
   missing: string[];
 };
 
-export function readGithubPat(
-  env: NodeJS.ProcessEnv = process.env,
-): string | null {
+/** GitHub PAT 加密后存放的系统设置键。 */
+export const GITHUB_PAT_SETTING_KEY = "github.pat";
+
+/** PAT 长度上限（GitHub 细粒度/经典令牌远小于该值）。 */
+export const GITHUB_PAT_MAX_LENGTH = 512;
+
+function readGithubPatFromEnv(env: NodeJS.ProcessEnv): string | null {
   const value = (env.GITHUB_PAT ?? "").trim();
   return value.length > 0 ? value : null;
+}
+
+/**
+ * 读取 GitHub PAT：数据库（解密）优先，缺失或无法解密时回退 env GITHUB_PAT。
+ * 所有 worker / API 共用这一个入口，保证 PAT 只在一处落库、解密。
+ */
+export async function readGithubPat(
+  db: SqliteDatabase | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | null> {
+  if (db) {
+    const sealed = await getSetting(db, GITHUB_PAT_SETTING_KEY);
+    if (sealed !== null && sealed.length > 0) {
+      const masterKey = (env.CREDENTIAL_MASTER_KEY ?? "").trim();
+      if (masterKey.length > 0) {
+        try {
+          const value = createCredentialCipher(masterKey).open(sealed).trim();
+          if (value.length > 0) return value;
+        } catch {
+          // 主密钥不匹配/密文损坏：回退 env，避免本地服务因旧数据不可用。
+        }
+      }
+    }
+  }
+  return readGithubPatFromEnv(env);
+}
+
+/** 校验并加密保存 PAT；响应/异常都不会包含明文或密文。 */
+export async function saveGithubPat(
+  db: SqliteDatabase,
+  env: NodeJS.ProcessEnv,
+  rawPat: unknown,
+): Promise<void> {
+  const pat = typeof rawPat === "string" ? rawPat.trim() : "";
+  if (pat.length === 0) {
+    throw new LocalApiError(400, "pat_required");
+  }
+  if (pat.length > GITHUB_PAT_MAX_LENGTH) {
+    throw new LocalApiError(400, "pat_too_long");
+  }
+  const masterKey = (env.CREDENTIAL_MASTER_KEY ?? "").trim();
+  if (masterKey.length === 0) {
+    throw new LocalApiError(400, "master_key_missing");
+  }
+  const sealed = createCredentialCipher(masterKey).seal(pat);
+  await setSetting(db, GITHUB_PAT_SETTING_KEY, sealed);
 }
 
 export type EmbeddingConfig = {
@@ -233,7 +285,10 @@ export async function readIntegrationStatus(
   const model = await resolveModelRuntime(db, "issue_analysis", env);
   const embedding = readEmbeddingConfig(env);
   return {
-    github: { configured: readGithubPat(env) !== null, mode: "pat" },
+    github: {
+      configured: (await readGithubPat(db, env)) !== null,
+      mode: "pat",
+    },
     model: {
       configured: model.configured,
       source: model.source,

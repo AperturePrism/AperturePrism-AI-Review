@@ -84,6 +84,27 @@ describe("api-base 运行时服务器地址", () => {
     expect(base.getLocalApiToken()).toBe("");
   });
 
+  it("本地模式把本地令牌写入登录态，用户自建服务器时不写", async () => {
+    stubTauriInternals(async (command: string) =>
+      command === "local_api_token" ? "secret-token" : "http://127.0.0.1:39001",
+    );
+    const base = await import("../lib/api-base");
+    await base.initLocalApiBase();
+    const auth = await import("../lib/auth");
+    expect(auth.getToken()).toBe("secret-token");
+    expect(base.isLocalRuntime()).toBe(true);
+
+    // 显式服务器地址覆盖本地服务：不应把本地令牌写进登录态。
+    vi.resetModules();
+    localStorage.clear();
+    localStorage.setItem("apertureprism.serverBase", "https://review.example.com");
+    const remote = await import("../lib/api-base");
+    await remote.initLocalApiBase();
+    const remoteAuth = await import("../lib/auth");
+    expect(remoteAuth.getToken()).toBe("");
+    expect(remote.isLocalRuntime()).toBe(false);
+  });
+
   it("localStorage 显式设置的地址优先于本地服务地址", async () => {
     stubTauriInternals(async () => "http://127.0.0.1:39001");
 

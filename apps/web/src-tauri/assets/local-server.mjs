@@ -6,8 +6,8 @@ var __export = (target, all) => {
 };
 
 // apps/local-server/src/index.ts
-import { chmodSync as chmodSync2, existsSync, mkdirSync as mkdirSync2, rmSync, writeFileSync } from "node:fs";
-import { join as join4 } from "node:path";
+import { chmodSync as chmodSync3, existsSync as existsSync2, mkdirSync as mkdirSync3, rmSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join5 } from "node:path";
 
 // apps/local-server/src/config.ts
 import { homedir } from "node:os";
@@ -1143,7 +1143,7 @@ function sql(strings, ...params) {
     return new SQL([new StringChunk(str)]);
   }
   sql2.raw = raw;
-  function join5(chunks, separator) {
+  function join6(chunks, separator) {
     const result = [];
     for (const [i, chunk] of chunks.entries()) {
       if (i > 0 && separator !== void 0) {
@@ -1153,7 +1153,7 @@ function sql(strings, ...params) {
     }
     return new SQL(result);
   }
-  sql2.join = join5;
+  sql2.join = join6;
   function identifier(value) {
     return new Name(value);
   }
@@ -3695,7 +3695,7 @@ var SQLiteSelectQueryBuilderBase = class extends TypedQueryBuilder {
       const baseTableName = this.tableName;
       const tableName = getTableLikeName(table);
       for (const item of extractUsedTable(table)) this.usedTables.add(item);
-      if (typeof tableName === "string" && this.config.joins?.some((join5) => join5.alias === tableName)) {
+      if (typeof tableName === "string" && this.config.joins?.some((join6) => join6.alias === tableName)) {
         throw new Error(`Alias "${tableName}" is already used in this query`);
       }
       if (!this.isPartialSelect) {
@@ -4554,7 +4554,7 @@ var SQLiteUpdateBase = class extends QueryPromise {
   createJoin(joinType) {
     return (table, on) => {
       const tableName = getTableLikeName(table);
-      if (typeof tableName === "string" && this.config.joins.some((join5) => join5.alias === tableName)) {
+      if (typeof tableName === "string" && this.config.joins.some((join6) => join6.alias === tableName)) {
         throw new Error(`Alias "${tableName}" is already used in this query`);
       }
       if (typeof on === "function") {
@@ -7910,6 +7910,12 @@ async function getSetting(db, key) {
   const [row] = await db.select({ value: systemSettings.value }).from(systemSettings).where(eq(systemSettings.key, key)).limit(1);
   return row?.value ?? null;
 }
+async function setSetting(db, key, value) {
+  await db.insert(systemSettings).values({ key, value }).onConflictDoUpdate({
+    target: systemSettings.key,
+    set: { value, updatedAt: /* @__PURE__ */ new Date() }
+  });
+}
 async function listRepositories(db) {
   return db.select().from(repositories).orderBy(asc(repositories.createdAt));
 }
@@ -9241,10 +9247,55 @@ function createLocalGatewayAdapter(options) {
   };
 }
 
+// apps/local-server/src/api-error.ts
+var LocalApiError = class extends Error {
+  status;
+  reason;
+  constructor(status, reason) {
+    super(reason);
+    this.name = "LocalApiError";
+    this.status = status;
+    this.reason = reason;
+  }
+};
+
 // apps/local-server/src/model-runtime.ts
-function readGithubPat(env = process.env) {
+var GITHUB_PAT_SETTING_KEY = "github.pat";
+var GITHUB_PAT_MAX_LENGTH = 512;
+function readGithubPatFromEnv(env) {
   const value = (env.GITHUB_PAT ?? "").trim();
   return value.length > 0 ? value : null;
+}
+async function readGithubPat(db, env = process.env) {
+  if (db) {
+    const sealed = await getSetting(db, GITHUB_PAT_SETTING_KEY);
+    if (sealed !== null && sealed.length > 0) {
+      const masterKey = (env.CREDENTIAL_MASTER_KEY ?? "").trim();
+      if (masterKey.length > 0) {
+        try {
+          const value = createCredentialCipher(masterKey).open(sealed).trim();
+          if (value.length > 0) return value;
+        } catch {
+        }
+      }
+    }
+  }
+  return readGithubPatFromEnv(env);
+}
+async function saveGithubPat(db, env, rawPat) {
+  const pat = typeof rawPat === "string" ? rawPat.trim() : "";
+  if (pat.length === 0) {
+    throw new LocalApiError(400, "pat_required");
+  }
+  if (pat.length > GITHUB_PAT_MAX_LENGTH) {
+    throw new LocalApiError(400, "pat_too_long");
+  }
+  const masterKey = (env.CREDENTIAL_MASTER_KEY ?? "").trim();
+  if (masterKey.length === 0) {
+    throw new LocalApiError(400, "master_key_missing");
+  }
+  const sealed = createCredentialCipher(masterKey).seal(pat);
+  await setSetting(db, GITHUB_PAT_SETTING_KEY, sealed);
 }
 function readEmbeddingConfig(env = process.env) {
   const baseUrl = (env.EMBEDDING_BASE_URL ?? "").trim().replace(/\/+$/, "");
@@ -9388,7 +9439,10 @@ async function readIntegrationStatus(db, env = process.env) {
   const model = await resolveModelRuntime(db, "issue_analysis", env);
   const embedding = readEmbeddingConfig(env);
   return {
-    github: { configured: readGithubPat(env) !== null, mode: "pat" },
+    github: {
+      configured: await readGithubPat(db, env) !== null,
+      mode: "pat"
+    },
     model: {
       configured: model.configured,
       source: model.source,
@@ -9443,7 +9497,7 @@ async function enqueueManualTask(options, input) {
   const isPr = input.taskType === "pr_review";
   let subjectRevision = (/* @__PURE__ */ new Date()).toISOString();
   if (isPr) {
-    const pat = readGithubPat(options.env);
+    const pat = await readGithubPat(options.db, options.env);
     if (pat) {
       const github = createPatGithubClient(pat, {
         ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
@@ -9524,18 +9578,6 @@ async function getTaskDetail(db, taskId) {
 function integrationStatus(db, env) {
   return readIntegrationStatus(db, env);
 }
-
-// apps/local-server/src/api-error.ts
-var LocalApiError = class extends Error {
-  status;
-  reason;
-  constructor(status, reason) {
-    super(reason);
-    this.name = "LocalApiError";
-    this.status = status;
-    this.reason = reason;
-  }
-};
 
 // apps/local-server/src/results-api.ts
 var resultColumns = {
@@ -9663,7 +9705,7 @@ async function listRepositoriesOverview(db, env) {
     }
   }
   return {
-    githubConfigured: readGithubPat(env) !== null,
+    githubConfigured: await readGithubPat(db, env) !== null,
     items: [...byName.entries()].map(([fullName, info]) => ({
       id: info.id,
       owner: info.owner,
@@ -10366,6 +10408,13 @@ function createLocalRuntime(options) {
     integrationsStatus() {
       return integrationStatus(client.db, options.env);
     },
+    saveGithubPat(body) {
+      return saveGithubPat(
+        client.db,
+        options.env ?? process.env,
+        body.pat
+      );
+    },
     listResults(searchParams) {
       return listResults(client.db, searchParams);
     },
@@ -10415,6 +10464,14 @@ var EVENTS_POLL_MAX_LIMIT = 100;
 var REQUEST_BODY_MAX_BYTES = 64 * 1024;
 var TASKS_LIST_DEFAULT_LIMIT = 50;
 var TASKS_LIST_MAX_LIMIT = 200;
+var LOCAL_ACCOUNT = {
+  login: "local",
+  displayName: "\u672C\u5730\u7528\u6237",
+  isAdmin: true,
+  isReadOnly: false,
+  hasPassword: false,
+  authMethod: "bearer"
+};
 var TASK_STATUSES = [
   "queued",
   "leased",
@@ -10482,6 +10539,15 @@ function createLocalServer(options, runtime) {
   function sendError(response, status, reason, origin) {
     if (status === 401) response.setHeader("www-authenticate", "Bearer");
     sendJson(response, status, { status: "error", reason }, origin);
+  }
+  function sendNoContent(response, origin) {
+    const headers = {};
+    if (origin) {
+      headers["access-control-allow-origin"] = origin;
+      headers["vary"] = "Origin";
+    }
+    response.writeHead(204, headers);
+    response.end();
   }
   async function handleEventsPoll(searchParams, response, origin) {
     if (!runtime) {
@@ -10750,6 +10816,24 @@ function createLocalServer(options, runtime) {
         await respondWithApi(response, origin, () => deleteProvider2(body));
         return;
       }
+      if (pathname === "/integrations/github") {
+        const saveGithubPat2 = runtime?.saveGithubPat;
+        if (!saveGithubPat2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, async () => {
+          await saveGithubPat2(body);
+          return { status: "ok", configured: true };
+        });
+        return;
+      }
+      if (pathname === "/auth/logout") {
+        sendNoContent(response, origin);
+        return;
+      }
       sendError(response, 404, "not_found", origin);
       return;
     }
@@ -10882,6 +10966,10 @@ function createLocalServer(options, runtime) {
         return;
       }
       await respondWithApi(response, origin, () => listLogs2(url.searchParams));
+      return;
+    }
+    if (pathname === "/auth/me") {
+      sendJson(response, 200, LOCAL_ACCOUNT, origin);
       return;
     }
     if (pathname === "/integrations/status") {
@@ -11197,7 +11285,7 @@ async function upsertIssueComment(options, github, input) {
 async function runIssueAnalysis(options, task, payload, signal) {
   const identity = splitRepositoryFullName(payload.repositoryFullName);
   if (!identity) throw new LocalAnalysisError("invalid_payload", "invalid repositoryFullName");
-  const pat = readGithubPat(options.env);
+  const pat = await readGithubPat(options.db, options.env);
   if (!pat) throw new LocalAnalysisError("configuration_missing", "GITHUB_PAT is not configured");
   const github = createPatGithubClient(pat, {
     ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
@@ -11304,7 +11392,7 @@ UNTRUSTED_INPUT>>>
 async function runPrReview(options, task, payload, signal) {
   const identity = splitRepositoryFullName(payload.repositoryFullName);
   if (!identity) throw new LocalAnalysisError("invalid_payload", "invalid repositoryFullName");
-  const pat = readGithubPat(options.env);
+  const pat = await readGithubPat(options.db, options.env);
   if (!pat) throw new LocalAnalysisError("configuration_missing", "GITHUB_PAT is not configured");
   const github = createPatGithubClient(pat, {
     ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
@@ -11615,7 +11703,7 @@ async function scanRepository(options, github, target, signal) {
 }
 function createLocalScanHandler(options) {
   return async (signal) => {
-    const pat = readGithubPat(options.env);
+    const pat = await readGithubPat(options.db, options.env);
     if (!pat) throw new Error("scan skipped: GITHUB_PAT is not configured");
     const targets = await listScanTargets(options.db);
     if (targets.length === 0) return;
@@ -11750,7 +11838,7 @@ async function embedText(options, text2, signal) {
 }
 function createLocalIndexHandler(options) {
   return async (signal) => {
-    const pat = readGithubPat(options.env);
+    const pat = await readGithubPat(options.db, options.env);
     if (!pat) throw new Error("index skipped: GITHUB_PAT is not configured");
     const repositories2 = await listRepositories(options.db);
     if (repositories2.length === 0) return;
@@ -11813,18 +11901,69 @@ ${issue.body}`,
   };
 }
 
-// apps/local-server/src/index.ts
-function restrictPermissions(path, mode) {
+// apps/local-server/src/credential-key.ts
+import { randomBytes as randomBytes2 } from "node:crypto";
+import {
+  chmodSync as chmodSync2,
+  existsSync,
+  mkdirSync as mkdirSync2,
+  readFileSync,
+  writeFileSync
+} from "node:fs";
+import { join as join4 } from "node:path";
+var CREDENTIAL_KEY_FILENAME = "credential.key";
+function restrictPermissions(path) {
   if (process.platform === "win32") return;
   try {
-    chmodSync2(path, mode);
+    chmodSync2(path, 384);
+  } catch {
+  }
+}
+function isValidCredentialMasterKey(value) {
+  if (value.length === 0 || value.trim() !== value) return false;
+  try {
+    return Buffer.from(value, "base64").length === 32;
+  } catch {
+    return false;
+  }
+}
+function loadOrCreateCredentialMasterKey(dataDir, env = process.env) {
+  const fromEnv = (env.CREDENTIAL_MASTER_KEY ?? "").trim();
+  if (fromEnv.length > 0) return fromEnv;
+  mkdirSync2(dataDir, { recursive: true });
+  const file = join4(dataDir, CREDENTIAL_KEY_FILENAME);
+  if (existsSync(file)) {
+    const existing = readFileSync(file, "utf8").trim();
+    if (isValidCredentialMasterKey(existing)) {
+      restrictPermissions(file);
+      return existing;
+    }
+  }
+  const generated = randomBytes2(32).toString("base64");
+  writeFileSync(file, generated, { encoding: "utf8", mode: 384 });
+  restrictPermissions(file);
+  return generated;
+}
+
+// apps/local-server/src/index.ts
+function restrictPermissions2(path, mode) {
+  if (process.platform === "win32") return;
+  try {
+    chmodSync3(path, mode);
   } catch {
   }
 }
 async function main() {
   const config = resolveLocalServerConfig();
-  mkdirSync2(config.dataDir, { recursive: true });
-  restrictPermissions(config.dataDir, 448);
+  mkdirSync3(config.dataDir, { recursive: true });
+  restrictPermissions2(config.dataDir, 448);
+  const masterKey = loadOrCreateCredentialMasterKey(
+    config.dataDir,
+    process.env
+  );
+  if ((process.env.CREDENTIAL_MASTER_KEY ?? "").trim() === "") {
+    process.env.CREDENTIAL_MASTER_KEY = masterKey;
+  }
   const runtime = createLocalRuntime({
     dataDir: config.dataDir,
     intervals: config.intervals,
@@ -11846,9 +11985,9 @@ async function main() {
       `[aprism-local] worker ${name}: enabled=${worker.enabled} intervalMs=${worker.intervalMs} ${workerReasons[name]}`
     );
   }
-  const databaseFile = join4(config.dataDir, "app.db");
+  const databaseFile = join5(config.dataDir, "app.db");
   for (const file of [databaseFile, `${databaseFile}-wal`, `${databaseFile}-shm`]) {
-    if (existsSync(file)) restrictPermissions(file, 384);
+    if (existsSync2(file)) restrictPermissions2(file, 384);
   }
   let server = null;
   let port;
@@ -11861,7 +12000,7 @@ async function main() {
     await runtime.close().catch(() => void 0);
     throw error;
   }
-  const runtimeFile = join4(config.dataDir, "runtime.json");
+  const runtimeFile = join5(config.dataDir, "runtime.json");
   const info = {
     port,
     pid: process.pid,
@@ -11869,8 +12008,8 @@ async function main() {
     databaseFile,
     workers: runtime.status().workers
   };
-  writeFileSync(runtimeFile, JSON.stringify(info, null, 2));
-  restrictPermissions(runtimeFile, 384);
+  writeFileSync2(runtimeFile, JSON.stringify(info, null, 2));
+  restrictPermissions2(runtimeFile, 384);
   let shuttingDown = false;
   const shutdown = async () => {
     if (shuttingDown) return;

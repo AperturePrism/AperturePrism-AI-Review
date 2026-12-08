@@ -31,7 +31,7 @@ Tauri (Rust)
 
 ## 首次使用
 
-1. **准备 PAT**：GitHub → Settings → Developer settings → Personal access tokens，至少授予目标仓库的 `repo`（读 Issue/PR、拉 diff、发评论）权限，写入 `GITHUB_PAT`。
+1. **准备 PAT**：GitHub → Settings → Developer settings → Personal access tokens，至少授予目标仓库的 `repo`（读 Issue/PR、拉 diff、发评论）权限。APP 内打开「本地设置」填入即可（加密存 SQLite）；手动运行服务时也可用 `GITHUB_PAT` 环境变量，DB 优先于环境变量。
 2. **配置模型**：两种方式任选
    - 环境变量：`LOCAL_LLM_BASE_URL`（需含 `/v1`）、`LOCAL_LLM_MODEL`、可选 `LOCAL_LLM_API_KEY`；
    - 打开 APP 后 `POST /providers`（或 WebUI 模型设置页）保存 provider 基址、模型与密钥，会写入 SQLite 的 `provider_accounts` / `model_role_policies`，优先于环境变量。
@@ -48,6 +48,10 @@ Tauri (Rust)
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/health/live`、`/health/ready` | 存活 / SQLite 就绪 |
+| GET | `/auth/me` | 本地身份（APP 启动后自动登录，无需账号密码） |
+| POST | `/auth/logout` | 204（仅清理前端登录态） |
+| GET | `/integrations/status` | PAT / 模型 / embedding 是否已配置（不回显密钥） |
+| POST | `/integrations/github` | 保存 GitHub PAT（加密存 `system_settings`）；不回显明文 |
 | GET | `/runtime/status` | 三个 worker 的 `enabled`、`runs`、`lastStartedAt`、`lastFinishedAt`、`lastRunAt`、`lastError` |
 | GET | `/integrations/status` | PAT / 模型 / embedding 是否已配置（不回显密钥） |
 | GET | `/events/poll?cursor=&limit=` | 增量拉取任务事件 |
@@ -85,7 +89,7 @@ Tauri (Rust)
 | 手动运行（Windows） | `%USERPROFILE%\.apertureprism` |
 | 手动运行（Linux/macOS） | `~/.apertureprism` |
 
-目录内容：`app.db`（含会话/任务/结果/模型密钥密文）、`runtime.json`、`backend.log`、`local-server.mjs`（Rust 从安装包写出）。POSIX 下目录收紧为 `0700`、数据库文件 `0600`。
+目录内容：`app.db`（含会话/任务/结果/PAT 与模型密钥密文）、`runtime.json`、`backend.log`、`credential.key`（未提供 `CREDENTIAL_MASTER_KEY` 时自动生成并持久化，用于加解密上述密钥）、`local-server.mjs`（Rust 从安装包写出）。POSIX 下目录收紧为 `0700`、数据库与密钥文件 `0600`。
 
 备份/迁移：
 
@@ -146,7 +150,8 @@ CI 的 Android job 会按 fork main 最近一次成功的 node-android 构建取
 - HTTP 服务只绑定 `127.0.0.1`，并对 `Host` 做回环校验，阻止 DNS rebinding；
 - `AP_AUTH_TOKEN` 由 Tauri 启动时生成并通过 `invoke` 下发给 WebView，不落盘；
 - Android 仅对回环地址放行明文（`network-security-config`），不使用全局 `usesCleartextTraffic`；
-- 数据目录/数据库文件在 POSIX 下收紧为 `0700` / `0600`；
+- 数据目录/数据库文件在 POSIX 下收紧为 `0700` / `0600`；`credential.key` 同样 `0600`；
+- GitHub PAT 与模型密钥使用 AES-GCM 加密后入库，接口与日志均不回显。
 - 本地 API 不回显 PAT、模型密钥或 `CREDENTIAL_MASTER_KEY`。
 
 ## 与服务器模式共存

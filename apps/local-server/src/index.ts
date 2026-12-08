@@ -9,6 +9,7 @@ import type { WorkerName } from "./config.js";
 import { createLocalAnalysisHandler } from "./analysis-handler.js";
 import { createLocalScanHandler } from "./scan-handler.js";
 import { createLocalIndexHandler } from "./index-handler.js";
+import { loadOrCreateCredentialMasterKey } from "./credential-key.js";
 
 interface RuntimeInfo {
   port: number;
@@ -32,6 +33,16 @@ async function main(): Promise<void> {
   const config = resolveLocalServerConfig();
   mkdirSync(config.dataDir, { recursive: true });
   restrictPermissions(config.dataDir, 0o700);
+
+  // Tauri 不注入主密钥：优先沿用 env（运维/Rust 显式提供），否则读取或
+  // 生成 <AP_DATA_DIR>/credential.key，保证重启后仍能解密凭据。
+  const masterKey = loadOrCreateCredentialMasterKey(
+    config.dataDir,
+    process.env,
+  );
+  if ((process.env.CREDENTIAL_MASTER_KEY ?? "").trim() === "") {
+    process.env.CREDENTIAL_MASTER_KEY = masterKey;
+  }
 
   const runtime = createLocalRuntime({
     dataDir: config.dataDir,
