@@ -45,6 +45,11 @@ jobs:
         working-directory: apps/web
         run: npm ci
 
+      # beforeBuildCommand 会执行根目录的 scripts/build-local-server.mjs，它 import
+      # 根 workspace 的 esbuild；只装 apps/web 依赖会 ERR_MODULE_NOT_FOUND。
+      - name: Install workspace dependencies
+        run: npm ci
+
       # 后端地址改为 APP 运行时填写（自托管每用户连自己的部署），这里不再强制
       # 构建期注入。可选地通过 Secrets.APERTUREPRISM_API_BASE_URL 预填官方托管地址，
       # 用户在 APP 内仍可修改。
