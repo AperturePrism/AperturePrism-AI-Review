@@ -11512,7 +11512,7 @@ function createLocalRuntime(options) {
 // apps/local-server/src/server.ts
 import { timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 import { createServer } from "node:http";
-var LOCAL_SERVER_VERSION = "1.3.0-beta.11";
+var LOCAL_SERVER_VERSION = "1.3.0-beta.12";
 var MAX_PORT_ATTEMPTS = 10;
 var EVENTS_POLL_DEFAULT_LIMIT = 50;
 var EVENTS_POLL_MAX_LIMIT = 100;
