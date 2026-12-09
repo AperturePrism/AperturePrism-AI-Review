@@ -48,8 +48,11 @@ Tauri (Rust)
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/health/live`、`/health/ready` | 存活 / SQLite 就绪 |
-| GET | `/auth/me` | 本地身份（APP 启动后自动登录，无需账号密码） |
-| POST | `/auth/logout` | 204（仅清理前端登录态） |
+| GET | `/auth/me` | 当前身份（持 `AP_AUTH_TOKEN` 为本机所有者，持登录会话为对应用户） |
+| POST | `/auth/github/device`、`/auth/github/poll` | GitHub 设备码登录：先取验证码，用户在 GitHub 授权后轮询换取会话令牌（免鉴权，仍校验 Host） |
+| GET | `/users` | 用户列表（仅管理员） |
+| POST | `/users/update`、`/users/delete` | 修改角色（`admin` / `member` / `readonly`）、删除用户（仅管理员） |
+| POST | `/auth/logout` | 204；登录会话同时作废 |
 | GET | `/integrations/status` | PAT / 模型 / embedding 是否已配置（不回显密钥） |
 | POST | `/integrations/github` | 保存 GitHub PAT（加密存 `system_settings`）；不回显明文 |
 | GET | `/runtime/status` | 三个 worker 的 `enabled`、`runs`、`lastStartedAt`、`lastFinishedAt`、`lastRunAt`、`lastError` |
@@ -65,6 +68,12 @@ Tauri (Rust)
 | GET | `/logs` | 最近任务事件 / 失败诊断 |
 | GET/PUT | `/settings` | 分析设置（Issue / PR / 检查通过自动合并）读写 |
 
+## 账号与角色
+
+- **本机所有者**：持有 APP 启动时生成的 `AP_AUTH_TOKEN`，等同管理员，不依赖任何账号配置。
+- **GitHub 登录**：在 GitHub 创建 OAuth App 并勾选 Device Flow，把 Client ID 填到设置项 `oauth_client_id`（或环境变量 `GITHUB_OAUTH_CLIENT_ID`），不需要 Client Secret 和回调地址。登录成功后换成本地会话令牌（30 天有效），GitHub 令牌不保存。
+- **角色**：管理员可做所有操作；成员可查看并手动触发分析 / 审查；只读用户只能查看。新登录的用户默认只读，由管理员通过 `/users/update` 调整。
+
 ## 能力边界（对比服务器模式）
 
 | 能力 | 服务器模式 | 本地单机模式 |
@@ -78,7 +87,7 @@ Tauri (Rust)
 | 自动修复 / 自动合并 / Workbench 自动化 | ✅ | ❌ |
 | 扫描 | ✅ WebUI 配置 + 独立 scan-worker | ✅ 简化版：按仓库配置发现最近 open Issue/PR（单页 ≤100 条） |
 | 实时事件 | SSE | 轮询 `/events/poll` |
-| GitHub 登录 / 多用户 / 角色权限 | ✅ OAuth + 管理员 | ❌ 单用户；以 `AP_AUTH_TOKEN` 保护本地 API |
+| GitHub 登录 / 多用户 / 角色权限 | ✅ OAuth + 管理员 | ✅ 本机所有者用 `AP_AUTH_TOKEN`（管理员）；其他人用 GitHub 设备码登录，角色分管理员 / 成员 / 只读，新用户默认只读 |
 | Webhook 自动触发 | ✅ | ❌ 返回 404 |
 | QQ 机器人、导出 SARIF、备份/审计页面 | ✅ | ❌ |
 | 部署依赖 | PostgreSQL + Redis + 多个常驻进程 | 单进程 + SQLite，无外部依赖 |

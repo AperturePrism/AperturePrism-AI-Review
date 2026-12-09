@@ -55,6 +55,7 @@ import {
   updateScansConfig,
 } from "./scans-api.js";
 import { listLogs } from "./logs-api.js";
+import { createAccountService, type AccountService, type LocalAccount } from "./accounts.js";
 import {
   listSettings,
   saveSetting as writeSetting,
@@ -158,6 +159,13 @@ export interface LocalRuntime {
   listLogs(searchParams: URLSearchParams): Promise<unknown>;
   listSettings(): Promise<unknown>;
   saveSetting(body: Record<string, unknown>): Promise<unknown>;
+  startGithubLogin(): Promise<unknown>;
+  pollGithubLogin(body: Record<string, unknown>): Promise<unknown>;
+  authenticateSession(token: string): Promise<LocalAccount | null>;
+  logoutSession(token: string): Promise<void>;
+  listUsers(): Promise<unknown>;
+  updateUser(body: Record<string, unknown>): Promise<unknown>;
+  deleteUser(body: Record<string, unknown>): Promise<unknown>;
 }
 
 interface WorkerState {
@@ -478,6 +486,11 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     ...(options.env === undefined ? {} : { env: options.env }),
     ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
   };
+  const accounts: AccountService = createAccountService({
+    db: client.db,
+    ...(options.env === undefined ? {} : { env: options.env }),
+    ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+  });
 
   return {
     start,
@@ -551,5 +564,12 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     saveSetting(body) {
       return writeSetting(client.db, body);
     },
+    startGithubLogin: () => accounts.startLogin(),
+    pollGithubLogin: (body) => accounts.pollLogin(body),
+    authenticateSession: (token) => accounts.authenticate(token),
+    logoutSession: (token) => accounts.logout(token),
+    listUsers: () => accounts.listUsers(),
+    updateUser: (body) => accounts.updateUser(body),
+    deleteUser: (body) => accounts.deleteUser(body),
   };
 }
