@@ -544,3 +544,85 @@ describe("installation repository pagination", () => {
     await expect(client.listInstallationRepositories("42")).rejects.toMatchObject({ category: "server_error", status: 503 });
   });
 });
+
+describe("personal access token mode", () => {
+  const NOW = 1_700_000_000_000;
+
+  function patClient(responder: (call: Call) => Response) {
+    const calls: Call[] = [];
+    const client = createGitHubClient({
+      personalAccessToken: "ghp_personal",
+      apiBaseUrl: "https://api.github.test",
+      now: () => NOW,
+      fetchImpl: (async (url, init) => {
+        const call = { url: String(url), init: init ?? {} };
+        calls.push(call);
+        return responder(call);
+      }) as typeof fetch,
+    });
+    return { client, calls };
+  }
+
+  it("returns the PAT directly without exchanging an installation token", async () => {
+    const { client, calls } = patClient(() => jsonResponse({}));
+
+    const token = await client.getInstallationToken("42");
+
+    expect(token.token).toBe("ghp_personal");
+    expect(token.expiresAt).toBe(
+      new Date(NOW + 365 * 24 * 60 * 60 * 1_000).toISOString(),
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it("sends repository API requests with the token authorization scheme", async () => {
+    const { client, calls } = patClient(() =>
+      jsonResponse({
+        number: 7,
+        title: "App crashes",
+        body: "It crashes.",
+        state: "open",
+        html_url: "https://github.test/o/r/issues/7",
+        user: { login: "alice" },
+        created_at: "2026-08-17T00:00:00Z",
+        updated_at: "2026-08-17T01:00:00Z",
+        labels: [],
+      }),
+    );
+
+    const issue = await client.getIssue({
+      installationId: "42",
+      owner: "o",
+      name: "r",
+      number: 7,
+    });
+
+    expect(issue.number).toBe(7);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe("https://api.github.test/repos/o/r/issues/7");
+    expect(
+      (calls[0]?.init.headers as Record<string, string>).authorization,
+    ).toBe("token ghp_personal");
+  });
+
+  it("rejects App-only methods", async () => {
+    const { client, calls } = patClient(() => jsonResponse({}));
+    const appOnlyCalls = [
+      () => client.getAppMetadata(),
+      () => client.getWebhookConfig(),
+      () => client.pingAppWebhook(),
+      () => client.listRecentWebhookDeliveries(),
+    ];
+
+    for (const call of appOnlyCalls) {
+      const error = await call().catch((reason: unknown) => reason);
+      expect(error).toBeInstanceOf(GitHubApiError);
+      expect(error).toMatchObject({
+        category: "invalid_request",
+        message: "not available with personal access token",
+        status: null,
+      });
+    }
+    expect(calls).toHaveLength(0);
+  });
+});

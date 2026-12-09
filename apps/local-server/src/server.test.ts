@@ -1,0 +1,298 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createLocalServer } from "./server.js";
+import type {
+  LocalServer,
+  LocalServerOptions,
+  LocalServerRuntime,
+} from "./server.js";
+import type { RuntimeStatus, WorkerStatus } from "./runtime.js";
+import type {
+  ListEventsInput,
+  ListEventsResult,
+} from "@apertureprism/database/sqlite/task-store";
+
+const DATA_DIR = join(tmpdir(), "aprism-local-server-test");
+
+interface LiveBody {
+  ok: boolean;
+  runtime: string;
+  version: string;
+  pid: number;
+  uptimeMs: number;
+}
+
+function baseUrl(port: number): string {
+  return `http://127.0.0.1:${port}`;
+}
+
+function workerStatus(overrides: Partial<WorkerStatus> = {}): WorkerStatus {
+  return {
+    enabled: true,
+    intervalMs: 5000,
+    running: false,
+    runs: 0,
+    lastStartedAt: null,
+    lastFinishedAt: null,
+    lastRunAt: null,
+    lastError: null,
+    ...overrides,
+  };
+}
+
+function stubRuntimeStatus(): RuntimeStatus {
+  return {
+    startedAt: "2026-12-06T00:00:00.000Z",
+    database: { file: join(DATA_DIR, "app.db"), ready: true },
+    workers: {
+      analysis: workerStatus(),
+      scan: workerStatus({ intervalMs: 60000 }),
+      index: workerStatus({ intervalMs: 300000 }),
+    },
+  };
+}
+
+describe("createLocalServer", () => {
+  const servers: LocalServer[] = [];
+
+  function makeServer(
+    overrides: Partial<LocalServerOptions> = {},
+    runtime?: LocalServerRuntime,
+  ): LocalServer {
+    const server = createLocalServer(
+      {
+        host: "127.0.0.1",
+        port: 0,
+        dataDir: DATA_DIR,
+        ...overrides,
+      },
+      runtime,
+    );
+    servers.push(server);
+    return server;
+  }
+
+  afterEach(async () => {
+    await Promise.all(servers.map((server) => server.close()));
+    servers.length = 0;
+  });
+
+  it("serves health endpoints, root and JSON 404 over real HTTP", async () => {
+    const server = makeServer();
+    const { port } = await server.start();
+    expect(port).toBeGreaterThan(0);
+
+    const live = await fetch(`${baseUrl(port)}/health/live`);
+    expect(live.status).toBe(200);
+    const liveBody = (await live.json()) as LiveBody;
+    expect(liveBody.ok).toBe(true);
+    expect(liveBody.runtime).toBe("local");
+    expect(typeof liveBody.version).toBe("string");
+    expect(liveBody.pid).toBe(process.pid);
+    expect(liveBody.uptimeMs).toBeGreaterThanOrEqual(0);
+
+    const ready = await fetch(`${baseUrl(port)}/health/ready`);
+    expect(ready.status).toBe(200);
+    expect(await ready.json()).toEqual({ ok: true, checks: { dataDir: true } });
+
+    const root = await fetch(`${baseUrl(port)}/`);
+    expect(root.status).toBe(200);
+    expect(await root.json()).toEqual({
+      name: "AperturePrism local server",
+      apiBase: `http://127.0.0.1:${port}`,
+    });
+
+    const missing = await fetch(`${baseUrl(port)}/does-not-exist`);
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({
+      status: "error",
+      reason: "not_found",
+    });
+  });
+
+  it("only allows loopback CORS origins and handles OPTIONS", async () => {
+    const server = makeServer();
+    const { port } = await server.start();
+
+    const loopback = `http://127.0.0.1:${port}`;
+    const localhost = `http://localhost:${port}`;
+
+    const fromLoopback = await fetch(`${baseUrl(port)}/health/live`, {
+      headers: { origin: loopback },
+    });
+    expect(fromLoopback.headers.get("access-control-allow-origin")).toBe(
+      loopback,
+    );
+
+    const fromLocalhost = await fetch(`${baseUrl(port)}/health/live`, {
+      headers: { origin: localhost },
+    });
+    expect(fromLocalhost.headers.get("access-control-allow-origin")).toBe(
+      localhost,
+    );
+
+    const fromEvil = await fetch(`${baseUrl(port)}/health/live`, {
+      headers: { origin: "http://evil.example" },
+    });
+    expect(fromEvil.headers.get("access-control-allow-origin")).toBeNull();
+
+    const preflight = await fetch(`${baseUrl(port)}/health/live`, {
+      method: "OPTIONS",
+      headers: { origin: loopback },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe(loopback);
+    expect(preflight.headers.get("access-control-allow-methods")).toContain(
+      "GET",
+    );
+
+    const forbiddenPreflight = await fetch(`${baseUrl(port)}/health/live`, {
+      method: "OPTIONS",
+      headers: { origin: "http://evil.example" },
+    });
+    expect(forbiddenPreflight.status).toBe(403);
+    expect(
+      forbiddenPreflight.headers.get("access-control-allow-origin"),
+    ).toBeNull();
+  });
+
+  it("allows Tauri WebView origins and rejects unknown origins", async () => {
+    const server = makeServer();
+    const { port } = await server.start();
+
+    const tauriOrigins = [
+      "tauri://localhost",
+      "http://tauri.localhost",
+      "https://tauri.localhost",
+    ];
+    for (const origin of tauriOrigins) {
+      const response = await fetch(`${baseUrl(port)}/health/live`, {
+        headers: { origin },
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("access-control-allow-origin")).toBe(origin);
+
+      const preflight = await fetch(`${baseUrl(port)}/health/live`, {
+        method: "OPTIONS",
+        headers: { origin },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
+    }
+
+    const rejected = await fetch(`${baseUrl(port)}/health/live`, {
+      headers: { origin: "https://unknown.example" },
+    });
+    expect(rejected.status).toBe(200);
+    expect(rejected.headers.get("access-control-allow-origin")).toBeNull();
+
+    const rejectedPreflight = await fetch(`${baseUrl(port)}/health/live`, {
+      method: "OPTIONS",
+      headers: { origin: "https://unknown.example" },
+    });
+    expect(rejectedPreflight.status).toBe(403);
+    expect(
+      rejectedPreflight.headers.get("access-control-allow-origin"),
+    ).toBeNull();
+  });
+
+  it("moves to the next port when the configured port is taken", async () => {
+    const first = makeServer();
+    const { port } = await first.start();
+
+    const second = makeServer({ port });
+    const result = await second.start();
+    expect(result.port).toBeGreaterThan(port);
+  });
+
+  it("releases the port after close", async () => {
+    const first = makeServer();
+    const { port } = await first.start();
+    await first.close();
+
+    const second = makeServer({ port });
+    const result = await second.start();
+    expect(result.port).toBe(port);
+  });
+
+  it("exposes runtime status and database readiness when runtime is provided", async () => {
+    const status = stubRuntimeStatus();
+    const runtime: LocalServerRuntime = {
+      status: () => status,
+      listEvents: async () => ({
+        events: [],
+        nextCursor: null,
+        hasMore: false,
+      }),
+    };
+    const server = makeServer({}, runtime);
+    const { port } = await server.start();
+
+    const ready = await fetch(`${baseUrl(port)}/health/ready`);
+    expect(ready.status).toBe(200);
+    expect(await ready.json()).toEqual({
+      ok: true,
+      checks: { dataDir: true, database: true },
+    });
+
+    const runtimeStatus = await fetch(`${baseUrl(port)}/runtime/status`);
+    expect(runtimeStatus.status).toBe(200);
+    expect(await runtimeStatus.json()).toEqual(status);
+  });
+
+  it("polls events with cursor and limit and returns the store payload", async () => {
+    const result = {
+      events: [
+        {
+          id: "event-1",
+          taskId: "task-1",
+          eventType: "task.created",
+          data: {},
+          createdAt: "2026-12-06T00:00:00.000Z",
+        },
+      ],
+      nextCursor: "next",
+      hasMore: true,
+    } as unknown as ListEventsResult;
+    const listEvents = vi.fn(async (_input?: ListEventsInput) => result);
+    const runtime: LocalServerRuntime = {
+      status: stubRuntimeStatus,
+      listEvents,
+    };
+    const server = makeServer({}, runtime);
+    const { port } = await server.start();
+
+    const poll = await fetch(
+      `${baseUrl(port)}/events/poll?cursor=abc&limit=10`,
+    );
+    expect(poll.status).toBe(200);
+    expect(await poll.json()).toEqual(result);
+    expect(listEvents).toHaveBeenCalledWith({ after: "abc", limit: 10 });
+
+    const defaults = await fetch(`${baseUrl(port)}/events/poll`);
+    expect(defaults.status).toBe(200);
+    expect(listEvents).toHaveBeenLastCalledWith({ limit: 50 });
+
+    for (const limit of ["0", "101", "abc"]) {
+      const invalid = await fetch(
+        `${baseUrl(port)}/events/poll?limit=${limit}`,
+      );
+      expect(invalid.status).toBe(400);
+    }
+  });
+
+  it("returns 404 for runtime routes when no runtime is attached", async () => {
+    const server = makeServer();
+    const { port } = await server.start();
+
+    for (const path of ["/runtime/status", "/events/poll"]) {
+      const response = await fetch(`${baseUrl(port)}${path}`);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({
+        status: "error",
+        reason: "not_found",
+      });
+    }
+  });
+});

@@ -1,0 +1,94 @@
+/**
+ * 本地单机网关：用 OpenAI 兼容协议对接 Ollama/LM Studio 等本机模型服务。
+ * 复用既有 ModelProviderAdapter 契约与 OpenAI 适配器的请求/响应翻译，
+ * 仅补充「无密钥」与可选超时两个 local 场景差异。
+ * @example
+ * createLocalGatewayAdapter({ baseUrl: "http://127.0.0.1:11434/v1", apiKey: undefined });
+ */
+import {
+  ModelInvocationError,
+  type ModelProviderAdapter,
+} from "../../../packages/domain/src/index.js";
+import { createOpenAICompatibleAdapter } from "./openai-compatible.js";
+
+export type LocalGatewayOptions = {
+  /** OpenAI 兼容 base URL，例如 http://127.0.0.1:11434/v1。 */
+  baseUrl: string;
+  /** 可选 Bearer 密钥；缺省时不发送 Authorization 头。 */
+  apiKey?: string | undefined;
+  /** 默认 "openai-compatible"，需与 local-models 生成的候选 provider 一致。 */
+  provider?: string | undefined;
+  fetchImpl?: typeof fetch | undefined;
+  /** 单次请求的实际耗时上限；超时映射为 ModelInvocationError("timeout")。 */
+  timeoutMs?: number | undefined;
+  maxResponseBytes?: number | undefined;
+};
+
+/**
+ * 构造本地网关适配器。请求体、usage 解析与 HTTP 状态映射全部沿用
+ * createOpenAICompatibleAdapter，避免本地与服务器版出现两套协议实现。
+ */
+export function createLocalGatewayAdapter(
+  options: LocalGatewayOptions,
+): ModelProviderAdapter {
+  const provider = options.provider ?? "openai-compatible";
+  const apiKey = options.apiKey ?? "";
+  const adapter = createOpenAICompatibleAdapter({
+    provider,
+    baseUrl: options.baseUrl,
+    resolveApiKey: async () => apiKey,
+    ...(options.fetchImpl === undefined
+      ? {}
+      : { fetchImpl: options.fetchImpl }),
+    ...(options.maxResponseBytes === undefined
+      ? {}
+      : { maxResponseBytes: options.maxResponseBytes }),
+  });
+
+  const timeoutMs = options.timeoutMs;
+  if (timeoutMs === undefined) return adapter;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0)
+    throw new RangeError("timeoutMs must be a positive integer");
+
+  return {
+    provider,
+    invoke: async (candidate, request, signal) => {
+      if (signal.aborted)
+        throw new ModelInvocationError("canceled", "invocation was canceled");
+      const controller = new AbortController();
+      let rejectDeadline: (error: ModelInvocationError) => void = () =>
+        undefined;
+      const ended = new Promise<never>((_resolve, reject) => {
+        rejectDeadline = reject;
+      });
+      const onAbort = () => {
+        controller.abort();
+        rejectDeadline(
+          new ModelInvocationError(
+            "canceled",
+            "local gateway invocation was canceled",
+          ),
+        );
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      const timer = setTimeout(() => {
+        controller.abort();
+        rejectDeadline(
+          new ModelInvocationError(
+            "timeout",
+            `local gateway exceeded ${timeoutMs}ms`,
+          ),
+        );
+      }, timeoutMs);
+      try {
+        return await Promise.race([
+          adapter.invoke(candidate, request, controller.signal),
+          ended,
+        ]);
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", onAbort);
+      }
+    },
+  };
+}

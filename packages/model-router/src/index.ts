@@ -20,6 +20,7 @@ import { ModelResponseCache, type CacheStatus } from "./cache.js";
 import { redactDiagnosticText } from "../../observability/src/redaction.js";
 
 export * from "./openai-compatible.js";
+export * from "./local-gateway.js";
 export * from "./traffic.js";
 export * from "./budget.js";
 export * from "./cache.js";

@@ -19,7 +19,11 @@ import {
   syncInstallations,
   REPOSITORY_SYNC_INTERVAL_MS,
 } from "./commands/repositories.js";
-import { startEventStream, stopEventStream } from "./events.js";
+import {
+  handleEventPoll,
+  startEventStream,
+  stopEventStream,
+} from "./events.js";
 import { isAuthorized, isReadOnlyRequest, isAdminRequest } from "./identity.js";
 import {
   authenticationReady,
@@ -129,16 +133,31 @@ async function handleRequest(
       return;
     }
   }
-  const isPublic = isPublicRequest(path, request.method);
-  const known = routes.some((route) => {
-    if (route.path instanceof RegExp) {
-      route.path.lastIndex = 0;
-      return route.path.test(path);
-    }
-    return (
-      route.path === path || (route.prefix && path.startsWith(`${route.path}/`))
+  // local 单机模式不接收 GitHub webhook：在签名校验与限流前直接拒绝。
+  if (config.runtime === "local" && path === "/github/webhook") {
+    json(
+      response,
+      404,
+      { status: "error", reason: "webhook_disabled" },
+      requestId,
     );
-  });
+    return;
+  }
+  const isPublic = isPublicRequest(path, request.method);
+  // SSE 的轮询替代：由入口直接挂载，沿用下方统一鉴权与限流。
+  const isEventPoll = request.method === "GET" && path === "/events/poll";
+  const known =
+    isEventPoll ||
+    routes.some((route) => {
+      if (route.path instanceof RegExp) {
+        route.path.lastIndex = 0;
+        return route.path.test(path);
+      }
+      return (
+        route.path === path ||
+        (route.prefix && path.startsWith(`${route.path}/`))
+      );
+    });
   if (!known) {
     json(
       response,
@@ -219,6 +238,10 @@ async function handleRequest(
     return;
   }
 
+  if (isEventPoll) {
+    await handleEventPoll(request, response);
+    return;
+  }
   if (
     await dispatch(routes, request, response, requestId, {
       isAdmin: () => isAdminRequest(request),

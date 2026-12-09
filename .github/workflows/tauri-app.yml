@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: write
+  # 读取 node-android-arm64 构建工件需要 actions 权限。
+  actions: read
 
 jobs:
   build:
@@ -76,8 +78,9 @@ jobs:
 
   # Android APK（issue #180 的手机端）：在 Ubuntu runner 上装 JDK17 + SDK/NDK，
   # 初始化 gen/android 后构建各 ABI 的 debug 签名 APK（可直接侧载安装）。
-  # 注：Tauri v2 的 release 构建默认不带签名配置，要产出签名 release APK 需在
-  # gen/android/app/build.gradle.kts 里手动加 signingConfigs；本工作流只出 debug 包。
+  # Tauri v2 生成的工程默认没有 signingConfigs，写 keystore.properties 不会让
+  # release 变体完成签名，`tauri android build`（release）会失败——本工作流
+  # 只产出 debug 包；签名发布需要另行给 build.gradle.kts 加 signingConfigs。
   android:
     name: Build (android)
     runs-on: ubuntu-latest
@@ -130,9 +133,60 @@ jobs:
         working-directory: apps/web
         run: npm ci
 
+      # 本地服务单文件产物 apps/web/src-tauri/assets/local-server.mjs 需要
+      # 在 Rust 编译前生成（include_str! 在编译期读取）。
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Build local server bundle
+        run: npm run build:local-server
+
+      - name: Download Node for Android arm64
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          dest="apps/web/src-tauri/binaries/android-arm64"
+          mkdir -p "$dest"
+          # 只取 node-android workflow 在 main 上最近一次成功构建的产物，并
+          # 校验该提交是当前构建提交的祖先——不再按 artifact 名字取「最新」，
+          # 避免任意上传的 artifact 被静默打进 APK。
+          node_run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/node-android.yml/runs?status=success&branch=main&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')"
+          if [ -z "$node_run" ]; then
+            echo "::error::未找到 node-android workflow 的成功构建，请先运行 Node Android arm64 (spike)"
+            exit 1
+          fi
+          node_sha="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${node_run}" --jq '.head_sha')"
+          relation="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${node_sha}...${GITHUB_SHA}" --jq '.status')"
+          case "$relation" in
+            ahead|identical) ;;
+            *)
+              echo "::error::Node artifact 来自不相关提交 ${node_sha}（compare=${relation}）"
+              exit 1
+              ;;
+          esac
+          gh run download "$node_run" -n node-android-arm64 -D "$dest"
+          test -f "$dest/node" || {
+            echo "::error::node-android-arm64 artifact 内缺少 node 可执行文件"
+            exit 1
+          }
+          sha256sum "$dest/node" | tee "$RUNNER_TEMP/node.sha256"
+          {
+            echo "### Node runtime artifact"
+            echo "- run: ${node_run}"
+            echo "- head_sha: ${node_sha} (${relation} of ${GITHUB_SHA})"
+            echo "- checksum: $(cat "$RUNNER_TEMP/node.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+          ls -lh "$dest"
+
       - name: Generate Android project
         working-directory: apps/web
         run: npm run app:android:init
+
+      # 注入 libnode.so、legacy jniLibs 打包与明文回环流量配置。
+      - name: Stage Node runtime into Android project
+        run: node scripts/android-spike.mjs
 
       - name: Build debug APKs
         working-directory: apps/web

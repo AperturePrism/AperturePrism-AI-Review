@@ -1,0 +1,924 @@
+import { timingSafeEqual } from "node:crypto";
+import { createServer } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type {
+  ListEventsInput,
+  ListEventsResult,
+} from "@apertureprism/database/sqlite/task-store";
+import type { RuntimeStatus } from "./runtime.js";
+import { LocalApiError } from "./api-error.js";
+import { LocalTaskRequestError } from "./tasks-api.js";
+import type {
+  ManualTaskInput,
+  ManualTaskResult,
+  TaskListQuery,
+} from "./tasks-api.js";
+import type { IntegrationStatus } from "./model-runtime.js";
+
+/** 健康检查里暴露的本地服务版本，与 APP 版本保持一致。 */
+const LOCAL_SERVER_VERSION = "1.3.0-beta.11";
+
+/** 配置端口被占用时最多向后尝试的端口数量。 */
+const MAX_PORT_ATTEMPTS = 10;
+
+/** `/events/poll` 默认与最大返回条数。 */
+const EVENTS_POLL_DEFAULT_LIMIT = 50;
+const EVENTS_POLL_MAX_LIMIT = 100;
+
+/** 新增写接口的请求体上限。 */
+const REQUEST_BODY_MAX_BYTES = 64 * 1024;
+const TASKS_LIST_DEFAULT_LIMIT = 50;
+const TASKS_LIST_MAX_LIMIT = 200;
+
+/**
+ * 本地单机身份。字段与 apps/api 的 GET /auth/me（以及 WebUI AccountInfo）
+ * 保持一致；本地模式没有多用户体系，token 校验通过即视为管理员。
+ */
+const LOCAL_ACCOUNT = {
+  login: "local",
+  displayName: "本地用户",
+  isAdmin: true,
+  isReadOnly: false,
+  hasPassword: false,
+  authMethod: "bearer",
+} as const;
+
+const TASK_STATUSES = [
+  "queued",
+  "leased",
+  "running",
+  "publishing",
+  "completed",
+  "retry_wait",
+  "failed",
+  "canceled",
+] as const;
+
+export interface LocalServerOptions {
+  host: string;
+  port: number;
+  dataDir: string;
+  /**
+   * 一次性访问令牌（由 Tauri 启动时生成并通过 AP_AUTH_TOKEN 注入）。
+   * 设置后除 /health/live 外的所有请求都必须带 `Authorization: Bearer <token>`。
+   */
+  token?: string;
+}
+
+/** 只暴露本地服务需要的运行时能力，便于测试注入 stub。 */
+export interface LocalServerRuntime {
+  status(): RuntimeStatus;
+  listEvents(input?: ListEventsInput): Promise<ListEventsResult>;
+  enqueueManualTask?: (input: ManualTaskInput) => Promise<ManualTaskResult>;
+  listTasks?: (
+    query: TaskListQuery,
+  ) => Promise<{ items: unknown[]; nextOffset?: number }>;
+  getTaskDetail?: (taskId: string) => Promise<unknown>;
+  integrationsStatus?: () => Promise<IntegrationStatus>;
+  saveGithubPat?: (body: Record<string, unknown>) => Promise<unknown>;
+  listResults?: (searchParams: URLSearchParams) => Promise<unknown>;
+  listSubjectResults?: (type: string, number: string) => Promise<unknown>;
+  listRepositories?: () => Promise<unknown>;
+  addRepository?: (body: Record<string, unknown>) => Promise<unknown>;
+  setRepositoryEnabled?: (
+    repositoryId: string,
+    body: Record<string, unknown>,
+  ) => Promise<unknown>;
+  listProviders?: () => Promise<unknown>;
+  saveProvider?: (body: Record<string, unknown>) => Promise<unknown>;
+  deleteProvider?: (body: Record<string, unknown>) => Promise<unknown>;
+  getScansConfig?: () => Promise<unknown>;
+  updateScansConfig?: (body: Record<string, unknown>) => Promise<unknown>;
+  listScanRuns?: (searchParams: URLSearchParams) => Promise<unknown>;
+  listLogs?: (searchParams: URLSearchParams) => Promise<unknown>;
+  listSettings?: () => Promise<unknown>;
+  saveSetting?: (body: Record<string, unknown>) => Promise<unknown>;
+}
+
+class HttpRequestError extends Error {
+  readonly status: number;
+  readonly reason: string;
+
+  constructor(status: number, reason: string) {
+    super(reason);
+    this.status = status;
+    this.reason = reason;
+  }
+}
+
+export interface LocalServerStartResult {
+  port: number;
+}
+
+export interface LocalServer {
+  start(): Promise<LocalServerStartResult>;
+  close(): Promise<void>;
+}
+
+interface HealthLiveBody {
+  ok: true;
+  runtime: "local";
+  version: string;
+  pid: number;
+  uptimeMs: number;
+}
+
+/**
+ * 创建本地 HTTP 服务。
+ *
+ * 仅监听传入的 host（调用方固定为 127.0.0.1）；端口被占用时从配置端口开始
+ * 向后尝试最多 10 个端口。所有请求都会校验 Host 必须是回环地址 + 实际端口，
+ * 避免 DNS rebinding；配置了 token 时还需通过 Bearer 鉴权。
+ */
+export function createLocalServer(
+  options: LocalServerOptions,
+  runtime?: LocalServerRuntime,
+): LocalServer {
+  const createdAt = Date.now();
+  let server: Server | null = null;
+  let actualPort = options.port;
+
+  /** Tauri WebView 在 Android/iOS 上使用的固定 WebView 源。 */
+  const TAURI_WEBVIEW_ORIGINS = [
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+  ];
+
+  function allowedOrigin(origin: string | undefined): string | undefined {
+    if (!origin) return undefined;
+    if (
+      origin === `http://127.0.0.1:${actualPort}` ||
+      origin === `http://localhost:${actualPort}` ||
+      TAURI_WEBVIEW_ORIGINS.includes(origin)
+    ) {
+      return origin;
+    }
+    return undefined;
+  }
+
+  /**
+   * 只接受回环 Host。恶意网页把域名解析到 127.0.0.1 时，浏览器仍会发送
+   * 原始域名作为 Host，因此这里能挡住 DNS rebinding。
+   */
+  function allowedHost(host: string | undefined): boolean {
+    if (typeof host !== "string") return false;
+    const value = host.toLowerCase();
+    return (
+      value === `127.0.0.1:${actualPort}` || value === `localhost:${actualPort}`
+    );
+  }
+
+  /** 常量时间比较 Bearer 令牌；未配置 token 时不鉴权（仅供测试）。 */
+  function authorized(request: IncomingMessage): boolean {
+    const expected = options.token;
+    if (!expected) return true;
+    const header = request.headers.authorization;
+    if (typeof header !== "string" || !header.startsWith("Bearer ")) {
+      return false;
+    }
+    const actual = Buffer.from(header.slice("Bearer ".length));
+    const wanted = Buffer.from(expected);
+    return actual.length === wanted.length && timingSafeEqual(actual, wanted);
+  }
+
+  function sendJson(
+    response: ServerResponse,
+    status: number,
+    body: unknown,
+    origin: string | undefined,
+  ): void {
+    const payload = JSON.stringify(body);
+    const headers: Record<string, string> = {
+      "content-type": "application/json; charset=utf-8",
+      "content-length": String(Buffer.byteLength(payload)),
+    };
+    if (origin) {
+      headers["access-control-allow-origin"] = origin;
+      headers["vary"] = "Origin";
+    }
+    response.writeHead(status, headers);
+    response.end(payload);
+  }
+
+  function sendError(
+    response: ServerResponse,
+    status: number,
+    reason: string,
+    origin: string | undefined,
+    detail?: string,
+  ): void {
+    if (status === 401) response.setHeader("www-authenticate", "Bearer");
+    sendJson(
+      response,
+      status,
+      detail === undefined
+        ? { status: "error", reason }
+        : { status: "error", reason, detail },
+      origin,
+    );
+  }
+
+  function sendNoContent(
+    response: ServerResponse,
+    origin: string | undefined,
+  ): void {
+    const headers: Record<string, string> = {};
+    if (origin) {
+      headers["access-control-allow-origin"] = origin;
+      headers["vary"] = "Origin";
+    }
+    response.writeHead(204, headers);
+    response.end();
+  }
+
+  async function handleEventsPoll(
+    searchParams: URLSearchParams,
+    response: ServerResponse,
+    origin: string | undefined,
+  ): Promise<void> {
+    if (!runtime) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+
+    let limit = EVENTS_POLL_DEFAULT_LIMIT;
+    const rawLimit = searchParams.get("limit");
+    if (rawLimit !== null && rawLimit.trim() !== "") {
+      if (!/^\d+$/.test(rawLimit.trim())) {
+        sendError(response, 400, "invalid_limit", origin);
+        return;
+      }
+      limit = Number(rawLimit.trim());
+      if (limit < 1 || limit > EVENTS_POLL_MAX_LIMIT) {
+        sendError(response, 400, "invalid_limit", origin);
+        return;
+      }
+    }
+
+    const cursor = searchParams.get("cursor");
+    const input: ListEventsInput =
+      cursor !== null && cursor !== "" ? { after: cursor, limit } : { limit };
+
+    try {
+      const result = await runtime.listEvents(input);
+      sendJson(response, 200, result, origin);
+    } catch (error) {
+      if (error instanceof RangeError) {
+        sendError(response, 400, "invalid_cursor", origin);
+        return;
+      }
+      throw error;
+    }
+  }
+
+  /** POST 只接受 application/json，且请求体不超过 64KB。 */
+  async function readJsonBody(
+    request: IncomingMessage,
+  ): Promise<Record<string, unknown>> {
+    const contentType = request.headers["content-type"];
+    if (
+      typeof contentType !== "string" ||
+      !contentType.toLowerCase().startsWith("application/json")
+    ) {
+      throw new HttpRequestError(415, "unsupported_media_type");
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of request) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buffer.byteLength;
+      if (total > REQUEST_BODY_MAX_BYTES) {
+        request.resume();
+        throw new HttpRequestError(413, "payload_too_large");
+      }
+      chunks.push(buffer);
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+      throw new HttpRequestError(400, "invalid_json");
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new HttpRequestError(400, "invalid_json");
+    }
+    return parsed as Record<string, unknown>;
+  }
+
+  function parseTaskListQuery(
+    searchParams: URLSearchParams,
+  ): TaskListQuery {
+    const rawLimit = searchParams.get("limit");
+    const limit =
+      rawLimit === null || rawLimit.trim() === ""
+        ? TASKS_LIST_DEFAULT_LIMIT
+        : Number(rawLimit.trim());
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > TASKS_LIST_MAX_LIMIT
+    ) {
+      throw new HttpRequestError(400, "invalid_limit");
+    }
+    const rawOffset = searchParams.get("offset");
+    const offset =
+      rawOffset === null || rawOffset.trim() === ""
+        ? 0
+        : Number(rawOffset.trim());
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new HttpRequestError(400, "invalid_offset");
+    }
+    const statuses = [
+      ...new Set(
+        searchParams
+          .getAll("status")
+          .flatMap((value) => value.split(","))
+          .map((value) => value.trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (
+      statuses.some(
+        (status) => !(TASK_STATUSES as readonly string[]).includes(status),
+      )
+    ) {
+      throw new HttpRequestError(400, "invalid_status");
+    }
+    return {
+      ...(statuses.length === 0 ? {} : { statuses }),
+      limit,
+      offset,
+    };
+  }
+
+  async function handleTasksList(
+    searchParams: URLSearchParams,
+    response: ServerResponse,
+    origin: string | undefined,
+  ): Promise<void> {
+    if (!runtime?.listTasks) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    let query: TaskListQuery;
+    try {
+      query = parseTaskListQuery(searchParams);
+    } catch (error) {
+      if (error instanceof HttpRequestError) {
+        sendError(response, error.status, error.reason, origin);
+        return;
+      }
+      throw error;
+    }
+    const result = await runtime.listTasks(query);
+    sendJson(response, 200, result, origin);
+  }
+
+  async function handleTaskDetail(
+    taskId: string,
+    response: ServerResponse,
+    origin: string | undefined,
+  ): Promise<void> {
+    if (!runtime?.getTaskDetail) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    if (taskId.length === 0 || taskId.length > 200) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(taskId);
+    } catch {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    const detail = await runtime.getTaskDetail(decoded);
+    if (!detail) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    sendJson(response, 200, detail, origin);
+  }
+
+  async function handleManualTask(
+    request: IncomingMessage,
+    response: ServerResponse,
+    origin: string | undefined,
+  ): Promise<void> {
+    if (!runtime?.enqueueManualTask) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    let body: Record<string, unknown>;
+    try {
+      body = await readJsonBody(request);
+    } catch (error) {
+      if (error instanceof HttpRequestError) {
+        sendError(response, error.status, error.reason, origin);
+        return;
+      }
+      throw error;
+    }
+
+    const taskType = body.taskType;
+    if (taskType !== "issue_analysis" && taskType !== "pr_review") {
+      sendError(response, 400, "invalid_task_type", origin);
+      return;
+    }
+    const repositoryFullName =
+      typeof body.repositoryFullName === "string"
+        ? body.repositoryFullName.trim()
+        : undefined;
+    const repositoryId =
+      typeof body.repositoryId === "string" ? body.repositoryId.trim() : undefined;
+    if (!repositoryFullName && !repositoryId) {
+      sendError(response, 400, "repository_required", origin);
+      return;
+    }
+    const number = body.number;
+    if (
+      typeof number !== "number" ||
+      !Number.isInteger(number) ||
+      number <= 0
+    ) {
+      sendError(response, 400, "invalid_number", origin);
+      return;
+    }
+
+    try {
+      const result = await runtime.enqueueManualTask({
+        taskType,
+        number,
+        ...(repositoryFullName === undefined ? {} : { repositoryFullName }),
+        ...(repositoryId === undefined ? {} : { repositoryId }),
+      });
+      sendJson(response, 200, { status: "ok", task: result }, origin);
+    } catch (error) {
+      if (error instanceof LocalTaskRequestError) {
+        sendError(response, error.status, error.message, origin);
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async function handleIntegrationStatus(
+    response: ServerResponse,
+    origin: string | undefined,
+  ): Promise<void> {
+    if (!runtime?.integrationsStatus) {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    sendJson(response, 200, await runtime.integrationsStatus(), origin);
+  }
+
+  /** 读取 JSON 请求体；失败时自己写响应并返回 null。 */
+  async function readBodyOrRespond(
+    request: IncomingMessage,
+    response: ServerResponse,
+    origin: string | undefined,
+  ): Promise<Record<string, unknown> | null> {
+    try {
+      return await readJsonBody(request);
+    } catch (error) {
+      if (error instanceof HttpRequestError) {
+        sendError(response, error.status, error.reason, origin);
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /** 执行业务并把 LocalApiError 统一映射为错误响应。 */
+  async function respondWithApi(
+    response: ServerResponse,
+    origin: string | undefined,
+    run: () => Promise<unknown>,
+  ): Promise<void> {
+    try {
+      sendJson(response, 200, await run(), origin);
+    } catch (error) {
+      if (error instanceof LocalApiError) {
+        sendError(response, error.status, error.reason, origin, error.detail);
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async function handleRequest(
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> {
+    // Host 校验必须在最前面：OPTIONS 与所有 GET 都一样。
+    if (!allowedHost(request.headers.host)) {
+      sendError(response, 403, "forbidden_host", undefined);
+      return;
+    }
+
+    const origin = allowedOrigin(request.headers.origin);
+
+    if (request.method === "OPTIONS") {
+      if (!origin) {
+        sendError(response, 403, "cors_forbidden", undefined);
+        return;
+      }
+      response.writeHead(204, {
+        "access-control-allow-origin": origin,
+        "access-control-allow-methods": "GET, POST, PUT, PATCH, OPTIONS",
+        "access-control-allow-headers": "authorization, content-type",
+        "access-control-max-age": "600",
+        vary: "Origin",
+      });
+      response.end();
+      return;
+    }
+
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    const pathname = url.pathname;
+
+    // 健康探针不返回敏感数据，允许免鉴权（Rust 仍会校验 pid/version）。
+    if (pathname !== "/health/live" && !authorized(request)) {
+      sendError(response, 401, "unauthorized", origin);
+      return;
+    }
+
+    if (request.method === "POST") {
+      if (pathname === "/tasks/manual") {
+        await handleManualTask(request, response, origin);
+        return;
+      }
+      if (pathname === "/repositories") {
+        const addRepository = runtime?.addRepository;
+        if (!addRepository) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => addRepository(body));
+        return;
+      }
+      if (pathname === "/providers") {
+        const saveProvider = runtime?.saveProvider;
+        if (!saveProvider) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => saveProvider(body));
+        return;
+      }
+      if (pathname === "/providers/delete") {
+        const deleteProvider = runtime?.deleteProvider;
+        if (!deleteProvider) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => deleteProvider(body));
+        return;
+      }
+      if (pathname === "/integrations/github") {
+        const saveGithubPat = runtime?.saveGithubPat;
+        if (!saveGithubPat) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, async () => {
+          await saveGithubPat(body);
+          return { status: "ok", configured: true };
+        });
+        return;
+      }
+      if (pathname === "/auth/logout") {
+        sendNoContent(response, origin);
+        return;
+      }
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+
+    if (request.method === "PUT") {
+      if (pathname === "/settings") {
+        const saveSetting = runtime?.saveSetting;
+        if (!saveSetting) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => saveSetting(body));
+        return;
+      }
+      if (pathname === "/scans/config") {
+        const updateScansConfig = runtime?.updateScansConfig;
+        if (!updateScansConfig) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => updateScansConfig(body));
+        return;
+      }
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+
+    if (request.method === "PATCH") {
+      if (pathname.startsWith("/repositories/")) {
+        const rawId = pathname.slice("/repositories/".length);
+        if (rawId.length === 0 || rawId.includes("/")) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        let repositoryId: string;
+        try {
+          repositoryId = decodeURIComponent(rawId);
+        } catch {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const setRepositoryEnabled = runtime?.setRepositoryEnabled;
+        if (!setRepositoryEnabled) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () =>
+          setRepositoryEnabled(repositoryId, body),
+        );
+        return;
+      }
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+
+    if (request.method !== "GET") {
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+
+    if (pathname === "/results") {
+      const listResults = runtime?.listResults;
+      if (!listResults) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () =>
+        listResults(url.searchParams),
+      );
+      return;
+    }
+
+    if (pathname.startsWith("/results/")) {
+      const parts = pathname
+        .slice("/results/".length)
+        .split("/")
+        .filter(Boolean);
+      const [type, number] = parts;
+      if (parts.length !== 2 || type === undefined || number === undefined) {
+        sendError(response, 400, "invalid result path", origin);
+        return;
+      }
+      const listSubjectResults = runtime?.listSubjectResults;
+      if (!listSubjectResults) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () =>
+        listSubjectResults(type, number),
+      );
+      return;
+    }
+
+    if (pathname === "/repositories") {
+      const listRepositories = runtime?.listRepositories;
+      if (!listRepositories) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listRepositories());
+      return;
+    }
+
+    if (pathname === "/providers") {
+      const listProviders = runtime?.listProviders;
+      if (!listProviders) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listProviders());
+      return;
+    }
+
+    if (pathname === "/scans/config") {
+      const getScansConfig = runtime?.getScansConfig;
+      if (!getScansConfig) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getScansConfig());
+      return;
+    }
+
+    if (pathname === "/scans/runs") {
+      const listScanRuns = runtime?.listScanRuns;
+      if (!listScanRuns) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () =>
+        listScanRuns(url.searchParams),
+      );
+      return;
+    }
+
+    if (pathname === "/settings") {
+      const listSettings = runtime?.listSettings;
+      if (!listSettings) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listSettings());
+      return;
+    }
+
+    if (pathname === "/logs") {
+      const listLogs = runtime?.listLogs;
+      if (!listLogs) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listLogs(url.searchParams));
+      return;
+    }
+
+    if (pathname === "/auth/me") {
+      sendJson(response, 200, LOCAL_ACCOUNT, origin);
+      return;
+    }
+
+    if (pathname === "/integrations/status") {
+      await handleIntegrationStatus(response, origin);
+      return;
+    }
+
+    if (pathname === "/tasks") {
+      await handleTasksList(url.searchParams, response, origin);
+      return;
+    }
+
+    if (pathname.startsWith("/tasks/")) {
+      await handleTaskDetail(pathname.slice("/tasks/".length), response, origin);
+      return;
+    }
+
+    if (pathname === "/health/live") {
+      const body: HealthLiveBody = {
+        ok: true,
+        runtime: "local",
+        version: LOCAL_SERVER_VERSION,
+        pid: process.pid,
+        uptimeMs: Math.max(0, Date.now() - createdAt),
+      };
+      sendJson(response, 200, body, origin);
+      return;
+    }
+
+    if (pathname === "/health/ready") {
+      if (runtime) {
+        sendJson(
+          response,
+          200,
+          {
+            ok: true,
+            checks: {
+              dataDir: true,
+              database: runtime.status().database.ready,
+            },
+          },
+          origin,
+        );
+      } else {
+        sendJson(
+          response,
+          200,
+          { ok: true, checks: { dataDir: true } },
+          origin,
+        );
+      }
+      return;
+    }
+
+    if (pathname === "/runtime/status") {
+      if (!runtime) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      sendJson(response, 200, runtime.status(), origin);
+      return;
+    }
+
+    if (pathname === "/events/poll") {
+      await handleEventsPoll(url.searchParams, response, origin);
+      return;
+    }
+
+    if (pathname === "/") {
+      sendJson(
+        response,
+        200,
+        {
+          name: "AperturePrism local server",
+          apiBase: `http://127.0.0.1:${actualPort}`,
+        },
+        origin,
+      );
+      return;
+    }
+
+    sendError(response, 404, "not_found", origin);
+  }
+
+  function listen(srv: Server, port: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const onError = (error: Error): void => {
+        srv.off("listening", onListening);
+        reject(error);
+      };
+      const onListening = (): void => {
+        srv.off("error", onError);
+        resolve();
+      };
+      srv.once("error", onError);
+      srv.once("listening", onListening);
+      srv.listen(port, options.host);
+    });
+  }
+
+  async function start(): Promise<LocalServerStartResult> {
+    if (server) return { port: actualPort };
+
+    let lastError: unknown;
+    for (let offset = 0; offset < MAX_PORT_ATTEMPTS; offset += 1) {
+      const candidate = options.port + offset;
+      if (candidate > 65535) break;
+
+      const srv = createServer((request, response) => {
+        void handleRequest(request, response).catch((error: unknown) => {
+          if (!response.headersSent) {
+            sendError(response, 500, "internal_error", undefined);
+          } else {
+            response.destroy(error instanceof Error ? error : undefined);
+          }
+        });
+      });
+      try {
+        await listen(srv, candidate);
+      } catch (error) {
+        lastError = error;
+        continue;
+      }
+
+      const address = srv.address();
+      actualPort =
+        typeof address === "object" && address !== null
+          ? address.port
+          : candidate;
+      server = srv;
+      console.log(`READY ${actualPort}`);
+      return { port: actualPort };
+    }
+
+    const reason = lastError instanceof Error ? `: ${lastError.message}` : "";
+    throw new Error(
+      `unable to bind local server on ${options.host} ports ${options.port}..${options.port + MAX_PORT_ATTEMPTS - 1}${reason}`,
+    );
+  }
+
+  async function close(): Promise<void> {
+    const srv = server;
+    if (!srv) return;
+    server = null;
+    srv.closeIdleConnections();
+    await new Promise<void>((resolve, reject) => {
+      srv.close((error) => {
+        if (error) reject(error);
+        else resolve();
+      });
+    });
+  }
+
+  return { start, close };
+}

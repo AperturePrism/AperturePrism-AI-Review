@@ -53,6 +53,15 @@ export let githubClientPromise: Promise<GitHubClient | null> =
 
 async function buildGithubClient(): Promise<GitHubClient | null> {
   try {
+    // local 单机模式优先使用 PAT，跳过 App 凭据解析与 DB 查询。
+    if (config.runtime === "local" && config.githubPat) {
+      return createGitHubClient({
+        personalAccessToken: config.githubPat,
+        ...(config.githubApiBaseUrl
+          ? { apiBaseUrl: config.githubApiBaseUrl }
+          : {}),
+      });
+    }
     const credentials = await loadGithubAppCredentials();
     if (!credentials) return null;
     return createGitHubClient({
@@ -101,6 +110,8 @@ export async function githubAppSlug(): Promise<string | null> {
  * 隐藏 —— 这正是用户安装后看不到该区块的原因。
  */
 export async function githubAppConfiguredFlag(): Promise<boolean> {
+  // local 模式只看 PAT 是否配置；server 模式仍走 App 凭据。
+  if (config.runtime === "local") return Boolean(config.githubPat);
   try {
     return (await loadGithubAppCredentials()) !== null;
   } catch (error) {

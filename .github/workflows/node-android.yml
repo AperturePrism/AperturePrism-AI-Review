@@ -1,0 +1,96 @@
+name: Node Android arm64 (spike)
+
+# PR-0 spike：为单机版 APP 产出可在 Android arm64 上执行的 Node 22。
+# 只手动触发，产物通过 Actions artifact 下载后放进 APK 的 jniLibs。
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      # 交叉编译时 host 工具（ICU 的 icupkg 等）必须用 runner 自己的 gcc
+      CC_host: gcc
+      CXX_host: g++
+      LD_host: g++
+      AR_host: ar
+    steps:
+      - name: Checkout Node.js v22.20.0
+        uses: actions/checkout@v4
+        with:
+          repository: nodejs/node
+          ref: v22.20.0
+          fetch-depth: 1
+
+      # Node 22 的 android-configure 只接受 Python 3.8–3.13；
+      # ubuntu-latest 自带 3.14 会直接报错，这里固定 3.12。
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install NDK r27
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --install "ndk;27.3.13750724" >/dev/null
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.3.13750724" >> "$GITHUB_ENV"
+
+      # host 工具按 OS=="android" 生成 gyp，会漏掉 Linux 宿主需要的 trap-handler 源文件。
+      - name: Patch V8 Linux host trap-handler sources
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/.github/scripts/patch-v8-host.py" -o /tmp/patch-v8-host.py
+          python3 /tmp/patch-v8-host.py
+
+      # zlib-ng 在 Android 上调用 android_getCpuFeatures()，其实现来自 NDK
+      # cpufeatures；官方 gyp 只加了头文件路径，需要把源文件补进目标。
+      - name: Patch zlib cpufeatures for Android
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/.github/scripts/patch-android-zlib-cpufeatures.py" -o /tmp/patch-android-zlib-cpufeatures.py
+          python3 /tmp/patch-android-zlib-cpufeatures.py
+
+      - name: Configure Node for Android arm64
+        run: ./android-configure "$ANDROID_NDK_HOME" 24 arm64
+
+      # 补丁没生效时，1 分钟内失败，不必等完整编译。
+      - name: Verify V8 host trap-handler objects
+        run: |
+          graph=out/tools/v8_gypfiles/v8_base_without_compiler.host.mk
+          for handler in inside-posix outside-posix outside-simulator; do
+            grep -Fq "handler-$handler.o" "$graph" || {
+              echo "missing handler-$handler.o in $graph"
+              exit 1
+            }
+          done
+
+      - name: Patch V8 bionic backtrace
+        run: |
+          python3 - <<'PY'
+          p = "deps/v8/src/base/debug/stack_trace_posix.cc"
+          s = open(p).read()
+          s = s.replace("backtrace_symbols(trace, static_cast<int>(size))", "nullptr")
+          s = s.replace("backtrace(trace_, arraysize(trace_))", "0")
+          open(p, "w").write(s)
+          PY
+      # cctest 使用 C11 aligned_alloc，而 bionic 到 API 28 才提供；本产物面向
+      # API 24，默认 make 会把测试目标一并编译并失败。只构建 node 可执行目标。
+      - name: Build Node
+        run: make -C out BUILDTYPE=Release -j"$(nproc)" node
+
+      - name: Inspect artifact
+        run: |
+          file out/Release/node
+          ls -lh out/Release/node
+
+      - name: Collect runtime files
+        run: |
+          mkdir -p dist
+          cp out/Release/node dist/node
+          find "$ANDROID_NDK_HOME" -path '*aarch64-linux-android/libc++_shared.so' -exec cp {} dist/ \; || true
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-android-arm64
+          path: dist/*
+          if-no-files-found: error

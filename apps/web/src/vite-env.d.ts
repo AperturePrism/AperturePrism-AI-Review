@@ -11,5 +11,7 @@ interface ImportMeta {
 
 /** Tauri 在 WebView 中注入的内部标记，用于区分 APP 与网页版。 */
 interface Window {
-  __TAURI_INTERNALS__?: unknown;
+  __TAURI_INTERNALS__?: {
+    invoke?: (command: string, args?: unknown) => Promise<unknown>;
+  };
 }

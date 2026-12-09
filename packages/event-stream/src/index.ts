@@ -8,6 +8,8 @@
  * pure formatter here.
  */
 
+export * from "./local-bus.js";
+
 export type SseEvent = {
   /** Monotonic, gap-detecting sequence number (1-based). */
   seq: number;

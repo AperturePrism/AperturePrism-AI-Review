@@ -28,6 +28,81 @@ describe("loadConfig", () => {
     ).toThrow("DATABASE_URL must use postgres:// or postgresql://");
   });
 
+  it("defaults AP_RUNTIME to server", () => {
+    expect(loadConfig(validEnvironment).runtime).toBe("server");
+  });
+
+  it("allows REDIS_URL to be omitted in local mode", () => {
+    const config = loadConfig({
+      DATABASE_URL: validEnvironment.DATABASE_URL,
+      AP_RUNTIME: "local",
+    });
+    expect(config.runtime).toBe("local");
+    expect(config.redisUrl.length).toBeGreaterThan(0);
+  });
+
+  it("requires REDIS_URL in server mode", () => {
+    expect(() =>
+      loadConfig({
+        DATABASE_URL: validEnvironment.DATABASE_URL,
+        AP_RUNTIME: "server",
+      }),
+    ).toThrow(/REDIS_URL/);
+  });
+
+  it("still validates an explicitly provided REDIS_URL in local mode", () => {
+    expect(() =>
+      loadConfig({
+        DATABASE_URL: validEnvironment.DATABASE_URL,
+        AP_RUNTIME: "local",
+        REDIS_URL: "https://localhost/redis",
+      }),
+    ).toThrow("REDIS_URL must use redis:// or rediss://");
+  });
+
+  it("parses GITHUB_PAT and defaults it to undefined", () => {
+    expect(loadConfig(validEnvironment).githubPat).toBeUndefined();
+    expect(
+      loadConfig({ ...validEnvironment, GITHUB_PAT: "ghp_example" }).githubPat,
+    ).toBe("ghp_example");
+  });
+
+  it("keeps server behavior unchanged when GITHUB_PAT is set", () => {
+    const config = loadConfig({ ...validEnvironment, GITHUB_PAT: "ghp_example" });
+    expect(config.runtime).toBe("server");
+    expect(config.redisUrl).toBe(validEnvironment.REDIS_URL);
+    expect(config.githubPat).toBe("ghp_example");
+  });
+
+  it("defaults local LLM gateway settings to undefined", () => {
+    const config = loadConfig(validEnvironment);
+    expect(config.localLlmBaseUrl).toBeUndefined();
+    expect(config.localLlmApiKey).toBeUndefined();
+    expect(config.localLlmModel).toBeUndefined();
+  });
+
+  it("parses local LLM gateway settings in local mode", () => {
+    const config = loadConfig({
+      DATABASE_URL: validEnvironment.DATABASE_URL,
+      AP_RUNTIME: "local",
+      LOCAL_LLM_BASE_URL: "http://127.0.0.1:11434/v1",
+      LOCAL_LLM_API_KEY: "local-key",
+      LOCAL_LLM_MODEL: "qwen2.5-14b-instruct",
+    });
+    expect(config.localLlmBaseUrl).toBe("http://127.0.0.1:11434/v1");
+    expect(config.localLlmApiKey).toBe("local-key");
+    expect(config.localLlmModel).toBe("qwen2.5-14b-instruct");
+  });
+
+  it("rejects a malformed local LLM base URL", () => {
+    expect(() =>
+      loadConfig({
+        ...validEnvironment,
+        LOCAL_LLM_BASE_URL: "not a url",
+      }),
+    ).toThrow(ZodError);
+  });
+
   it("rejects ports outside the TCP range", () => {
     expect(() => loadConfig({ ...validEnvironment, PORT: "70000" })).toThrow(
       ZodError,

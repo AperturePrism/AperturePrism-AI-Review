@@ -4,8 +4,9 @@
  * - 网页版：保持相对路径（Vite 代理或 nginx 同源部署）——除非用户显式设置。
  * - APP 版（Tauri）：没有同源反代，必须在运行时确定后端绝对地址。优先级：
  *     1) 用户在「服务器地址」页填写的地址（存 localStorage，卸载即失效）；
- *     2) 构建期注入的 VITE_API_BASE_URL（官方托管包可预填一个默认后端）；
- *     3) 都没有 → 需要用户在 APP 内先填写，否则请求会打到一个无效地址。
+ *     2) APP 内嵌本地服务经 invoke("local_api_base") 拿到的回环地址；
+ *     3) 构建期注入的 VITE_API_BASE_URL（官方托管包可预填一个默认后端）；
+ *     4) 都没有 → 需要用户在 APP 内先填写，否则请求会打到一个无效地址。
  *
  * @example apiUrl("/auth/login") // => "https://prism.example.com/auth/login"
  */
@@ -15,6 +16,12 @@ const SERVER_STORAGE_KEY = "apertureprism.serverBase";
 
 /** 构建期注入的后端地址（官方托管包可预置；自托管留空）。 */
 const buildBase = (import.meta.env.VITE_API_BASE_URL ?? "").trim();
+
+/** 启动时从 Tauri invoke 拿到的本地服务地址；非 APP 版或桌面端始终为空。 */
+let localRuntimeBase = "";
+
+/** 本地服务的一次性访问令牌；仅有本地服务的 Android 端会设置。 */
+let localRuntimeToken = "";
 
 /** 规范化：补协议、去末尾斜杠；非法/空返回 ""。 */
 export function normalizeServerBase(raw: string): string {
@@ -42,9 +49,60 @@ function readStoredBase(): string {
   }
 }
 
-/** 当前生效的后端基地址（运行时优先，其次构建期）；没有则为 ""。 */
+/**
+ * APP 版启动时向 Rust 请求内嵌本地服务的回环地址，并取一次性访问令牌。
+ *
+ * 仅 Android 打包了内嵌 Node：桌面端的 `local_api_base` 返回 Err，
+ * 这里会保持 `localRuntimeBase` 为空，`getApiBase()` 因此回退到用户设置 /
+ * 构建期地址，不会把请求（及 bearer token）发到本机 37901。
+ */
+export async function initLocalApiBase(): Promise<string> {
+  localRuntimeBase = "";
+  localRuntimeToken = "";
+  if (!isTauri()) return "";
+  const internals = window.__TAURI_INTERNALS__;
+  if (!internals || typeof internals.invoke !== "function") return "";
+  try {
+    const raw = await internals.invoke("local_api_base");
+    if (typeof raw === "string") localRuntimeBase = normalizeServerBase(raw);
+  } catch {
+    localRuntimeBase = "";
+  }
+  if (localRuntimeBase) {
+    try {
+      const token = await internals.invoke("local_api_token");
+      if (typeof token === "string") localRuntimeToken = token;
+    } catch {
+      // 兼容未实现该命令的旧壳：没有令牌时按原行为继续（服务端不鉴权）。
+      localRuntimeToken = "";
+    }
+    // 本地单机模式没有登录页可填：拿到本地地址 + 令牌后直接写入登录态，
+    // 让 App 跳过 LoginGate。用户显式配置了服务器地址时不写入，避免污染。
+    if (localRuntimeToken && readStoredBase() === "") {
+      try {
+        const { setToken } = await import("./auth");
+        setToken(localRuntimeToken);
+      } catch {
+        // 存储不可用时保持原行为，由登录页处理。
+      }
+    }
+  }
+  return localRuntimeBase;
+}
+
+/** 当前是否运行在 Tauri 内嵌本地服务模式（未被用户配置的服务器地址覆盖）。 */
+export function isLocalRuntime(): boolean {
+  return localRuntimeBase.length > 0 && readStoredBase() === "";
+}
+
+/** 当前本地服务令牌；非 Android 或未启动时为空。 */
+export function getLocalApiToken(): string {
+  return localRuntimeToken;
+}
+
+/** 当前生效的后端基地址（用户设置 > 本地服务 > 构建期）；没有则为 ""。 */
 export function getApiBase(): string {
-  return readStoredBase() || normalizeServerBase(buildBase);
+  return readStoredBase() || localRuntimeBase || normalizeServerBase(buildBase);
 }
 
 /** 是否已经确定了可用的后端地址。 */
@@ -84,8 +142,33 @@ export function apiUrl(path: string): string {
 export function installApiBaseFetch(): void {
   if (typeof window === "undefined") return;
   const nativeFetch = window.fetch.bind(window);
-  window.fetch = (input, init) =>
-    nativeFetch(rewriteRequestInput(input), init);
+  window.fetch = (input, init) => {
+    const rewritten = rewriteRequestInput(input);
+    return nativeFetch(rewritten, withLocalAuth(rewritten, init));
+  };
+}
+
+/**
+ * 请求目标是本地服务时补上 Bearer 令牌。
+ * 只对 localRuntimeBase 生效，用户自建服务器不会拿到这个令牌。
+ */
+function withLocalAuth(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+): RequestInit | undefined {
+  if (!localRuntimeToken || !localRuntimeBase) return init;
+  const url =
+    typeof input === "string"
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url;
+  if (!url.startsWith(localRuntimeBase)) return init;
+  const headers = new Headers(init?.headers);
+  if (!headers.has("authorization")) {
+    headers.set("authorization", `Bearer ${localRuntimeToken}`);
+  }
+  return { ...init, headers };
 }
 
 function rewriteRequestInput(input: RequestInfo | URL): RequestInfo | URL {

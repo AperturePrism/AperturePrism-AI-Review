@@ -138,9 +138,11 @@ export function extractBearerOrQueryToken(
   return sessionCookieToken(request);
 }
 
-/** 允许用查询串携带令牌的路径（仅 SSE 及其回放变体）。 */
+/** 允许用查询串携带令牌的路径（仅 EventSource 使用的 /events）。 */
 function isEventStreamPath(pathname: string): boolean {
-  return pathname === "/events" || pathname.startsWith("/events/");
+  // /events/poll 是普通 fetch，可使用 Authorization 头；不要让它接受
+  // URL 令牌，否则管理员凭据会再次进入访问日志与浏览器历史。
+  return pathname === "/events";
 }
 
 /**

@@ -1,0 +1,14 @@
+{
+  "name": "@apertureprism/local-server",
+  "private": true,
+  "version": "1.3.0-beta.11",
+  "type": "module",
+  "dependencies": {
+    "@apertureprism/database": "1.3.0-beta.11"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. apps/local-server"
+  }
+}

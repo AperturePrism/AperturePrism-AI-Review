@@ -1,0 +1,555 @@
+/**
+ * 本地单机运行时：SQLite 任务库 + analysis/scan/index 三个定时 worker。
+ *
+ * 业务 handler 全部由调用方注入；没有注入的 worker 标记为 disabled，
+ * 不启动定时器，也不会伪造任何执行结果。
+ */
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import {
+  createSqliteDatabase,
+  type SqliteDatabase,
+} from "@apertureprism/database/sqlite/client";
+import { applySqliteMigrations } from "@apertureprism/database/sqlite/migrate";
+import {
+  createSqliteTaskStore,
+  type ClaimedTask,
+  type ListEventsInput,
+  type ListEventsResult,
+  type SqliteTaskStore,
+} from "@apertureprism/database/sqlite/task-store";
+import {
+  DEFAULT_WORKER_INTERVALS,
+  type WorkerIntervals,
+  type WorkerName,
+} from "./config.js";
+import { sqliteMigrations } from "./migrations.generated.js";
+import {
+  enqueueManualTask,
+  getTaskDetail,
+  integrationStatus,
+  listTasks,
+  type ManualTaskInput,
+  type ManualTaskResult,
+  type TaskListQuery,
+} from "./tasks-api.js";
+import type { IntegrationStatus } from "./model-runtime.js";
+import { saveGithubPat as writeGithubPat } from "./model-runtime.js";
+import {
+  listResults,
+  listSubjectResults,
+} from "./results-api.js";
+import {
+  addRepository,
+  listRepositoriesOverview,
+  setRepositoryEnabled,
+} from "./repositories-api.js";
+import {
+  deleteProvider,
+  listProviders,
+  saveProvider,
+} from "./providers-api.js";
+import {
+  getScansConfig,
+  listScanRuns,
+  updateScansConfig,
+} from "./scans-api.js";
+import { listLogs } from "./logs-api.js";
+import {
+  listSettings,
+  saveSetting as writeSetting,
+} from "./settings-api.js";
+
+export const WORKER_NAMES: readonly WorkerName[] = [
+  "analysis",
+  "scan",
+  "index",
+];
+
+const ANALYSIS_WORKER_ID = "analysis";
+const DEFAULT_LEASE_MS = 300_000;
+const DEFAULT_HEARTBEAT_MS = 20_000;
+const DEFAULT_RETRY_BACKOFF_MS = 30_000;
+
+export type AnalysisOutcome =
+  | { outcome: "completed" }
+  | { outcome: "failed"; errorCategory: string; errorMessage?: string };
+
+export interface RuntimeHandlers {
+  analysis?: (
+    task: ClaimedTask,
+    signal: AbortSignal,
+  ) => Promise<AnalysisOutcome>;
+  scan?: (signal: AbortSignal) => Promise<void>;
+  index?: (signal: AbortSignal) => Promise<void>;
+}
+
+export interface RuntimeLogger {
+  info(message: string, details?: Record<string, unknown>): void;
+  error(message: string, details?: Record<string, unknown>): void;
+}
+
+/** 注入给 handler 工厂的数据库能力，避免 handler 自己打开第二个连接。 */
+export interface RuntimeHandlerDeps {
+  db: SqliteDatabase;
+  store: SqliteTaskStore;
+}
+
+export type RuntimeHandlersFactory = (deps: RuntimeHandlerDeps) => RuntimeHandlers;
+
+export interface LocalRuntimeOptions {
+  dataDir: string;
+  intervals?: Partial<WorkerIntervals>;
+  handlers?: RuntimeHandlers | RuntimeHandlersFactory;
+  logger?: RuntimeLogger;
+  env?: NodeJS.ProcessEnv;
+  fetchImpl?: typeof fetch;
+  leaseMs?: number;
+  heartbeatMs?: number;
+}
+
+export interface WorkerStatus {
+  enabled: boolean;
+  intervalMs: number;
+  running: boolean;
+  runs: number;
+  lastStartedAt: string | null;
+  lastFinishedAt: string | null;
+  /** 最近一次运行结束时间（ISO）；等价于 lastFinishedAt，供 APP 直接消费。 */
+  lastRunAt: string | null;
+  lastError: string | null;
+}
+
+export interface RuntimeStatus {
+  startedAt: string | null;
+  database: { file: string; ready: boolean };
+  workers: Record<WorkerName, WorkerStatus>;
+}
+
+export interface LocalRuntime {
+  start(): void;
+  close(): Promise<void>;
+  status(): RuntimeStatus;
+  listEvents(input?: ListEventsInput): Promise<ListEventsResult>;
+  runWorkerOnce(name: WorkerName): Promise<boolean>;
+  /** HTTP 接口使用的任务读写能力。 */
+  database(): RuntimeHandlerDeps;
+  enqueueManualTask(input: ManualTaskInput): Promise<ManualTaskResult>;
+  listTasks(
+    query: TaskListQuery,
+  ): Promise<{ items: unknown[]; nextOffset?: number }>;
+  getTaskDetail(taskId: string): Promise<unknown>;
+  integrationsStatus(): Promise<IntegrationStatus>;
+  saveGithubPat(body: Record<string, unknown>): Promise<unknown>;
+  listResults(searchParams: URLSearchParams): Promise<unknown>;
+  listSubjectResults(type: string, number: string): Promise<unknown>;
+  listRepositories(): Promise<unknown>;
+  addRepository(body: Record<string, unknown>): Promise<unknown>;
+  setRepositoryEnabled(
+    repositoryId: string,
+    body: Record<string, unknown>,
+  ): Promise<unknown>;
+  listProviders(): Promise<unknown>;
+  saveProvider(body: Record<string, unknown>): Promise<unknown>;
+  deleteProvider(body: Record<string, unknown>): Promise<unknown>;
+  getScansConfig(): Promise<unknown>;
+  updateScansConfig(body: Record<string, unknown>): Promise<unknown>;
+  listScanRuns(searchParams: URLSearchParams): Promise<unknown>;
+  listLogs(searchParams: URLSearchParams): Promise<unknown>;
+  listSettings(): Promise<unknown>;
+  saveSetting(body: Record<string, unknown>): Promise<unknown>;
+}
+
+interface WorkerState {
+  enabled: boolean;
+  intervalMs: number;
+  running: boolean;
+  runs: number;
+  lastStartedAt: string | null;
+  lastFinishedAt: string | null;
+  lastRunAt: string | null;
+  lastError: string | null;
+  timer: NodeJS.Timeout | null;
+}
+
+const defaultLogger: RuntimeLogger = {
+  info(message, details) {
+    if (details) console.log(message, details);
+    else console.log(message);
+  },
+  error(message, details) {
+    if (details) console.error(message, details);
+    else console.error(message);
+  },
+};
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function resolveInterval(
+  name: WorkerName,
+  override: number | undefined,
+): number {
+  const value = override ?? DEFAULT_WORKER_INTERVALS[name];
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new RangeError(`invalid interval for worker ${name}: ${value}`);
+  }
+  return value;
+}
+
+export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
+  const logger = options.logger ?? defaultLogger;
+  const leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
+  const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
+  if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) {
+    throw new RangeError(`invalid leaseMs: ${leaseMs}`);
+  }
+  if (!Number.isSafeInteger(heartbeatMs) || heartbeatMs <= 0) {
+    throw new RangeError(`invalid heartbeatMs: ${heartbeatMs}`);
+  }
+
+  mkdirSync(options.dataDir, { recursive: true });
+  const databaseFile = join(options.dataDir, "app.db");
+  const client = createSqliteDatabase(databaseFile);
+  try {
+    applySqliteMigrations(client.raw, sqliteMigrations);
+  } catch (error) {
+    client.close();
+    throw error;
+  }
+  const store: SqliteTaskStore = createSqliteTaskStore(client.db);
+  const handlers: RuntimeHandlers =
+    typeof options.handlers === "function"
+      ? options.handlers({ db: client.db, store })
+      : (options.handlers ?? {});
+
+  const workers = {
+    analysis: createWorkerState(
+      "analysis",
+      handlers.analysis !== undefined,
+      options.intervals?.analysis,
+    ),
+    scan: createWorkerState(
+      "scan",
+      handlers.scan !== undefined,
+      options.intervals?.scan,
+    ),
+    index: createWorkerState(
+      "index",
+      handlers.index !== undefined,
+      options.intervals?.index,
+    ),
+  } satisfies Record<WorkerName, WorkerState>;
+
+  const controller = new AbortController();
+  const inflight = new Set<Promise<unknown>>();
+  let startedAt: string | null = null;
+  let closed = false;
+  let databaseReady = true;
+  let closePromise: Promise<void> | null = null;
+
+  function createWorkerState(
+    name: WorkerName,
+    enabled: boolean,
+    intervalOverride: number | undefined,
+  ): WorkerState {
+    return {
+      enabled,
+      intervalMs: resolveInterval(name, intervalOverride),
+      running: false,
+      runs: 0,
+      lastStartedAt: null,
+      lastFinishedAt: null,
+      lastRunAt: null,
+      lastError: null,
+      timer: null,
+    };
+  }
+
+  async function failTask(
+    task: ClaimedTask,
+    category: string,
+    message: string | undefined,
+    backoffMs: number,
+  ): Promise<void> {
+    try {
+      await store.fail(
+        task.id,
+        ANALYSIS_WORKER_ID,
+        message === undefined ? category : { category, message },
+        true,
+        backoffMs,
+      );
+    } catch (error) {
+      logger.error("[runtime] failed to record task failure", {
+        taskId: task.id,
+        error: errorMessage(error),
+      });
+    }
+  }
+
+  async function runAnalysisRound(signal: AbortSignal): Promise<boolean> {
+    const state = workers.analysis;
+    try {
+      await store.reclaimExpired();
+    } catch (error) {
+      state.lastError = errorMessage(error);
+      logger.error("[runtime] reclaimExpired failed", {
+        error: state.lastError,
+      });
+    }
+
+    const task = await store.claimNext(ANALYSIS_WORKER_ID, leaseMs);
+    if (!task) return false;
+
+    if (signal.aborted) {
+      await failTask(task, "worker_shutdown", undefined, 0);
+      return false;
+    }
+
+    const handler = handlers.analysis;
+    if (!handler) return false;
+
+    const heartbeat = setInterval(() => {
+      if (signal.aborted) return;
+      void store
+        .heartbeat(task.id, ANALYSIS_WORKER_ID, leaseMs)
+        .catch((error: unknown) => {
+          logger.error("[runtime] task heartbeat failed", {
+            taskId: task.id,
+            error: errorMessage(error),
+          });
+        });
+    }, heartbeatMs);
+    heartbeat.unref();
+
+    try {
+      const result = await handler(task, signal);
+      if (signal.aborted) {
+        await failTask(task, "worker_shutdown", undefined, 0);
+      } else if (result.outcome === "completed") {
+        await store.complete(task.id, ANALYSIS_WORKER_ID);
+      } else {
+        await failTask(
+          task,
+          result.errorCategory,
+          result.errorMessage,
+          DEFAULT_RETRY_BACKOFF_MS,
+        );
+        logger.error("[runtime] analysis task failed", {
+          taskId: task.id,
+          errorCategory: result.errorCategory,
+        });
+      }
+      return true;
+    } catch (error) {
+      const message = errorMessage(error);
+      state.lastError = message;
+      logger.error("[runtime] analysis handler crashed", {
+        taskId: task.id,
+        error: message,
+      });
+      if (signal.aborted) {
+        await failTask(task, "worker_shutdown", undefined, 0);
+      } else {
+        await failTask(task, "worker_error", message, DEFAULT_RETRY_BACKOFF_MS);
+      }
+      return true;
+    } finally {
+      clearInterval(heartbeat);
+    }
+  }
+
+  function executeRound(name: WorkerName): Promise<boolean> {
+    const state = workers[name];
+    return (async () => {
+      try {
+        if (name === "analysis") {
+          return await runAnalysisRound(controller.signal);
+        }
+        const handler = handlers[name];
+        if (!handler) return false;
+        await handler(controller.signal);
+        return true;
+      } catch (error) {
+        state.lastError = errorMessage(error);
+        logger.error(`[runtime] worker ${name} failed`, {
+          error: state.lastError,
+        });
+        return false;
+      } finally {
+        state.running = false;
+        const finishedAt = new Date().toISOString();
+        state.lastFinishedAt = finishedAt;
+        state.lastRunAt = finishedAt;
+      }
+    })();
+  }
+
+  function runWorkerOnce(name: WorkerName): Promise<boolean> {
+    const state = workers[name];
+    if (!state.enabled || closed || state.running) {
+      return Promise.resolve(false);
+    }
+    if (name === "analysis" && handlers.analysis === undefined) {
+      return Promise.resolve(false);
+    }
+    if (name !== "analysis" && handlers[name] === undefined) {
+      return Promise.resolve(false);
+    }
+
+    state.running = true;
+    state.runs += 1;
+    state.lastStartedAt = new Date().toISOString();
+    // 先注册 promise 再执行轮次，避免本轮同步结束时把 inflight 置空。
+    const round = Promise.resolve().then(() => executeRound(name));
+    inflight.add(round);
+    void round.finally(() => {
+      inflight.delete(round);
+    });
+    return round;
+  }
+
+  function start(): void {
+    if (closed) throw new Error("local runtime is closed");
+    if (startedAt !== null) return;
+    startedAt = new Date().toISOString();
+    for (const name of WORKER_NAMES) {
+      const state = workers[name];
+      if (!state.enabled) continue;
+      logger.info(`[runtime] worker ${name} started`, {
+        intervalMs: state.intervalMs,
+      });
+      const timer = setInterval(() => {
+        void runWorkerOnce(name);
+      }, state.intervalMs);
+      timer.unref();
+      state.timer = timer;
+    }
+  }
+
+  async function doClose(): Promise<void> {
+    closed = true;
+    controller.abort();
+    for (const state of Object.values(workers)) {
+      if (state.timer) {
+        clearInterval(state.timer);
+        state.timer = null;
+      }
+    }
+    await Promise.allSettled([...inflight]);
+    if (databaseReady) {
+      client.close();
+      databaseReady = false;
+    }
+  }
+
+  function close(): Promise<void> {
+    if (!closePromise) closePromise = doClose();
+    return closePromise;
+  }
+
+  function status(): RuntimeStatus {
+    const snapshot = {} as Record<WorkerName, WorkerStatus>;
+    for (const name of WORKER_NAMES) {
+      const state = workers[name];
+      snapshot[name] = {
+        enabled: state.enabled,
+        intervalMs: state.intervalMs,
+        running: state.running,
+        runs: state.runs,
+        lastStartedAt: state.lastStartedAt,
+        lastFinishedAt: state.lastFinishedAt,
+        lastRunAt: state.lastRunAt,
+        lastError: state.lastError,
+      };
+    }
+    return {
+      startedAt,
+      database: { file: databaseFile, ready: databaseReady },
+      workers: snapshot,
+    };
+  }
+
+  const apiOptions = {
+    db: client.db,
+    store,
+    ...(options.env === undefined ? {} : { env: options.env }),
+    ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+  };
+
+  return {
+    start,
+    close,
+    status,
+    listEvents(input) {
+      return store.listEvents(input);
+    },
+    runWorkerOnce,
+    database() {
+      return { db: client.db, store };
+    },
+    enqueueManualTask(input) {
+      return enqueueManualTask(apiOptions, input);
+    },
+    listTasks(query) {
+      return listTasks(client.db, query);
+    },
+    getTaskDetail(taskId) {
+      return getTaskDetail(client.db, taskId);
+    },
+    integrationsStatus() {
+      return integrationStatus(client.db, options.env);
+    },
+    saveGithubPat(body) {
+      return writeGithubPat(
+        client.db,
+        options.env ?? process.env,
+        body.pat,
+      );
+    },
+    listResults(searchParams) {
+      return listResults(client.db, searchParams);
+    },
+    listSubjectResults(type, number) {
+      return listSubjectResults(client.db, type, number);
+    },
+    listRepositories() {
+      return listRepositoriesOverview(client.db, options.env);
+    },
+    addRepository(body) {
+      return addRepository(client.db, body);
+    },
+    setRepositoryEnabled(repositoryId, body) {
+      return setRepositoryEnabled(client.db, repositoryId, body);
+    },
+    listProviders() {
+      return listProviders(client.db, options.env);
+    },
+    saveProvider(body) {
+      return saveProvider(client.db, options.env ?? process.env, body);
+    },
+    deleteProvider(body) {
+      return deleteProvider(client.db, body);
+    },
+    getScansConfig() {
+      return getScansConfig(client.db);
+    },
+    updateScansConfig(body) {
+      return updateScansConfig(client.db, body);
+    },
+    listScanRuns(searchParams) {
+      return listScanRuns(client.db, searchParams);
+    },
+    listLogs(searchParams) {
+      return listLogs(client.db, searchParams);
+    },
+    listSettings() {
+      return listSettings(client.db, options.env);
+    },
+    saveSetting(body) {
+      return writeSetting(client.db, body);
+    },
+  };
+}
