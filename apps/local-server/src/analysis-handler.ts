@@ -31,6 +31,12 @@ import {
   reviewEventTone,
 } from "./analysis-contract.js";
 import {
+  consolidateRepoMemory,
+  getRepoMemorySummary,
+  writeReflection,
+} from "./local-memory.js";
+import {
+  findRepositoryByFullName,
   findPublicationExternalId,
   findSubjectResult,
   recordPublication,
@@ -285,6 +291,99 @@ async function upsertIssueComment(
   });
 }
 
+/** 读取已沉淀的仓库记忆；失败只降级为没有记忆，不影响任务。 */
+async function readRepoMemory(
+  options: LocalAnalysisHandlerOptions,
+  fullName: string,
+): Promise<string | undefined> {
+  try {
+    const repository = await findRepositoryByFullName(options.db, fullName);
+    return repository ? await getRepoMemorySummary(options.db, repository.id) : undefined;
+  } catch (error) {
+    options.logger?.error("[local-analysis] repo memory read skipped", {
+      error: truncate(errorMessage(error)),
+    });
+    return undefined;
+  }
+}
+
+function reflectionFor(
+  taskType: string,
+  result: unknown,
+  subjectNumber: number,
+): { title: string; content: string; sourceType: "issue_analysis" | "pr_review" } | null {
+  const root = objectValue(result);
+  const graded = objectValue(root?.result) ?? root;
+  if (!graded) return null;
+  const summary = typeof graded.summary === "string" ? graded.summary : "";
+  if (taskType === "issue_analysis") {
+    const lines = [
+      `摘要：${summary.slice(0, 400)}`,
+      `类别：${String(graded.category)}；严重度：${String(graded.severity)}；优先级：${String(graded.priority)}；质量：${String(graded.quality)}`,
+    ];
+    const actions = Array.isArray(graded.suggestedActions)
+      ? graded.suggestedActions.filter((item): item is string => typeof item === "string")
+      : [];
+    if (actions.length > 0) lines.push(`建议动作：${actions.slice(0, 5).join("、")}`);
+    return {
+      title: `Issue #${subjectNumber} ${String(graded.category)}/${String(graded.severity)} ${summary.slice(0, 50)}`,
+      content: lines.join("\n"),
+      sourceType: "issue_analysis",
+    };
+  }
+  const findings = Array.isArray(graded.findings) ? graded.findings.slice(0, 3) : [];
+  const lines = findings.flatMap((item) => {
+    const finding = objectValue(item);
+    return finding
+      ? [`- [${String(finding.severity)}] ${String(finding.file)}: ${String(finding.message).slice(0, 120)}`]
+      : [];
+  });
+  return {
+    title: `PR #${subjectNumber} ${String(graded.overallTone)}`,
+    content: [
+      `总结：${summary.slice(0, 200)}`,
+      `总体结论：${String(graded.overallTone)}；变更 ${String(graded.changedFileCount)} 文件（+${String(graded.additions)}/-${String(graded.deletions)}）`,
+      ...(lines.length > 0 ? [`主要发现：\n${lines.join("\n")}`] : []),
+    ].join("\n"),
+    sourceType: "pr_review",
+  };
+}
+
+/** 任务成功后沉淀反思，并在积累够多时合并为规则/知识。全程尽力而为。 */
+async function recordMemory(
+  options: LocalAnalysisHandlerOptions,
+  task: ClaimedTask,
+  payload: TaskPayload,
+  result: unknown,
+  signal: AbortSignal,
+): Promise<void> {
+  try {
+    const repository = await findRepositoryByFullName(options.db, payload.repositoryFullName);
+    const reflection = reflectionFor(task.taskType, result, payload.subjectNumber);
+    if (!repository || !reflection) return;
+    await writeReflection(options.db, {
+      repositoryId: repository.id,
+      ...reflection,
+      sourceRef: `#${payload.subjectNumber}`,
+    });
+    const model = await resolveModelRuntime(
+      options.db,
+      "issue_analysis",
+      options.env,
+      options.fetchImpl,
+    );
+    if (!model.configured || signal.aborted) return;
+    await consolidateRepoMemory(options.db, repository.id, (request) =>
+      invokeModel(model, request, signal).then((answer) => answer.content),
+    );
+  } catch (error) {
+    options.logger?.error("[local-analysis] repo memory skipped", {
+      taskId: task.id,
+      error: truncate(errorMessage(error)),
+    });
+  }
+}
+
 async function runIssueAnalysis(
   options: LocalAnalysisHandlerOptions,
   task: ClaimedTask,
@@ -348,8 +447,10 @@ async function runIssueAnalysis(
     issue.body.length > 20_000
       ? `${issue.body.slice(0, 12_000)}\n\n…[正文过长，已截断]…`
       : issue.body;
+  const repoMemory = await readRepoMemory(options, payload.repositoryFullName);
   const system = buildIssueSystemPrompt();
   const user = buildIssueUserPrompt({
+    repoMemory,
     repositoryFullName: payload.repositoryFullName,
     number: issue.number,
     title: issue.title,
@@ -469,8 +570,10 @@ async function runPrReview(
     );
   }
 
+  const repoMemory = await readRepoMemory(options, payload.repositoryFullName);
   const system = buildPrSystemPrompt();
   const user = buildPrUserPrompt({
+    repoMemory,
     repositoryFullName: payload.repositoryFullName,
     number: pullRequest.number,
     title: pullRequest.title,
@@ -607,6 +710,7 @@ export function createLocalAnalysisHandler(
 
       const result = await findSubjectResult(options.db, task.id);
       if (result) {
+        await recordMemory(options, task, payload, result.result, signal);
         try {
           const raw = result.result as Record<string, unknown> | null;
           const graded =
