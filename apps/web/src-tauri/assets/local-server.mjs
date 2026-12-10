@@ -12754,12 +12754,20 @@ async function recordMemory(options, task, payload, result, signal) {
       ...reflection,
       sourceRef: `#${payload.subjectNumber}`
     });
-    const model = await resolveModelRuntime(
+    let model = await resolveModelRuntime(
       options.db,
       "issue_analysis",
       options.env,
       options.fetchImpl
     );
+    if (!model.configured) {
+      model = await resolveModelRuntime(
+        options.db,
+        "pr_review",
+        options.env,
+        options.fetchImpl
+      );
+    }
     if (!model.configured || signal.aborted) return;
     await consolidateRepoMemory(
       options.db,
