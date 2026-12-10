@@ -34,6 +34,7 @@ export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const LOGIN_TTL_CAP_MS = 15 * 60 * 1000;
 const MAX_PENDING_LOGINS = 20;
 const SEEN_UPDATE_INTERVAL_MS = 60_000;
+const GITHUB_TIMEOUT_MS = 15_000;
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 
 type PendingLogin = {
@@ -96,6 +97,7 @@ export function createAccountService(options: AccountServiceOptions) {
     try {
       response = await fetchImpl(url, {
         ...init,
+        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
         headers: { accept: "application/json", ...(init.headers ?? {}) },
       });
     } catch {

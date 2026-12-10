@@ -72,6 +72,7 @@ Tauri (Rust)
 
 - **本机所有者**：持有 APP 启动时生成的 `AP_AUTH_TOKEN`，等同管理员，不依赖任何账号配置。
 - **GitHub 登录**：在 GitHub 创建 OAuth App 并勾选 Device Flow，把 Client ID 填到设置项 `oauth_client_id`（或环境变量 `GITHUB_OAUTH_CLIENT_ID`），不需要 Client Secret 和回调地址。登录成功后换成本地会话令牌（30 天有效），GitHub 令牌不保存。
+- **使用方式**：目前以 API 为主，WebUI 暂无登录与用户管理入口。
 - **角色**：管理员可做所有操作；成员可查看并手动触发分析 / 审查；只读用户只能查看。新登录的用户默认只读，由管理员通过 `/users/update` 调整。
 
 ## 能力边界（对比服务器模式）
@@ -164,6 +165,7 @@ CI 的 Android job 会按 fork main 最近一次成功的 node-android 构建取
 - 数据目录/数据库文件在 POSIX 下收紧为 `0700` / `0600`；`credential.key` 同样 `0600`；
 - GitHub PAT 与模型密钥使用 AES-GCM 加密后入库，接口与日志均不回显。
 - 本地 API 不回显 PAT、模型密钥或 `CREDENTIAL_MASTER_KEY`。
+- 本地服务仅限本机或可信设备使用，不要暴露到公网。通过 GitHub 登录的其他用户（包括只读）可以查看本机的全部任务、结果、日志与仓库记忆，这些内容由所有者的 PAT 拉取，请只给信任的人授权。
 
 ## 与服务器模式共存
 
