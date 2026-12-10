@@ -366,12 +366,21 @@ async function recordMemory(
       ...reflection,
       sourceRef: `#${payload.subjectNumber}`,
     });
-    const model = await resolveModelRuntime(
+    // 合并用 issue_analysis 的模型；只配置了 pr_review 时退而使用它。
+    let model = await resolveModelRuntime(
       options.db,
       "issue_analysis",
       options.env,
       options.fetchImpl,
     );
+    if (!model.configured) {
+      model = await resolveModelRuntime(
+        options.db,
+        "pr_review",
+        options.env,
+        options.fetchImpl,
+      );
+    }
     if (!model.configured || signal.aborted) return;
     await consolidateRepoMemory(options.db, repository.id, (request) =>
       invokeModel(model, request, signal).then((answer) => answer.content),
