@@ -67,6 +67,7 @@ Tauri (Rust)
 | GET | `/scans/runs` | 最近扫描记录 |
 | GET | `/logs` | 最近任务事件 / 失败诊断 |
 | GET/PUT | `/settings` | 分析设置（Issue / PR / 检查通过自动合并）读写 |
+| GET/PUT | `/bot/config`、`/bot/status`、`/bot/enable` | 机器人接入配置、连接状态与启停（APP 内直连 OneBot 11 / Satori / Milky / QQ 官方） |
 
 ## 账号与角色
 
@@ -90,7 +91,8 @@ Tauri (Rust)
 | 实时事件 | SSE | 轮询 `/events/poll` |
 | GitHub 登录 / 多用户 / 角色权限 | ✅ OAuth + 管理员 | ✅ 本机所有者用 `AP_AUTH_TOKEN`（管理员）；其他人用 GitHub 设备码登录，角色分管理员 / 成员 / 只读，新用户默认只读 |
 | Webhook 自动触发 | ✅ | ❌ 返回 404 |
-| QQ 机器人、导出 SARIF、备份/审计页面 | ✅ | ❌ |
+| QQ 机器人（OneBot 11 / Satori / Milky / 官方 api-v2） | ✅ 独立进程 | ✅ APP 内直连，指令 `/analyze`、`/review`、`/help` 触发本地任务 |
+| 导出 SARIF、备份/审计页面 | ✅ | ❌ |
 | 部署依赖 | PostgreSQL + Redis + 多个常驻进程 | 单进程 + SQLite，无外部依赖 |
 
 ## 数据目录与备份

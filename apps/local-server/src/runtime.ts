@@ -60,6 +60,8 @@ import {
   listSettings,
   saveSetting as writeSetting,
 } from "./settings-api.js";
+import { createLocalBotRuntime, type LocalBotRuntime } from "./bot-runtime.js";
+import type { BotSocketFactory } from "./bot-protocol.js";
 
 export const WORKER_NAMES: readonly WorkerName[] = [
   "analysis",
@@ -107,6 +109,12 @@ export interface LocalRuntimeOptions {
   fetchImpl?: typeof fetch;
   leaseMs?: number;
   heartbeatMs?: number;
+  /** 机器人连接的测试注入（真实运行使用默认 WebSocket / fetch）。 */
+  bot?: {
+    socketFactory?: BotSocketFactory;
+    reconnectBaseMs?: number;
+    reconnectMaxMs?: number;
+  };
 }
 
 export interface WorkerStatus {
@@ -166,6 +174,10 @@ export interface LocalRuntime {
   listUsers(): Promise<unknown>;
   updateUser(body: Record<string, unknown>): Promise<unknown>;
   deleteUser(body: Record<string, unknown>): Promise<unknown>;
+  getBotStatus(): Promise<unknown>;
+  getBotConfig(): Promise<unknown>;
+  saveBotConfig(body: Record<string, unknown>): Promise<unknown>;
+  setBotEnabled(body: Record<string, unknown>): Promise<unknown>;
 }
 
 interface WorkerState {
@@ -423,6 +435,11 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     if (closed) throw new Error("local runtime is closed");
     if (startedAt !== null) return;
     startedAt = new Date().toISOString();
+    void bot.start().catch((error: unknown) => {
+      logger.error("[runtime] bot start failed", {
+        error: errorMessage(error),
+      });
+    });
     for (const name of WORKER_NAMES) {
       const state = workers[name];
       if (!state.enabled) continue;
@@ -447,6 +464,11 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       }
     }
     await Promise.allSettled([...inflight]);
+    await bot.close().catch((error: unknown) => {
+      logger.error("[runtime] bot close failed", {
+        error: errorMessage(error),
+      });
+    });
     if (databaseReady) {
       client.close();
       databaseReady = false;
@@ -490,6 +512,23 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     db: client.db,
     ...(options.env === undefined ? {} : { env: options.env }),
     ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+  });
+
+  const bot: LocalBotRuntime = createLocalBotRuntime({
+    db: client.db,
+    ...(options.env === undefined ? {} : { env: options.env }),
+    enqueue: (input) => enqueueManualTask(apiOptions, input),
+    logger,
+    ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+    ...(options.bot?.socketFactory === undefined
+      ? {}
+      : { socketFactory: options.bot.socketFactory }),
+    ...(options.bot?.reconnectBaseMs === undefined
+      ? {}
+      : { reconnectBaseMs: options.bot.reconnectBaseMs }),
+    ...(options.bot?.reconnectMaxMs === undefined
+      ? {}
+      : { reconnectMaxMs: options.bot.reconnectMaxMs }),
   });
 
   return {
@@ -571,5 +610,17 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     listUsers: () => accounts.listUsers(),
     updateUser: (body) => accounts.updateUser(body),
     deleteUser: (body) => accounts.deleteUser(body),
+    getBotStatus() {
+      return bot.status();
+    },
+    getBotConfig() {
+      return bot.configView();
+    },
+    saveBotConfig(body) {
+      return bot.saveConfig(body);
+    },
+    setBotEnabled(body) {
+      return bot.setEnabled(body);
+    },
   };
 }

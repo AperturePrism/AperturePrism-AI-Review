@@ -64,6 +64,7 @@ export const LOCAL_MODE_PATHS: readonly string[] = [
   "/provider",
   "/logs",
   "/local-settings",
+  "/bot",
 ];
 
 /** 当前路由是否由本地服务实现（/tasks/:id 复用任务页）。 */

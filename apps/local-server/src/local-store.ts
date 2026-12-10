@@ -366,6 +366,13 @@ export async function setSetting(
     });
 }
 
+export async function removeSetting(
+  db: SqliteDatabase,
+  key: string,
+): Promise<void> {
+  await db.delete(systemSettings).where(eq(systemSettings.key, key));
+}
+
 /** 一次读出若干全局设置；缺失的键不出现在 Map 里。 */
 export async function listSettingValues(
   db: SqliteDatabase,

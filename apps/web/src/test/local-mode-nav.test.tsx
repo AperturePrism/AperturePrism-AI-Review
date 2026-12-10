@@ -35,7 +35,6 @@ describe("本地模式导航过滤", () => {
       "/label-rules",
       "/repo-rules",
       "/update",
-      "/bot",
       "/metrics",
       "/alerts",
       "/index",
@@ -46,6 +45,7 @@ describe("本地模式导航过滤", () => {
     }
     expect(paths).toContain("/local-settings");
     expect(paths).toContain("/analysis");
+    expect(paths).toContain("/bot");
   });
 
   it("服务器模式隐藏本地专属设置页，其余导航保持不变", () => {

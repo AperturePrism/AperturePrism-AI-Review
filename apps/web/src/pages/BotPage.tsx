@@ -16,15 +16,11 @@ import {
   type BotStatus,
   type RuntimeConfig,
 } from "../lib/api";
-import {
-  BotIcon,
-  CheckCircleIcon,
-  InfoIcon,
-  RefreshIcon,
-  XCircleIcon,
-} from "../components/icons";
+import { BotIcon, CheckCircleIcon, InfoIcon, RefreshIcon, XCircleIcon } from "../components/icons";
 import { ErrorPanel, LoadingRows } from "../components/ui";
 import { useToast } from "../components/Toast";
+import { isLocalRuntime } from "../lib/api-base";
+import { LocalBotPanel } from "./LocalBotPage";
 
 /** 支持的第三方协议及其说明（与后端 channel-adapters 一致）。 */
 const PROTOCOL_META: Record<string, { label: string; desc: string }> = {
@@ -86,7 +82,13 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
+/** 本地单机模式改为进程内网关配置，服务器模式保持容器启停页面。 */
 export function BotPage() {
+  if (isLocalRuntime()) return <LocalBotPanel />;
+  return <ServerBotPage />;
+}
+
+function ServerBotPage() {
   const toast = useToast();
   const [cfg, setCfg] = useState<RuntimeConfig | null>(null);
   const [official, setOfficial] = useState<OfficialDraft>({

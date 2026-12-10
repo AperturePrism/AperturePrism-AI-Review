@@ -17,7 +17,7 @@ import type { IntegrationStatus } from "./model-runtime.js";
 import type { LocalAccount } from "./accounts.js";
 
 /** 健康检查里暴露的本地服务版本，与 APP 版本保持一致。 */
-const LOCAL_SERVER_VERSION = "1.3.0-beta.12";
+const LOCAL_SERVER_VERSION = "1.3.0-beta.11";
 
 /** 配置端口被占用时最多向后尝试的端口数量。 */
 const MAX_PORT_ATTEMPTS = 10;
@@ -123,6 +123,10 @@ export interface LocalServerRuntime {
   listUsers?: () => Promise<unknown>;
   updateUser?: (body: Record<string, unknown>) => Promise<unknown>;
   deleteUser?: (body: Record<string, unknown>) => Promise<unknown>;
+  getBotStatus?: () => Promise<unknown>;
+  getBotConfig?: () => Promise<unknown>;
+  saveBotConfig?: (body: Record<string, unknown>) => Promise<unknown>;
+  setBotEnabled?: (body: Record<string, unknown>) => Promise<unknown>;
 }
 
 class HttpRequestError extends Error {
@@ -685,6 +689,17 @@ export function createLocalServer(
         await respondWithApi(response, origin, () => handler(body));
         return;
       }
+      if (pathname === "/bot/enable") {
+        const setBotEnabled = runtime?.setBotEnabled;
+        if (!setBotEnabled) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => setBotEnabled(body));
+        return;
+      }
       sendError(response, 404, "not_found", origin);
       return;
     }
@@ -710,6 +725,17 @@ export function createLocalServer(
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
         await respondWithApi(response, origin, () => updateScansConfig(body));
+        return;
+      }
+      if (pathname === "/bot/config") {
+        const saveBotConfig = runtime?.saveBotConfig;
+        if (!saveBotConfig) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => saveBotConfig(body));
         return;
       }
       sendError(response, 404, "not_found", origin);
@@ -823,6 +849,26 @@ export function createLocalServer(
       await respondWithApi(response, origin, () =>
         listScanRuns(url.searchParams),
       );
+      return;
+    }
+
+    if (pathname === "/bot/status") {
+      const getBotStatus = runtime?.getBotStatus;
+      if (!getBotStatus) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getBotStatus());
+      return;
+    }
+
+    if (pathname === "/bot/config") {
+      const getBotConfig = runtime?.getBotConfig;
+      if (!getBotConfig) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getBotConfig());
       return;
     }
 
