@@ -63,6 +63,8 @@ export type LocalBotRuntimeOptions = {
   /** 重连退避基数与上限（测试可调小）。 */
   reconnectBaseMs?: number;
   reconnectMaxMs?: number;
+  /** 同一发送者 + 仓库 + 指令的冷却时间（默认 10 秒）。 */
+  cooldownMs?: number;
 };
 
 export interface LocalBotRuntime {
@@ -76,6 +78,8 @@ export interface LocalBotRuntime {
 
 const DEFAULT_RECONNECT_BASE_MS = 1_000;
 const DEFAULT_RECONNECT_MAX_MS = 30_000;
+const DEFAULT_COOLDOWN_MS = 10_000;
+const COOLDOWN_MAX_ENTRIES = 1_000;
 
 const defaultLogger: BotLogger = {
   info(message, details) {
@@ -127,6 +131,7 @@ export function createLocalBotRuntime(
   const reconnectBaseMs =
     options.reconnectBaseMs ?? DEFAULT_RECONNECT_BASE_MS;
   const reconnectMaxMs = options.reconnectMaxMs ?? DEFAULT_RECONNECT_MAX_MS;
+  const cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
 
   let config: LocalBotConfig | null = null;
   let started = false;
@@ -140,6 +145,22 @@ export function createLocalBotRuntime(
   let connection: BotConnection | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let viewSupport: ProtocolSupport = { supported: true, reason: null };
+  /** 指令冷却：key = senderId|repository|kind，value = 上次受理时间。 */
+  const cooldown = new Map<string, number>();
+
+  /** 命中冷却时返回 true；只有被受理的请求才会刷新时间戳。 */
+  function isCoolingDown(key: string): boolean {
+    const now = Date.now();
+    const previous = cooldown.get(key);
+    if (previous !== undefined && now - previous < cooldownMs) return true;
+    cooldown.set(key, now);
+    if (cooldown.size > COOLDOWN_MAX_ENTRIES) {
+      for (const [entry, at] of cooldown) {
+        if (now - at >= cooldownMs) cooldown.delete(entry);
+      }
+    }
+    return false;
+  }
 
   function clearReconnect(): void {
     if (reconnectTimer !== null) {
@@ -196,8 +217,21 @@ export function createLocalBotRuntime(
       return;
     }
 
+    // 默认拒绝：发送者不在允许用户列表时直接拒绝（列表为空表示不限制）。
     if (
-      current.allowedRepositories.length > 0 &&
+      current.allowedUsers.length > 0 &&
+      !current.allowedUsers.includes(message.senderId)
+    ) {
+      await safeReply(message, "发送者不在允许列表中，已拒绝。");
+      return;
+    }
+
+    // 默认拒绝：必须配置允许仓库，且命令中的仓库必须命中。
+    if (current.allowedRepositories.length === 0) {
+      await safeReply(message, "未配置允许仓库，已拒绝。");
+      return;
+    }
+    if (
       !current.allowedRepositories.some(
         (item) =>
           item.toLowerCase() === command.repositoryFullName.toLowerCase(),
@@ -207,6 +241,13 @@ export function createLocalBotRuntime(
         message,
         `仓库 ${command.repositoryFullName} 不在允许列表中，已拒绝。`,
       );
+      return;
+    }
+
+    // 同一发送者 + 仓库 + 指令 10 秒内重复请求只回执，不入队。
+    const cooldownKey = `${message.senderId}|${command.repositoryFullName.toLowerCase()}|${command.kind}`;
+    if (isCoolingDown(cooldownKey)) {
+      await safeReply(message, "操作过于频繁，请稍后再试。");
       return;
     }
 

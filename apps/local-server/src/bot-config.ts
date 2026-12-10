@@ -34,6 +34,7 @@ export const BOT_SETTING_KEYS = {
   accessToken: "qq_bot.access_token",
   selfId: "qq_bot.self_id",
   allowedRepositories: "qq_bot.allowed_repositories",
+  allowedUsers: "qq_bot.allowed_users",
   officialAppId: "qq_bot.official_app_id",
   officialAppSecret: "qq_bot.official_app_secret",
   officialIntents: "qq_bot.official_intents",
@@ -53,8 +54,13 @@ const MAX_APP_SECRET_LENGTH = 256;
 const MAX_APP_ID_LENGTH = 128;
 const MAX_REPOSITORY_FULL_NAME = 202;
 const MAX_REPOSITORIES = 50;
+const MAX_ALLOWED_USERS = 200;
+const MAX_ALLOWED_USER_ID = 128;
 
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/** URL 中不应出现的凭据类查询参数（保存拒绝、读取脱敏）。 */
+const SENSITIVE_QUERY_KEYS = ["access_token", "token", "password"] as const;
 
 /** 内部配置：包含解密后的凭据，只在运行期使用，不直接返回给 HTTP。 */
 export type LocalBotConfig = {
@@ -65,6 +71,8 @@ export type LocalBotConfig = {
   accessToken: string;
   selfId: string;
   allowedRepositories: string[];
+  /** 允许下发指令的用户（QQ 号 / openid / satori user id）；空数组表示不限制。 */
+  allowedUsers: string[];
   officialAppId: string;
   officialAppSecret: string;
   officialIntents: number;
@@ -81,6 +89,7 @@ export type LocalBotConfigView = {
   baseUrl: string;
   selfId: string;
   allowedRepositories: string[];
+  allowedUsers: string[];
   officialAppId: string;
   officialIntents: number;
   accessTokenConfigured: boolean;
@@ -136,14 +145,24 @@ function sealSecret(secret: string, env: NodeJS.ProcessEnv): string {
 }
 
 function parseAllowedRepositories(raw: string | undefined): string[] {
+  return parseStoredList(raw);
+}
+
+function parseAllowedUsers(raw: string | undefined): string[] {
+  return parseStoredList(raw);
+}
+
+/** 落库列表统一按 JSON 字符串数组读取：去空、去重、保持顺序。 */
+function parseStoredList(raw: string | undefined): string[] {
   if (raw === undefined || raw.trim().length === 0) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
+    const items = parsed
       .filter((item): item is string => typeof item === "string")
       .map((item) => item.trim())
       .filter((item) => item.length > 0);
+    return [...new Set(items)];
   } catch {
     return [];
   }
@@ -156,6 +175,51 @@ function parseIntent(raw: string | undefined): number {
   return Number.isSafeInteger(parsed) && parsed > 0
     ? parsed
     : DEFAULT_OFFICIAL_INTENTS;
+}
+
+/** 读取视图中的 URL：把 token 类查询参数替换为 `***`，不泄露凭据。 */
+export function redactBotUrl(value: string): string {
+  if (value.length === 0) return value;
+  try {
+    const parsed = new URL(value);
+    let changed = false;
+    for (const key of new Set(parsed.searchParams.keys())) {
+      if (isSensitiveQueryKey(key)) {
+        parsed.searchParams.set(key, "***");
+        changed = true;
+      }
+    }
+    return changed ? parsed.toString() : value;
+  } catch {
+    return value;
+  }
+}
+
+function isSensitiveQueryKey(key: string): boolean {
+  return (SENSITIVE_QUERY_KEYS as readonly string[]).includes(
+    key.toLowerCase(),
+  );
+}
+
+/**
+ * 拒绝 URL 内嵌凭据：userinfo（`//user:pass@`）与 token 类查询参数。
+ * 凭据应通过独立的 accessToken / AppSecret 字段保存（加密后落库）。
+ */
+function assertNoEmbeddedCredentials(value: string, reason: string): void {
+  try {
+    const parsed = new URL(value);
+    if (parsed.username.length > 0 || parsed.password.length > 0) {
+      throw new LocalApiError(400, reason);
+    }
+    for (const key of parsed.searchParams.keys()) {
+      if (isSensitiveQueryKey(key)) {
+        throw new LocalApiError(400, reason);
+      }
+    }
+  } catch (error) {
+    if (error instanceof LocalApiError) throw error;
+    throw new LocalApiError(400, reason);
+  }
 }
 
 /** 读取生效配置（含解密后的凭据）。仅供本地运行期与保存逻辑使用。 */
@@ -180,6 +244,7 @@ export async function readBotConfig(
     allowedRepositories: parseAllowedRepositories(
       values.get(BOT_SETTING_KEYS.allowedRepositories),
     ),
+    allowedUsers: parseAllowedUsers(values.get(BOT_SETTING_KEYS.allowedUsers)),
     officialAppId: trimmed(values.get(BOT_SETTING_KEYS.officialAppId)),
     officialAppSecret: openSecret(
       values.get(BOT_SETTING_KEYS.officialAppSecret),
@@ -207,10 +272,11 @@ export async function readBotConfigView(
     unsupportedReason: support.reason,
     supportedProtocols: BOT_PROTOCOLS,
     enabled: config.enabled,
-    gatewayUrl: config.gatewayUrl,
-    baseUrl: config.baseUrl,
+    gatewayUrl: redactBotUrl(config.gatewayUrl),
+    baseUrl: redactBotUrl(config.baseUrl),
     selfId: config.selfId,
     allowedRepositories: config.allowedRepositories,
+    allowedUsers: config.allowedUsers,
     officialAppId: config.officialAppId,
     officialIntents: config.officialIntents,
     accessTokenConfigured:
@@ -236,6 +302,7 @@ function validateWebSocketUrl(value: string): string {
     if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") {
       throw new Error("bad scheme");
     }
+    assertNoEmbeddedCredentials(value, "invalid_gateway_url");
     return value;
   } catch {
     throw new LocalApiError(400, "invalid_gateway_url");
@@ -251,6 +318,7 @@ function validateHttpUrl(value: string): string {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       throw new Error("bad scheme");
     }
+    assertNoEmbeddedCredentials(value, "invalid_base_url");
     return value.replace(/\/+$/, "");
   } catch {
     throw new LocalApiError(400, "invalid_base_url");
@@ -278,6 +346,29 @@ function parseRepositories(value: unknown): string[] {
   }
   if (result.length > MAX_REPOSITORIES) {
     throw new LocalApiError(400, "too_many_repositories");
+  }
+  return [...new Set(result)];
+}
+
+/** 允许用户列表：字符串、去空、去重，最多 200 个。 */
+function parseAllowedUsersInput(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    throw new LocalApiError(400, "invalid_allowed_users");
+  }
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") {
+      throw new LocalApiError(400, "invalid_allowed_users");
+    }
+    const userId = item.trim();
+    if (userId.length === 0) continue;
+    if (userId.length > MAX_ALLOWED_USER_ID) {
+      throw new LocalApiError(400, "invalid_allowed_users", userId);
+    }
+    result.push(userId);
+  }
+  if (result.length > MAX_ALLOWED_USERS) {
+    throw new LocalApiError(400, "too_many_allowed_users");
   }
   return [...new Set(result)];
 }
@@ -346,18 +437,19 @@ export async function saveBotConfig(
 
   let gatewayUrl = existing.gatewayUrl;
   if (body.gatewayUrl !== undefined) {
-    gatewayUrl =
-      requireString(body.gatewayUrl, "gatewayUrl").length === 0
-        ? ""
-        : validateWebSocketUrl(requireString(body.gatewayUrl, "gatewayUrl"));
+    const incoming = requireString(body.gatewayUrl, "gatewayUrl");
+    if (incoming.length === 0) gatewayUrl = "";
+    // GET 视图会把 token 类查询参数脱敏成 ***；原样回传时保留旧值。
+    else if (incoming.includes("***")) gatewayUrl = existing.gatewayUrl;
+    else gatewayUrl = validateWebSocketUrl(incoming);
   }
 
   let baseUrl = existing.baseUrl;
   if (body.baseUrl !== undefined) {
-    baseUrl =
-      requireString(body.baseUrl, "baseUrl").length === 0
-        ? ""
-        : validateHttpUrl(requireString(body.baseUrl, "baseUrl"));
+    const incoming = requireString(body.baseUrl, "baseUrl");
+    if (incoming.length === 0) baseUrl = "";
+    else if (incoming.includes("***")) baseUrl = existing.baseUrl;
+    else baseUrl = validateHttpUrl(incoming);
   }
 
   let selfId = existing.selfId;
@@ -366,6 +458,11 @@ export async function saveBotConfig(
   let allowedRepositories = existing.allowedRepositories;
   if (body.allowedRepositories !== undefined) {
     allowedRepositories = parseRepositories(body.allowedRepositories);
+  }
+
+  let allowedUsers = existing.allowedUsers;
+  if (body.allowedUsers !== undefined) {
+    allowedUsers = parseAllowedUsersInput(body.allowedUsers);
   }
 
   let officialAppId = existing.officialAppId;
@@ -444,6 +541,10 @@ export async function saveBotConfig(
         throw new LocalApiError(400, "official_app_secret_required");
       }
     }
+    // 默认拒绝：没有允许仓库时不允许启用，避免任意仓库被机器人操作。
+    if (allowedRepositories.length === 0) {
+      throw new LocalApiError(400, "repositories_required");
+    }
   }
 
   await setSetting(db, BOT_SETTING_KEYS.protocol, protocol);
@@ -455,6 +556,11 @@ export async function saveBotConfig(
     db,
     BOT_SETTING_KEYS.allowedRepositories,
     JSON.stringify(allowedRepositories),
+  );
+  await setSetting(
+    db,
+    BOT_SETTING_KEYS.allowedUsers,
+    JSON.stringify(allowedUsers),
   );
   await setSetting(db, BOT_SETTING_KEYS.officialAppId, officialAppId);
   await setSetting(

@@ -79,6 +79,9 @@ export type BotConnection = {
 export const OFFICIAL_TOKEN_URL = "https://bots.qq.com/app/getAppAccessToken";
 export const OFFICIAL_API_BASE = "https://api.sgroup.qq.com";
 
+/** 所有机器人 HTTP 请求（发送消息 / 换取 token）的统一超时。 */
+export const BOT_FETCH_TIMEOUT_MS = 10_000;
+
 /** 用 Node 22 内置的全局 WebSocket 作为默认实现。 */
 export function defaultBotSocketFactory(url: string): BotSocket {
   const ctor = (
@@ -169,6 +172,7 @@ async function postJson(
       ...(token.length > 0 ? { authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(BOT_FETCH_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`http_${response.status}`);
   const parsed: unknown = await response.json().catch(() => ({}));
@@ -566,6 +570,7 @@ function createOfficialQqConnection(
         appId: config.officialAppId,
         clientSecret: config.officialAppSecret,
       }),
+      signal: AbortSignal.timeout(BOT_FETCH_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`token_http_${response.status}`);
     const data = asRecord(await response.json().catch(() => ({})));
@@ -601,6 +606,7 @@ function createOfficialQqConnection(
         authorization: `QQBot ${token}`,
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(BOT_FETCH_TIMEOUT_MS),
     });
     if (response.status === 401) {
       cachedToken = "";

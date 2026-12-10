@@ -17,7 +17,7 @@ import type { IntegrationStatus } from "./model-runtime.js";
 import type { LocalAccount } from "./accounts.js";
 
 /** 健康检查里暴露的本地服务版本，与 APP 版本保持一致。 */
-const LOCAL_SERVER_VERSION = "1.3.0-beta.11";
+const LOCAL_SERVER_VERSION = "1.3.0-beta.12";
 
 /** 配置端口被占用时最多向后尝试的端口数量。 */
 const MAX_PORT_ATTEMPTS = 10;

@@ -18,6 +18,7 @@ export type LocalBotConfigView = {
   baseUrl: string;
   selfId: string;
   allowedRepositories: string[];
+  allowedUsers: string[];
   officialAppId: string;
   officialIntents: number;
   accessTokenConfigured: boolean;

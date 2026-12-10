@@ -14,6 +14,7 @@ import {
 } from "../components/icons";
 import { ErrorPanel, LoadingRows } from "../components/ui";
 import { useToast } from "../components/Toast";
+import { fetchMe } from "../lib/api/account";
 import {
   fetchLocalBotConfig,
   fetchLocalBotStatus,
@@ -84,6 +85,7 @@ type Draft = {
   accessToken: string;
   selfId: string;
   allowedRepositories: string;
+  allowedUsers: string;
   officialAppId: string;
   officialAppSecret: string;
   officialIntents: string;
@@ -98,6 +100,7 @@ function emptyDraft(): Draft {
     accessToken: "",
     selfId: "",
     allowedRepositories: "",
+    allowedUsers: "",
     officialAppId: "",
     officialAppSecret: "",
     officialIntents: String(1 << 25),
@@ -116,6 +119,7 @@ function toDraft(view: LocalBotConfigView): Draft {
     accessToken: "",
     selfId: view.selfId,
     allowedRepositories: view.allowedRepositories.join("\n"),
+    allowedUsers: view.allowedUsers.join("\n"),
     officialAppId: view.officialAppId,
     officialAppSecret: "",
     officialIntents: String(view.officialIntents),
@@ -170,16 +174,18 @@ export function LocalBotPanel() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    Promise.all([fetchLocalBotConfig(), fetchLocalBotStatus()])
-      .then(([loadedConfig, loadedStatus]) => {
+    Promise.all([fetchLocalBotConfig(), fetchLocalBotStatus(), fetchMe().catch(() => null)])
+      .then(([loadedConfig, loadedStatus, me]) => {
         setConfig(loadedConfig);
         setStatus(loadedStatus);
         setDraft(toDraft(loadedConfig));
+        setIsAdmin(me?.isAdmin === true);
       })
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : "读取机器人配置失败"),
@@ -204,6 +210,10 @@ export function LocalBotPanel() {
         baseUrl: draft.baseUrl.trim(),
         selfId: draft.selfId.trim(),
         allowedRepositories: draft.allowedRepositories
+          .split(/\r?\n/)
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0),
+        allowedUsers: draft.allowedUsers
           .split(/\r?\n/)
           .map((item) => item.trim())
           .filter((item) => item.length > 0),
@@ -269,6 +279,7 @@ export function LocalBotPanel() {
           <p className="page-desc">
             在 APP 内直接连接 QQ 机器人网关：支持 OneBot 11、QQ 官方 api-v2、
             Satori 与 Milky；命令会创建本地分析任务并回复任务 ID。
+            默认拒绝：启用前必须配置至少一个允许仓库，仅允许列表内的用户可下发命令。
           </p>
         </div>
         <div className="actions">
@@ -319,20 +330,26 @@ export function LocalBotPanel() {
           </div>
         </div>
         <div className="actions" style={{ marginTop: 14 }}>
-          <button
-            className="btn btn-primary"
-            disabled={toggling || status?.enabled === true}
-            onClick={() => void toggle(true)}
-          >
-            {toggling ? "处理中…" : "启用机器人"}
-          </button>
-          <button
-            className="btn"
-            disabled={toggling || status?.enabled !== true}
-            onClick={() => void toggle(false)}
-          >
-            {toggling ? "处理中…" : "停用机器人"}
-          </button>
+          {isAdmin ? (
+            <>
+              <button
+                className="btn btn-primary"
+                disabled={toggling || status?.enabled === true}
+                onClick={() => void toggle(true)}
+              >
+                {toggling ? "处理中…" : "启用机器人"}
+              </button>
+              <button
+                className="btn"
+                disabled={toggling || status?.enabled !== true}
+                onClick={() => void toggle(false)}
+              >
+                {toggling ? "处理中…" : "停用机器人"}
+              </button>
+            </>
+          ) : (
+            <span className="faint">只读：仅管理员可启用或停用机器人。</span>
+          )}
         </div>
       </section>
 
@@ -348,6 +365,7 @@ export function LocalBotPanel() {
               className="input"
               aria-label="机器人协议"
               value={draft.protocol}
+              disabled={!isAdmin}
               onChange={(event) =>
                 update("protocol", event.target.value as LocalBotProtocol)
               }
@@ -373,6 +391,7 @@ export function LocalBotPanel() {
                 type="checkbox"
                 aria-label="启用机器人"
                 checked={draft.enabled}
+                disabled={!isAdmin}
                 onChange={(event) => update("enabled", event.target.checked)}
               />
               启用本地机器人
@@ -386,6 +405,7 @@ export function LocalBotPanel() {
                   className="input"
                   aria-label="官方 AppID"
                   value={draft.officialAppId}
+                  disabled={!isAdmin}
                   onChange={(event) =>
                     update("officialAppId", event.target.value)
                   }
@@ -405,6 +425,7 @@ export function LocalBotPanel() {
                   type="password"
                   aria-label="官方 AppSecret"
                   value={draft.officialAppSecret}
+                  disabled={!isAdmin}
                   onChange={(event) =>
                     update("officialAppSecret", event.target.value)
                   }
@@ -422,6 +443,7 @@ export function LocalBotPanel() {
                   className="input"
                   aria-label="网关地址"
                   value={draft.gatewayUrl}
+                  disabled={!isAdmin}
                   onChange={(event) => update("gatewayUrl", event.target.value)}
                   placeholder="wss://api.sgroup.qq.com/websocket"
                 />
@@ -431,6 +453,7 @@ export function LocalBotPanel() {
                   className="input"
                   aria-label="订阅 Intents"
                   value={draft.officialIntents}
+                  disabled={!isAdmin}
                   onChange={(event) =>
                     update("officialIntents", event.target.value)
                   }
@@ -445,6 +468,7 @@ export function LocalBotPanel() {
                   className="input"
                   aria-label="网关地址"
                   value={draft.gatewayUrl}
+                  disabled={!isAdmin}
                   onChange={(event) => update("gatewayUrl", event.target.value)}
                   placeholder="ws://127.0.0.1:3001"
                 />
@@ -455,6 +479,7 @@ export function LocalBotPanel() {
                     className="input"
                     aria-label="基础地址"
                     value={draft.baseUrl}
+                    disabled={!isAdmin}
                     onChange={(event) => update("baseUrl", event.target.value)}
                     placeholder="http://127.0.0.1:5140"
                   />
@@ -473,6 +498,7 @@ export function LocalBotPanel() {
                   type="password"
                   aria-label="访问令牌"
                   value={draft.accessToken}
+                  disabled={!isAdmin}
                   onChange={(event) => update("accessToken", event.target.value)}
                   placeholder={
                     config?.accessTokenConfigured
@@ -488,6 +514,7 @@ export function LocalBotPanel() {
                   className="input"
                   aria-label="自身 QQ 号"
                   value={draft.selfId}
+                  disabled={!isAdmin}
                   onChange={(event) => update("selfId", event.target.value)}
                   placeholder="10001"
                 />
@@ -497,14 +524,15 @@ export function LocalBotPanel() {
         </div>
 
         <Field
-          label="允许操作的仓库"
-          hint="每行一个 owner/repo；留空表示不限制。命令中的仓库必须在此列表内"
+          label="允许操作的仓库（必填）"
+          hint="启用前必须至少填写一个 owner/repo；命令中的仓库必须在此列表内，否则默认拒绝"
         >
           <textarea
             className="input"
             aria-label="允许操作的仓库"
             rows={4}
             value={draft.allowedRepositories}
+            disabled={!isAdmin}
             onChange={(event) =>
               update("allowedRepositories", event.target.value)
             }
@@ -512,10 +540,29 @@ export function LocalBotPanel() {
           />
         </Field>
 
+        <Field
+          label="允许用户"
+          hint="每行一个 QQ 号 / openid / satori user id；留空表示允许该群/会话内任何人（仍受允许仓库限制）。请只把机器人加入可信群"
+        >
+          <textarea
+            className="input"
+            aria-label="允许用户"
+            rows={3}
+            value={draft.allowedUsers}
+            disabled={!isAdmin}
+            onChange={(event) => update("allowedUsers", event.target.value)}
+            placeholder={"10001\nopenid_xxx"}
+          />
+        </Field>
+
         <div className="actions">
-          <button className="btn btn-primary" onClick={save} disabled={saving}>
-            {saving ? "保存中…" : "保存配置"}
-          </button>
+          {isAdmin ? (
+            <button className="btn btn-primary" onClick={save} disabled={saving}>
+              {saving ? "保存中…" : "保存配置"}
+            </button>
+          ) : (
+            <span className="faint">只读：仅管理员可修改机器人配置。</span>
+          )}
         </div>
       </section>
 

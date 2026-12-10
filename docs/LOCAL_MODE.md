@@ -95,6 +95,16 @@ Tauri (Rust)
 | 导出 SARIF、备份/审计页面 | ✅ | ❌ |
 | 部署依赖 | PostgreSQL + Redis + 多个常驻进程 | 单进程 + SQLite，无外部依赖 |
 
+### 机器人权限与安全
+
+本地机器人默认拒绝任何命令，启用前必须显式配置访问范围：
+
+- **允许仓库（必填）**：启用（`PUT /bot/config` 的 `enabled=true` 或 `POST /bot/enable` 的 `start`）时至少要配置一个 `owner/repo`，否则返回 `repositories_required`。命令中的仓库必须命中该列表，否则回复拒绝原因且不入队。
+- **允许用户（`allowedUsers`，可选）**：QQ 号 / openid / satori user id 列表（去重，最多 200 个）。留空表示允许该群/会话内任何人，但仍受允许仓库限制；填写后只有列表内的发送者可以下发命令，其余请求直接拒绝。
+- **可信群**：机器人可创建本地分析 / 审查任务，请只把它加入可信群或私聊，不要把机器人放进公开群。
+- **指令冷却**：同一发送者 + 仓库 + 指令 10 秒内重复请求只回执「操作过于频繁」，不会重复入队。
+- **地址校验**：配置的 `gatewayUrl` / `baseUrl` 不允许内嵌凭据（`//user:pass@` 或 `access_token` / `token` / `password` 查询参数），读取配置时这些参数会脱敏为 `***`；凭据请使用独立的 accessToken / AppSecret 字段（加密存储）。
+
 ## 数据目录与备份
 
 | 环境 | 默认位置 |

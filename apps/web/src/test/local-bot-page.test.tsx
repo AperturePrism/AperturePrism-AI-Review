@@ -24,6 +24,7 @@ const baseConfig: LocalBotConfigView = {
   baseUrl: "",
   selfId: "10001",
   allowedRepositories: [],
+  allowedUsers: [],
   officialAppId: "",
   officialIntents: 33554432,
   accessTokenConfigured: true,
@@ -60,11 +61,22 @@ type Captured = {
 function installFetch(
   config: LocalBotConfigView,
   status: LocalBotStatusView,
+  isAdmin = true,
 ): Captured {
   const captured: Captured = { saved: null, toggled: null };
   fetchMock.mockImplementation(async (input, init) => {
     const path = String(input);
     const method = init?.method ?? "GET";
+    if (path === "/auth/me") {
+      return response({
+        login: "local",
+        displayName: "本地用户",
+        isAdmin,
+        isReadOnly: false,
+        hasPassword: false,
+        authMethod: "bearer",
+      });
+    }
     if (path === "/bot/config" && method === "GET") return response(config);
     if (path === "/bot/status" && method === "GET") return response(status);
     if (path === "/bot/config" && method === "PUT") {
@@ -180,5 +192,23 @@ describe("LocalBotPanel", () => {
       screen.getByRole("button", { name: "停用机器人" }),
     );
     await waitFor(() => expect(captured.toggled).toEqual({ enabled: false }));
+  });
+
+  it("hides write actions for non-admins and shows the default-deny note", async () => {
+    installFetch(baseConfig, baseStatus, false);
+    renderPanel();
+    expect(
+      await screen.findByText(/默认拒绝：启用前必须配置至少一个允许仓库/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "保存配置" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "启用机器人" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "停用机器人" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("允许用户")).toBeDisabled();
   });
 });

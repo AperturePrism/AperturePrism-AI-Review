@@ -54,6 +54,7 @@ describe("local bot config defaults", () => {
     expect(view.gatewayUrl).toBe("");
     expect(view.selfId).toBe("");
     expect(view.allowedRepositories).toEqual([]);
+    expect(view.allowedUsers).toEqual([]);
     expect(view.officialIntents).toBe(DEFAULT_OFFICIAL_INTENTS);
     expect(view.accessTokenConfigured).toBe(false);
     expect(view.officialAppSecretConfigured).toBe(false);
@@ -209,5 +210,84 @@ describe("local bot protocol validation", () => {
     expect(view.protocol).toBe("matrix");
     expect(view.protocolSupported).toBe(false);
     expect(view.unsupportedReason).toContain("matrix");
+  });
+});
+
+describe("local bot authorization config", () => {
+  it("requires at least one allowed repository before enabling", async () => {
+    const client = createDb();
+    await expect(
+      save(client, {
+        protocol: "onebot11",
+        gatewayUrl: "ws://127.0.0.1:3001",
+        enabled: true,
+      }),
+    ).rejects.toMatchObject({ status: 400, reason: "repositories_required" });
+
+    const enabled = await save(client, {
+      protocol: "onebot11",
+      gatewayUrl: "ws://127.0.0.1:3001",
+      allowedRepositories: ["octo/demo"],
+      enabled: true,
+    });
+    expect(enabled.enabled).toBe(true);
+    expect(enabled.allowedRepositories).toEqual(["octo/demo"]);
+  });
+
+  it("parses allowedUsers, trims blanks and deduplicates", async () => {
+    const client = createDb();
+    const view = await save(client, {
+      gatewayUrl: "ws://127.0.0.1:3001",
+      allowedUsers: ["10001", " 10001 ", "", "  ", "20002"],
+    });
+    expect(view.allowedUsers).toEqual(["10001", "20002"]);
+
+    await expect(
+      save(client, { allowedUsers: [10001] }),
+    ).rejects.toMatchObject({ reason: "invalid_allowed_users" });
+    await expect(
+      save(client, {
+        allowedUsers: Array.from({ length: 201 }, (_, index) => `u${index}`),
+      }),
+    ).rejects.toMatchObject({ reason: "too_many_allowed_users" });
+  });
+
+  it("rejects embedded credentials in URLs and redacts them in the view", async () => {
+    const client = createDb();
+    await expect(
+      save(client, { gatewayUrl: "ws://user:pass@127.0.0.1:3001" }),
+    ).rejects.toMatchObject({ status: 400, reason: "invalid_gateway_url" });
+    await expect(
+      save(client, {
+        gatewayUrl: "ws://127.0.0.1:3001?access_token=secret",
+      }),
+    ).rejects.toMatchObject({ reason: "invalid_gateway_url" });
+    await expect(
+      save(client, {
+        baseUrl: "http://127.0.0.1:5140?token=secret",
+      }),
+    ).rejects.toMatchObject({ reason: "invalid_base_url" });
+
+    // 旧数据可能已带 token 查询参数：读取视图必须脱敏。
+    const now = new Date();
+    const insert = client.raw.prepare(
+      "INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)",
+    );
+    insert.run(
+      BOT_SETTING_KEYS.gatewayUrl,
+      "ws://127.0.0.1:3001?access_token=secret",
+      now.getTime(),
+    );
+    insert.run(
+      BOT_SETTING_KEYS.baseUrl,
+      "http://127.0.0.1:5140?password=pw&token=t",
+      now.getTime(),
+    );
+    const view = await readBotConfigView(client.db, env);
+    expect(view.gatewayUrl).toContain("access_token=***");
+    expect(view.gatewayUrl).not.toContain("secret");
+    expect(view.baseUrl).toContain("password=***");
+    expect(view.baseUrl).toContain("token=***");
+    expect(view.baseUrl).not.toContain("pw");
   });
 });

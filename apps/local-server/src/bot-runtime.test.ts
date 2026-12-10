@@ -148,6 +148,7 @@ describe("onebot11 local bot", () => {
       gatewayUrl: "ws://127.0.0.1:3001",
       accessToken: "gateway-secret",
       selfId: "10001",
+      allowedRepositories: ["octo/demo"],
       enabled: true,
     });
 
@@ -203,6 +204,7 @@ describe("onebot11 local bot", () => {
       protocol: "onebot11",
       gatewayUrl: "ws://127.0.0.1:3001",
       selfId: "10001",
+      allowedRepositories: ["octo/demo"],
       enabled: true,
     });
     const sockets: FakeSocket[] = [];
@@ -286,6 +288,7 @@ describe("local bot lifecycle", () => {
     await saveBotConfig(client.db, env, {
       protocol: "onebot11",
       gatewayUrl: "ws://127.0.0.1:3001",
+      allowedRepositories: ["octo/demo"],
       enabled: true,
     });
     const sockets: FakeSocket[] = [];
@@ -337,6 +340,7 @@ describe("official QQ api-v2 local bot", () => {
       officialAppId: "app-123",
       officialAppSecret: "secret-123",
       officialIntents: 33554432,
+      allowedRepositories: ["octo/demo"],
       enabled: true,
     });
   }
@@ -430,6 +434,7 @@ describe("satori and milky local bots", () => {
       gatewayUrl: "ws://127.0.0.1:5140/v1/events",
       baseUrl: "http://127.0.0.1:5140",
       selfId: "10001",
+      allowedRepositories: ["octo/demo"],
       enabled: true,
     });
     const sockets: FakeSocket[] = [];
@@ -480,6 +485,7 @@ describe("satori and milky local bots", () => {
       gatewayUrl: "ws://127.0.0.1:5140/event",
       baseUrl: "http://127.0.0.1:5140",
       selfId: "10001",
+      allowedRepositories: ["octo/demo"],
       enabled: true,
     });
     const sockets: FakeSocket[] = [];
@@ -521,5 +527,183 @@ describe("satori and milky local bots", () => {
     expect(JSON.stringify(fetchMock.mock.calls[0]?.[1]?.body)).toContain(
       "task-42",
     );
+  });
+});
+
+describe("local bot authorization and rate limiting", () => {
+  function oneBotMessage(text: string) {
+    return {
+      post_type: "message",
+      message_type: "group",
+      message_id: 9005,
+      self_id: 10001,
+      user_id: 20002,
+      group_id: 30003,
+      time: 1,
+      message: [
+        { type: "at", data: { qq: "10001" } },
+        { type: "text", data: { text } },
+      ],
+    };
+  }
+
+  function setup() {
+    const sockets: FakeSocket[] = [];
+    const factory = vi.fn<BotSocketFactory>(() => {
+      const fake = createFakeSocket();
+      sockets.push(fake);
+      return fake.socket;
+    });
+    const enqueue = vi.fn(async () => createdTask("issue_analysis"));
+    return { sockets, factory, enqueue };
+  }
+
+  it("rejects a sender outside allowedUsers", async () => {
+    const client = createDb();
+    await saveBotConfig(client.db, env, {
+      protocol: "onebot11",
+      gatewayUrl: "ws://127.0.0.1:3001",
+      selfId: "10001",
+      allowedRepositories: ["octo/demo"],
+      allowedUsers: ["30003"],
+      enabled: true,
+    });
+    const { sockets, factory, enqueue } = setup();
+    const runtime = createRuntime(client, factory, enqueue);
+    await runtime.start();
+    const fake = sockets[0]!;
+    fake.emitOpen();
+    fake.emitMessage(oneBotMessage("/analyze octo/demo#3"));
+    await waitFor(() => fake.sent.length > 0);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(JSON.stringify(fake.sent[0])).toContain("不在允许列表");
+  });
+
+  it("rejects every command when no allowed repository is configured", async () => {
+    const client = createDb();
+    // 模拟历史配置：已启用但没有允许仓库，运行期必须默认拒绝。
+    await setSetting(client.db, BOT_SETTING_KEYS.protocol, "onebot11");
+    await setSetting(
+      client.db,
+      BOT_SETTING_KEYS.gatewayUrl,
+      "ws://127.0.0.1:3001",
+    );
+    await setSetting(client.db, BOT_SETTING_KEYS.selfId, "10001");
+    await setSetting(client.db, BOT_SETTING_KEYS.enabled, "true");
+    const { sockets, factory, enqueue } = setup();
+    const runtime = createRuntime(client, factory, enqueue);
+    await runtime.start();
+    const fake = sockets[0]!;
+    fake.emitOpen();
+    fake.emitMessage(oneBotMessage("/analyze octo/demo#3"));
+    await waitFor(() => fake.sent.length > 0);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(JSON.stringify(fake.sent[0])).toContain("未配置允许仓库");
+  });
+
+  it("rate-limits the same sender, repository and command for 10 seconds", async () => {
+    const client = createDb();
+    await saveBotConfig(client.db, env, {
+      protocol: "onebot11",
+      gatewayUrl: "ws://127.0.0.1:3001",
+      selfId: "10001",
+      allowedRepositories: ["octo/demo"],
+      enabled: true,
+    });
+    const { sockets, factory, enqueue } = setup();
+    const runtime = createRuntime(client, factory, enqueue);
+    await runtime.start();
+    const fake = sockets[0]!;
+    fake.emitOpen();
+    fake.emitMessage(oneBotMessage("/analyze octo/demo#3"));
+    fake.emitMessage(oneBotMessage("/analyze octo/demo#3"));
+    await waitFor(
+      () =>
+        fake.sent.some((entry) =>
+          JSON.stringify(entry).includes("操作过于频繁"),
+        ),
+    );
+    expect(enqueue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("local bot HTTP timeouts", () => {
+  it("sends every HTTP request with an AbortSignal timeout", async () => {
+    const client = createDb();
+    await saveBotConfig(client.db, env, {
+      protocol: "satori",
+      gatewayUrl: "ws://127.0.0.1:5140/v1/events",
+      baseUrl: "http://127.0.0.1:5140",
+      selfId: "10001",
+      allowedRepositories: ["octo/demo"],
+      enabled: true,
+    });
+    const sockets: FakeSocket[] = [];
+    const factory = vi.fn<BotSocketFactory>(() => {
+      const fake = createFakeSocket();
+      sockets.push(fake);
+      return fake.socket;
+    });
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      jsonResponse({ id: "s1" }),
+    );
+    const runtime = createRuntime(
+      client,
+      factory,
+      vi.fn(async () => createdTask("issue_analysis")),
+      fetchMock,
+    );
+    await runtime.start();
+    sockets[0]!.emitOpen();
+    sockets[0]!.emitMessage({
+      type: "message-created",
+      self_id: "10001",
+      channel: { id: "c1", type: "GROUP" },
+      user: { id: "u1" },
+      message: {
+        id: "m1",
+        user_id: "u1",
+        content: [
+          { type: "at", attrs: { id: "10001" } },
+          { type: "text", children: [" /analyze octo/demo#3"] },
+        ],
+      },
+      timestamp: Date.now(),
+    });
+    await waitFor(() => fetchMock.mock.calls.length > 0);
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("enters the reconnecting flow when the token request times out", async () => {
+    const client = createDb();
+    await saveBotConfig(client.db, env, {
+      protocol: "officialqq",
+      gatewayUrl: "wss://api.sgroup.qq.com/websocket",
+      officialAppId: "app-123",
+      officialAppSecret: "secret-123",
+      officialIntents: 33554432,
+      allowedRepositories: ["octo/demo"],
+      enabled: true,
+    });
+    const factory = vi.fn<BotSocketFactory>(() => createFakeSocket().socket);
+    const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      const error = new Error("The operation was aborted due to timeout");
+      error.name = "TimeoutError";
+      throw error;
+    });
+    const runtime = createRuntime(
+      client,
+      factory,
+      vi.fn(async () => createdTask("issue_analysis")),
+      fetchMock,
+    );
+    await runtime.start();
+    await waitFor(() => fetchMock.mock.calls.length > 0);
+    const status = await runtime.status();
+    expect(status.lastError).toBe("official_token_failed");
+    expect(status.connected).toBe(false);
+    expect(status.reconnecting || status.state === "connecting").toBe(true);
+    expect(status.reconnects).toBeGreaterThanOrEqual(1);
   });
 });

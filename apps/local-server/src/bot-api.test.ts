@@ -41,6 +41,7 @@ const stubConfig = {
   baseUrl: "",
   selfId: "",
   allowedRepositories: [],
+  allowedUsers: [],
   officialAppId: "",
   officialIntents: 33554432,
   accessTokenConfigured: false,
@@ -246,6 +247,70 @@ describe("local bot end-to-end config", () => {
     expect(unsupported.status).toBe(400);
     expect(((await unsupported.json()) as { reason: string }).reason).toBe(
       "unsupported_protocol",
+    );
+  });
+
+  it("requires allowed repositories to enable and dedupes allowedUsers", async () => {
+    dir = mkdtempSync(join(tmpdir(), "aprism-bot-api-"));
+    const env: NodeJS.ProcessEnv = {
+      CREDENTIAL_MASTER_KEY: Buffer.alloc(32, 7).toString("base64"),
+    };
+    runtime = createLocalRuntime({ dataDir: dir, env });
+    server = createLocalServer(
+      { host: "127.0.0.1", port: 0, dataDir: dir, token: TOKEN },
+      runtime,
+    );
+    const { port } = await server.start();
+    const base = `http://127.0.0.1:${port}`;
+
+    await fetch(`${base}/bot/config`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ gatewayUrl: "ws://127.0.0.1:3001" }),
+    });
+
+    const enable = await fetch(`${base}/bot/enable`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action: "start" }),
+    });
+    expect(enable.status).toBe(400);
+    expect(((await enable.json()) as { reason: string }).reason).toBe(
+      "repositories_required",
+    );
+
+    const saved = await fetch(`${base}/bot/config`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        allowedUsers: ["10001", " 10001 ", "", "20002"],
+      }),
+    });
+    expect(saved.status).toBe(200);
+    expect(
+      ((await saved.json()) as { allowedUsers: string[] }).allowedUsers,
+    ).toEqual(["10001", "20002"]);
+
+    const userinfo = await fetch(`${base}/bot/config`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ gatewayUrl: "ws://user:pass@127.0.0.1:3001" }),
+    });
+    expect(userinfo.status).toBe(400);
+    expect(((await userinfo.json()) as { reason: string }).reason).toBe(
+      "invalid_gateway_url",
+    );
+
+    const tokenParam = await fetch(`${base}/bot/config`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        gatewayUrl: "ws://127.0.0.1:3001?access_token=secret",
+      }),
+    });
+    expect(tokenParam.status).toBe(400);
+    expect(((await tokenParam.json()) as { reason: string }).reason).toBe(
+      "invalid_gateway_url",
     );
   });
 });
