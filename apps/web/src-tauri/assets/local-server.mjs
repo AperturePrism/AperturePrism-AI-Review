@@ -10142,6 +10142,7 @@ var SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1e3;
 var LOGIN_TTL_CAP_MS = 15 * 60 * 1e3;
 var MAX_PENDING_LOGINS = 20;
 var SEEN_UPDATE_INTERVAL_MS = 6e4;
+var GITHUB_TIMEOUT_MS = 15e3;
 var DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 function hashToken(token) {
   return createHash("sha256").update(token).digest("hex");
@@ -10178,6 +10179,7 @@ function createAccountService(options) {
     try {
       response = await fetchImpl(url, {
         ...init,
+        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
         headers: { accept: "application/json", ...init.headers ?? {} }
       });
     } catch {
