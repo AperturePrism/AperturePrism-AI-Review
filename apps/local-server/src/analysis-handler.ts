@@ -603,8 +603,7 @@ async function runPrReview(
 
   const repoMemory = await readRepoMemory(options, payload.repositoryFullName);
   const system = buildPrSystemPrompt();
-  const user = buildPrUserPrompt({
-    repoMemory,
+  const promptInput = {
     repositoryFullName: payload.repositoryFullName,
     number: pullRequest.number,
     title: pullRequest.title,
@@ -612,13 +611,23 @@ async function runPrReview(
     headRef: pullRequest.headRef,
     files: parseDiffFiles(diff),
     diff,
-  });
+  };
+  const user = buildPrUserPrompt({ ...promptInput, repoMemory });
+  // 专家团队单独接收仓库记忆，避免把记忆混进 diff 上下文和技能选择。
+  const userWithoutMemory = buildPrUserPrompt(promptInput);
 
   // 专家团队开启时先走多专家流程；没能产出合法结果就回落到单模型审查。
   let teamReview: PrReviewResult | null = null;
   if (await isExpertTeamEnabled(options.db)) {
     try {
-      teamReview = await reviewWithExpertTeam(model, { rendered: user }, signal);
+      teamReview = await reviewWithExpertTeam(
+        model,
+        {
+          rendered: userWithoutMemory,
+          ...(repoMemory ? { repoMemory } : {}),
+        },
+        signal,
+      );
     } catch (error) {
       if (signal.aborted) throw error;
       options.logger?.error("[local-analysis] expert team failed, falling back", {
