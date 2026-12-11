@@ -41,7 +41,12 @@ async function fetchReleases() {
     page += 1;
   }
   if (all.length === 0) throw new Error("未获取到任何 release");
-  return all;
+  // 草稿 Release 没有 published_at，也不该出现在公开页面上：tauri-action 在手动触发时
+  // 会用 app-v<run_number> 兜底建草稿，不过滤的话它会被当成「当前最新」，日期显示成
+  // 1970-01-01，正文为空还会显示「0 项」。
+  const published = all.filter((release) => release.draft !== true);
+  if (published.length === 0) throw new Error("未获取到任何已发布的 release");
+  return published;
 }
 
 /** UTC ISO → 北京时间字符串。 */
