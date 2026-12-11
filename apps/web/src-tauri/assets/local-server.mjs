@@ -47,11 +47,11 @@ function resolveLocalServerConfig(env = process.env) {
 }
 function parsePort(raw) {
   if (raw === void 0 || raw.trim() === "") return DEFAULT_LOCAL_SERVER_PORT;
-  const trimmed = raw.trim();
-  if (!/^\d+$/.test(trimmed)) {
+  const trimmed2 = raw.trim();
+  if (!/^\d+$/.test(trimmed2)) {
     throw new Error(`invalid local server port: ${raw}`);
   }
-  const port = Number(trimmed);
+  const port = Number(trimmed2);
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error(`invalid local server port: ${raw}`);
   }
@@ -63,11 +63,11 @@ function parseDataDir(raw) {
 }
 function parseInterval(name, raw, fallback) {
   if (raw === void 0 || raw.trim() === "") return fallback;
-  const trimmed = raw.trim();
-  if (!/^\d+$/.test(trimmed)) {
+  const trimmed2 = raw.trim();
+  if (!/^\d+$/.test(trimmed2)) {
     throw new Error(`invalid ${name}: ${raw}`);
   }
-  const value = Number(trimmed);
+  const value = Number(trimmed2);
   if (!Number.isSafeInteger(value) || value <= 0) {
     throw new Error(`invalid ${name}: ${raw}`);
   }
@@ -7751,12 +7751,12 @@ for (const [address, prefix] of [
 // apps/local-server/src/local-store.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
 function splitRepositoryFullName(fullName) {
-  const trimmed = fullName.trim();
-  const separator = trimmed.indexOf("/");
-  if (separator <= 0 || separator === trimmed.length - 1) return null;
+  const trimmed2 = fullName.trim();
+  const separator = trimmed2.indexOf("/");
+  if (separator <= 0 || separator === trimmed2.length - 1) return null;
   return {
-    owner: trimmed.slice(0, separator),
-    name: trimmed.slice(separator + 1)
+    owner: trimmed2.slice(0, separator),
+    name: trimmed2.slice(separator + 1)
   };
 }
 async function findRepositoryByFullName(db, fullName) {
@@ -7915,6 +7915,9 @@ async function setSetting(db, key, value) {
     target: systemSettings.key,
     set: { value, updatedAt: /* @__PURE__ */ new Date() }
   });
+}
+async function removeSetting(db, key) {
+  await db.delete(systemSettings).where(eq(systemSettings.key, key));
 }
 async function listSettingValues(db, keys) {
   if (keys.length === 0) return /* @__PURE__ */ new Map();
@@ -8170,14 +8173,14 @@ ${input2.diff.slice(-6e4)}` : input2.diff;
   ].join("\n");
 }
 function extractJson(text2) {
-  const trimmed = text2.trim();
-  if (trimmed.startsWith("{") && trimmed.endsWith("}")) return trimmed;
-  const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const trimmed2 = text2.trim();
+  if (trimmed2.startsWith("{") && trimmed2.endsWith("}")) return trimmed2;
+  const fence = trimmed2.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence?.[1]) return fence[1].trim();
-  const start = trimmed.indexOf("{");
-  const end = trimmed.lastIndexOf("}");
-  if (start !== -1 && end > start) return trimmed.slice(start, end + 1);
-  return trimmed;
+  const start = trimmed2.indexOf("{");
+  const end = trimmed2.lastIndexOf("}");
+  if (start !== -1 && end > start) return trimmed2.slice(start, end + 1);
+  return trimmed2;
 }
 function objectValue(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
@@ -11428,16 +11431,1303 @@ async function saveSetting(db, body) {
   return { status: "ok", key, rotated: false };
 }
 
-// apps/local-server/src/runtime.ts
-var WORKER_NAMES = [
-  "analysis",
-  "scan",
-  "index"
+// apps/local-server/src/bot-config.ts
+var BOT_PROTOCOLS = [
+  "onebot11",
+  "officialqq",
+  "satori",
+  "milky"
 ];
-var ANALYSIS_WORKER_ID = "analysis";
-var DEFAULT_LEASE_MS = 3e5;
-var DEFAULT_HEARTBEAT_MS = 2e4;
-var DEFAULT_RETRY_BACKOFF_MS = 3e4;
+var BOT_SETTING_KEYS = {
+  protocol: "qq_bot.protocol",
+  enabled: "qq_bot.enabled",
+  gatewayUrl: "qq_bot.gateway_url",
+  baseUrl: "qq_bot.base_url",
+  accessToken: "qq_bot.access_token",
+  selfId: "qq_bot.self_id",
+  allowedRepositories: "qq_bot.allowed_repositories",
+  allowedUsers: "qq_bot.allowed_users",
+  officialAppId: "qq_bot.official_app_id",
+  officialAppSecret: "qq_bot.official_app_secret",
+  officialIntents: "qq_bot.official_intents"
+};
+var SETTING_KEYS = Object.values(BOT_SETTING_KEYS);
+var DEFAULT_OFFICIAL_INTENTS = 1 << 25;
+var DEFAULT_OFFICIAL_GATEWAY = "wss://api.sgroup.qq.com/websocket";
+var MAX_TOKEN_LENGTH = 1024;
+var MAX_APP_SECRET_LENGTH = 256;
+var MAX_APP_ID_LENGTH = 128;
+var MAX_REPOSITORY_FULL_NAME = 202;
+var MAX_REPOSITORIES = 50;
+var MAX_ALLOWED_USERS = 200;
+var MAX_ALLOWED_USER_ID = 128;
+var REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+var SENSITIVE_QUERY_KEYS = ["access_token", "token", "password"];
+function protocolSupport(protocol4) {
+  if (BOT_PROTOCOLS.includes(protocol4)) {
+    return { supported: true, reason: null };
+  }
+  return {
+    supported: false,
+    reason: `\u672C\u5730\u6A21\u5F0F\u4E0D\u652F\u6301\u534F\u8BAE\u300C${protocol4}\u300D\uFF0C\u53EF\u9009\uFF1A${BOT_PROTOCOLS.join(", ")}`
+  };
+}
+function trimmed(value) {
+  return value === void 0 ? "" : value.trim();
+}
+function isProtocol(value) {
+  return BOT_PROTOCOLS.includes(value);
+}
+function openSecret(sealed, env) {
+  const value = trimmed(sealed);
+  if (value.length === 0) return "";
+  const masterKey = trimmed(env.CREDENTIAL_MASTER_KEY);
+  if (masterKey.length === 0) return "";
+  try {
+    return createCredentialCipher(masterKey).open(value);
+  } catch {
+    return "";
+  }
+}
+function sealSecret(secret, env) {
+  const masterKey = trimmed(env.CREDENTIAL_MASTER_KEY);
+  if (masterKey.length === 0) {
+    throw new LocalApiError(400, "master_key_missing");
+  }
+  return createCredentialCipher(masterKey).seal(secret);
+}
+function parseAllowedRepositories(raw) {
+  return parseStoredList(raw);
+}
+function parseAllowedUsers(raw) {
+  return parseStoredList(raw);
+}
+function parseStoredList(raw) {
+  if (raw === void 0 || raw.trim().length === 0) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const items = parsed.filter((item) => typeof item === "string").map((item) => item.trim()).filter((item) => item.length > 0);
+    return [...new Set(items)];
+  } catch {
+    return [];
+  }
+}
+function parseIntent(raw) {
+  const value = trimmed(raw);
+  if (!/^\d+$/.test(value)) return DEFAULT_OFFICIAL_INTENTS;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_OFFICIAL_INTENTS;
+}
+function redactBotUrl(value) {
+  if (value.length === 0) return value;
+  try {
+    const parsed = new URL(value);
+    let changed = false;
+    for (const key of new Set(parsed.searchParams.keys())) {
+      if (isSensitiveQueryKey(key)) {
+        parsed.searchParams.set(key, "***");
+        changed = true;
+      }
+    }
+    return changed ? parsed.toString() : value;
+  } catch {
+    return value;
+  }
+}
+function isSensitiveQueryKey(key) {
+  return SENSITIVE_QUERY_KEYS.includes(
+    key.toLowerCase()
+  );
+}
+function assertNoEmbeddedCredentials(value, reason) {
+  try {
+    const parsed = new URL(value);
+    if (parsed.username.length > 0 || parsed.password.length > 0) {
+      throw new LocalApiError(400, reason);
+    }
+    for (const key of parsed.searchParams.keys()) {
+      if (isSensitiveQueryKey(key)) {
+        throw new LocalApiError(400, reason);
+      }
+    }
+  } catch (error62) {
+    if (error62 instanceof LocalApiError) throw error62;
+    throw new LocalApiError(400, reason);
+  }
+}
+async function readBotConfig(db, env = process.env) {
+  const values = await listSettingValues(db, SETTING_KEYS);
+  const rawProtocol = trimmed(values.get(BOT_SETTING_KEYS.protocol));
+  const protocol4 = isProtocol(rawProtocol) ? rawProtocol : "onebot11";
+  const rawGateway = trimmed(values.get(BOT_SETTING_KEYS.gatewayUrl));
+  return {
+    protocol: protocol4,
+    enabled: trimmed(values.get(BOT_SETTING_KEYS.enabled)) === "true",
+    gatewayUrl: rawGateway.length > 0 || protocol4 !== "officialqq" ? rawGateway : DEFAULT_OFFICIAL_GATEWAY,
+    baseUrl: trimmed(values.get(BOT_SETTING_KEYS.baseUrl)),
+    accessToken: openSecret(values.get(BOT_SETTING_KEYS.accessToken), env),
+    selfId: trimmed(values.get(BOT_SETTING_KEYS.selfId)),
+    allowedRepositories: parseAllowedRepositories(
+      values.get(BOT_SETTING_KEYS.allowedRepositories)
+    ),
+    allowedUsers: parseAllowedUsers(values.get(BOT_SETTING_KEYS.allowedUsers)),
+    officialAppId: trimmed(values.get(BOT_SETTING_KEYS.officialAppId)),
+    officialAppSecret: openSecret(
+      values.get(BOT_SETTING_KEYS.officialAppSecret),
+      env
+    ),
+    officialIntents: parseIntent(
+      values.get(BOT_SETTING_KEYS.officialIntents)
+    )
+  };
+}
+async function readBotConfigView(db, env = process.env) {
+  const values = await listSettingValues(db, SETTING_KEYS);
+  const config2 = await readBotConfig(db, env);
+  const support = protocolSupport(
+    trimmed(values.get(BOT_SETTING_KEYS.protocol)) || config2.protocol
+  );
+  return {
+    protocol: trimmed(values.get(BOT_SETTING_KEYS.protocol)) || config2.protocol,
+    protocolSupported: support.supported,
+    unsupportedReason: support.reason,
+    supportedProtocols: BOT_PROTOCOLS,
+    enabled: config2.enabled,
+    gatewayUrl: redactBotUrl(config2.gatewayUrl),
+    baseUrl: redactBotUrl(config2.baseUrl),
+    selfId: config2.selfId,
+    allowedRepositories: config2.allowedRepositories,
+    allowedUsers: config2.allowedUsers,
+    officialAppId: config2.officialAppId,
+    officialIntents: config2.officialIntents,
+    accessTokenConfigured: trimmed(values.get(BOT_SETTING_KEYS.accessToken)).length > 0,
+    officialAppSecretConfigured: trimmed(values.get(BOT_SETTING_KEYS.officialAppSecret)).length > 0
+  };
+}
+function requireString(value, field) {
+  if (typeof value !== "string") {
+    throw new LocalApiError(400, "invalid_field", `${field} must be a string`);
+  }
+  return value.trim();
+}
+function validateWebSocketUrl(value) {
+  if (!/^wss?:\/\//i.test(value)) {
+    throw new LocalApiError(400, "invalid_gateway_url");
+  }
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") {
+      throw new Error("bad scheme");
+    }
+    assertNoEmbeddedCredentials(value, "invalid_gateway_url");
+    return value;
+  } catch {
+    throw new LocalApiError(400, "invalid_gateway_url");
+  }
+}
+function validateHttpUrl(value) {
+  if (!/^https?:\/\//i.test(value)) {
+    throw new LocalApiError(400, "invalid_base_url");
+  }
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("bad scheme");
+    }
+    assertNoEmbeddedCredentials(value, "invalid_base_url");
+    return value.replace(/\/+$/, "");
+  } catch {
+    throw new LocalApiError(400, "invalid_base_url");
+  }
+}
+function parseRepositories(value) {
+  if (!Array.isArray(value)) {
+    throw new LocalApiError(400, "invalid_repositories");
+  }
+  const result = [];
+  for (const item of value) {
+    if (typeof item !== "string") {
+      throw new LocalApiError(400, "invalid_repositories");
+    }
+    const fullName = item.trim();
+    if (fullName.length === 0) continue;
+    if (fullName.length > MAX_REPOSITORY_FULL_NAME || !REPOSITORY_PATTERN.test(fullName)) {
+      throw new LocalApiError(400, "invalid_repositories", fullName);
+    }
+    result.push(fullName);
+  }
+  if (result.length > MAX_REPOSITORIES) {
+    throw new LocalApiError(400, "too_many_repositories");
+  }
+  return [...new Set(result)];
+}
+function parseAllowedUsersInput(value) {
+  if (!Array.isArray(value)) {
+    throw new LocalApiError(400, "invalid_allowed_users");
+  }
+  const result = [];
+  for (const item of value) {
+    if (typeof item !== "string") {
+      throw new LocalApiError(400, "invalid_allowed_users");
+    }
+    const userId = item.trim();
+    if (userId.length === 0) continue;
+    if (userId.length > MAX_ALLOWED_USER_ID) {
+      throw new LocalApiError(400, "invalid_allowed_users", userId);
+    }
+    result.push(userId);
+  }
+  if (result.length > MAX_ALLOWED_USERS) {
+    throw new LocalApiError(400, "too_many_allowed_users");
+  }
+  return [...new Set(result)];
+}
+function parseSelfId(value) {
+  const selfId = requireString(value, "selfId");
+  if (selfId.length === 0) return "";
+  if (!/^\d{3,20}$/.test(selfId)) {
+    throw new LocalApiError(400, "invalid_self_id");
+  }
+  return selfId;
+}
+function parseAppId(value) {
+  const appId = requireString(value, "officialAppId");
+  if (appId.length > MAX_APP_ID_LENGTH) {
+    throw new LocalApiError(400, "invalid_official_app_id");
+  }
+  return appId;
+}
+function parseIntentValue(value) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+    throw new LocalApiError(400, "invalid_official_intents");
+  }
+  return value;
+}
+async function saveBotConfig(db, env, body) {
+  const existing = await readBotConfig(db, env);
+  const stored = await listSettingValues(db, SETTING_KEYS);
+  let protocol4 = existing.protocol;
+  if (body.protocol !== void 0) {
+    if (typeof body.protocol !== "string" || !isProtocol(body.protocol)) {
+      throw new LocalApiError(
+        400,
+        "unsupported_protocol",
+        `\u672C\u5730\u6A21\u5F0F\u652F\u6301\uFF1A${BOT_PROTOCOLS.join(", ")}`
+      );
+    }
+    protocol4 = body.protocol;
+  }
+  let enabled = existing.enabled;
+  if (body.enabled !== void 0) {
+    if (typeof body.enabled !== "boolean") {
+      throw new LocalApiError(400, "invalid_enabled");
+    }
+    enabled = body.enabled;
+  }
+  let gatewayUrl = existing.gatewayUrl;
+  if (body.gatewayUrl !== void 0) {
+    const incoming = requireString(body.gatewayUrl, "gatewayUrl");
+    if (incoming.length === 0) gatewayUrl = "";
+    else if (incoming.includes("***")) gatewayUrl = existing.gatewayUrl;
+    else gatewayUrl = validateWebSocketUrl(incoming);
+  }
+  let baseUrl = existing.baseUrl;
+  if (body.baseUrl !== void 0) {
+    const incoming = requireString(body.baseUrl, "baseUrl");
+    if (incoming.length === 0) baseUrl = "";
+    else if (incoming.includes("***")) baseUrl = existing.baseUrl;
+    else baseUrl = validateHttpUrl(incoming);
+  }
+  let selfId = existing.selfId;
+  if (body.selfId !== void 0) selfId = parseSelfId(body.selfId);
+  let allowedRepositories = existing.allowedRepositories;
+  if (body.allowedRepositories !== void 0) {
+    allowedRepositories = parseRepositories(body.allowedRepositories);
+  }
+  let allowedUsers = existing.allowedUsers;
+  if (body.allowedUsers !== void 0) {
+    allowedUsers = parseAllowedUsersInput(body.allowedUsers);
+  }
+  let officialAppId = existing.officialAppId;
+  if (body.officialAppId !== void 0) {
+    officialAppId = parseAppId(body.officialAppId);
+  }
+  let officialIntents = existing.officialIntents;
+  if (body.officialIntents !== void 0) {
+    officialIntents = parseIntentValue(body.officialIntents);
+  }
+  if (protocol4 === "officialqq" && gatewayUrl.length === 0) {
+    gatewayUrl = DEFAULT_OFFICIAL_GATEWAY;
+  }
+  if (body.accessToken !== void 0) {
+    if (body.accessToken === null) {
+      await removeSetting(db, BOT_SETTING_KEYS.accessToken);
+    } else if (typeof body.accessToken !== "string") {
+      throw new LocalApiError(400, "invalid_access_token");
+    } else if (body.accessToken.trim().length > 0) {
+      const token = body.accessToken.trim();
+      if (token.length > MAX_TOKEN_LENGTH) {
+        throw new LocalApiError(400, "access_token_too_long");
+      }
+      await setSetting(
+        db,
+        BOT_SETTING_KEYS.accessToken,
+        sealSecret(token, env)
+      );
+    }
+  }
+  if (body.officialAppSecret !== void 0) {
+    if (body.officialAppSecret === null) {
+      await removeSetting(db, BOT_SETTING_KEYS.officialAppSecret);
+    } else if (typeof body.officialAppSecret !== "string") {
+      throw new LocalApiError(400, "invalid_official_app_secret");
+    } else if (body.officialAppSecret.trim().length > 0) {
+      const secret = body.officialAppSecret.trim();
+      if (secret.length > MAX_APP_SECRET_LENGTH) {
+        throw new LocalApiError(400, "official_app_secret_too_long");
+      }
+      await setSetting(
+        db,
+        BOT_SETTING_KEYS.officialAppSecret,
+        sealSecret(secret, env)
+      );
+    }
+  }
+  if (enabled) {
+    if (gatewayUrl.length === 0) {
+      throw new LocalApiError(400, "gateway_required");
+    }
+    if ((protocol4 === "satori" || protocol4 === "milky") && baseUrl.length === 0) {
+      throw new LocalApiError(400, "base_url_required");
+    }
+    if (protocol4 === "officialqq") {
+      if (officialAppId.length === 0) {
+        throw new LocalApiError(400, "official_app_id_required");
+      }
+      const incomingSecret = typeof body.officialAppSecret === "string" && body.officialAppSecret.trim().length > 0;
+      const hasSecret = body.officialAppSecret === null ? false : incomingSecret || trimmed(stored.get(BOT_SETTING_KEYS.officialAppSecret)).length > 0;
+      if (!hasSecret) {
+        throw new LocalApiError(400, "official_app_secret_required");
+      }
+    }
+    if (allowedRepositories.length === 0) {
+      throw new LocalApiError(400, "repositories_required");
+    }
+  }
+  await setSetting(db, BOT_SETTING_KEYS.protocol, protocol4);
+  await setSetting(db, BOT_SETTING_KEYS.enabled, enabled ? "true" : "false");
+  await setSetting(db, BOT_SETTING_KEYS.gatewayUrl, gatewayUrl);
+  await setSetting(db, BOT_SETTING_KEYS.baseUrl, baseUrl);
+  await setSetting(db, BOT_SETTING_KEYS.selfId, selfId);
+  await setSetting(
+    db,
+    BOT_SETTING_KEYS.allowedRepositories,
+    JSON.stringify(allowedRepositories)
+  );
+  await setSetting(
+    db,
+    BOT_SETTING_KEYS.allowedUsers,
+    JSON.stringify(allowedUsers)
+  );
+  await setSetting(db, BOT_SETTING_KEYS.officialAppId, officialAppId);
+  await setSetting(
+    db,
+    BOT_SETTING_KEYS.officialIntents,
+    String(officialIntents)
+  );
+  return readBotConfigView(db, env);
+}
+
+// apps/local-server/src/bot-command.ts
+var REPOSITORY_REFERENCE = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)#(\d+)$/;
+var GITHUB_REFERENCE = /github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/(?:issues|pull)\/(\d+)/i;
+function firstMeaningfulLine(text2) {
+  let inFence = false;
+  for (const rawLine of text2.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.startsWith("```")) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    if (line.length === 0 || line.startsWith(">")) continue;
+    return line;
+  }
+  return "";
+}
+function parseTarget(argument) {
+  const trimmed2 = argument.trim();
+  const direct = REPOSITORY_REFERENCE.exec(trimmed2);
+  if (direct) {
+    const number4 = Number(direct[3]);
+    if (Number.isSafeInteger(number4) && number4 > 0) {
+      return {
+        repositoryFullName: `${direct[1]}/${direct[2]}`,
+        number: number4
+      };
+    }
+    return null;
+  }
+  const url2 = GITHUB_REFERENCE.exec(trimmed2);
+  if (url2) {
+    const number4 = Number(url2[3]);
+    if (Number.isSafeInteger(number4) && number4 > 0) {
+      return {
+        repositoryFullName: `${url2[1]}/${url2[2]}`,
+        number: number4
+      };
+    }
+  }
+  return null;
+}
+function parseLocalBotCommand(input2) {
+  const line = firstMeaningfulLine(input2.text);
+  if (line.length === 0) return null;
+  let body = line;
+  const prefixMatch = /^\/apertureprism(?:\s+|$)/i.exec(line);
+  if (prefixMatch) {
+    body = line.slice(prefixMatch[0].length).trim();
+  } else if (!line.startsWith("/")) {
+    return null;
+  } else if (!input2.addressed && input2.scene === "group") {
+    return null;
+  }
+  if (body.length === 0) return { kind: "help" };
+  const [rawName, ...rest] = body.split(/\s+/);
+  const name = (rawName ?? "").replace(/^\/+/, "").toLowerCase();
+  if (name === "help" || name === "prism") return { kind: "help" };
+  if (name !== "analyze" && name !== "review") {
+    return { kind: "invalid", reason: "unknown_command" };
+  }
+  const target = parseTarget(rest.join(" "));
+  if (!target) return { kind: "invalid", reason: "usage" };
+  return {
+    kind: name,
+    repositoryFullName: target.repositoryFullName,
+    number: target.number
+  };
+}
+function botHelpText() {
+  return [
+    "AperturePrism \u672C\u5730\u673A\u5668\u4EBA\u53EF\u7528\u547D\u4EE4\uFF1A",
+    "  /analyze owner/repo#123  \u5206\u6790\u4E00\u4E2A GitHub Issue",
+    "  /review owner/repo#123   \u5BA1\u67E5\u4E00\u4E2A GitHub Pull Request",
+    "  /help                    \u663E\u793A\u672C\u5E2E\u52A9",
+    "",
+    "\u7FA4\u804A\u9700 @ \u673A\u5668\u4EBA\u6216\u4F7F\u7528 /apertureprism \u524D\u7F00\uFF0C\u4F8B\u5982\uFF1A",
+    "  @\u673A\u5668\u4EBA /analyze octo/demo#3",
+    "  /apertureprism /review octo/demo#7"
+  ].join("\n");
+}
+function botUsageText() {
+  return [
+    "\u547D\u4EE4\u683C\u5F0F\u4E0D\u6B63\u786E\u3002",
+    "\u7528\u6CD5\uFF1A/analyze owner/repo#123 \u6216 /review owner/repo#123",
+    "\u4E5F\u53EF\u4EE5\u76F4\u63A5\u7C98\u8D34 GitHub Issue / PR \u94FE\u63A5\u3002"
+  ].join("\n");
+}
+function stripMentionMarkers(text2) {
+  return text2.replace(/<@!?\d+>/g, " ").trim();
+}
+
+// packages/channel-adapters/src/segments.ts
+function segmentObject(value) {
+  if (typeof value !== "object" || value === null) return null;
+  const entry = value;
+  if (typeof entry.type !== "string") return null;
+  const data = typeof entry.data === "object" && entry.data !== null ? entry.data : {};
+  return { type: entry.type, data };
+}
+function textValue(entry) {
+  const text2 = entry.data?.text;
+  return typeof text2 === "string" ? text2 : "";
+}
+function segmentsToText(segments) {
+  if (!Array.isArray(segments)) return "";
+  const parts = [];
+  for (const value of segments) {
+    const entry = segmentObject(value);
+    if (!entry) continue;
+    if (entry.type === "text") {
+      parts.push(textValue(entry));
+    } else if (entry.type === "at") {
+      continue;
+    }
+  }
+  return parts.join("").trim();
+}
+function textToSegments(text2) {
+  if (text2.length === 0) return [];
+  return [{ type: "text", data: { text: text2 } }];
+}
+
+// packages/channel-adapters/src/milky.ts
+var protocol = "milky";
+var messageIdPrefix = `milk`;
+function numberValue2(value) {
+  return typeof value === "number" || typeof value === "string" ? Number(value) : null;
+}
+function objectValue2(value) {
+  return typeof value === "object" && value !== null ? value : {};
+}
+function normalizeMilkyMessage(raw) {
+  const envelope = objectValue2(raw);
+  const data = objectValue2(envelope.data);
+  if (envelope.event_type !== "message_receive") return null;
+  const sceneValue = typeof data.message_scene === "string" ? data.message_scene : void 0;
+  const scene = sceneValue === "group" ? "group" : sceneValue === "temp" ? "temp" : "private";
+  const peerId = numberValue2(data.peer_id);
+  const senderId = numberValue2(data.sender_id);
+  const messageSeq = numberValue2(data.message_seq);
+  const selfId = numberValue2(envelope.self_id);
+  const time3 = numberValue2(envelope.time) ?? 0;
+  if (peerId === null || senderId === null || messageSeq === null || selfId === null)
+    return null;
+  const body = segmentsToText(
+    Array.isArray(data.message) ? data.message : void 0
+  );
+  if (body.length === 0) return null;
+  return {
+    protocol,
+    scene,
+    peerId: String(peerId),
+    senderId: String(senderId),
+    messageId: `${messageIdPrefix}:${scene}:${peerId}:${messageSeq}`,
+    body,
+    selfId: String(selfId),
+    time: time3
+  };
+}
+function milkySendPayload(input2) {
+  const message = textToSegments(input2.text);
+  if (input2.scene === "group") {
+    return {
+      action: "send_group_msg",
+      params: { group_id: Number(input2.peerId), message }
+    };
+  }
+  return {
+    action: "send_private_msg",
+    params: { user_id: Number(input2.peerId), message }
+  };
+}
+
+// packages/channel-adapters/src/onebot.ts
+var protocol2 = "onebot11";
+var messageIdPrefix2 = `ob11`;
+function numberString(value) {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && !/^-?\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+function objectValue3(value) {
+  return typeof value === "object" && value !== null ? value : {};
+}
+function normalizeOneBotMessage(raw) {
+  const event = objectValue3(raw);
+  if (event.post_type !== "message") return null;
+  const messageType = event.message_type;
+  const scene = messageType === "group" ? "group" : messageType === "private" ? "private" : null;
+  if (!scene) return null;
+  const messageId = numberString(event.message_id);
+  const selfId = numberString(event.self_id);
+  const senderId = numberString(event.user_id);
+  const peerId = scene === "group" ? numberString(event.group_id) : senderId;
+  if (messageId === null || selfId === null || senderId === null || peerId === null)
+    return null;
+  const body = segmentsToText(
+    Array.isArray(event.message) ? event.message : void 0
+  );
+  if (body.length === 0) return null;
+  return {
+    protocol: protocol2,
+    scene,
+    peerId: String(peerId),
+    senderId: String(senderId),
+    messageId: `${messageIdPrefix2}:${senderId}:${messageId}`,
+    body,
+    selfId: String(selfId),
+    time: numberString(event.time) ?? 0
+  };
+}
+function oneBotSendPayload(input2) {
+  const message = textToSegments(input2.text);
+  if (input2.scene === "group") {
+    return {
+      action: "send_group_msg",
+      params: { group_id: Number(input2.peerId), message }
+    };
+  }
+  return {
+    action: "send_private_msg",
+    params: { user_id: Number(input2.peerId), message }
+  };
+}
+
+// packages/channel-adapters/src/satori.ts
+var protocol3 = "satori";
+var messageIdPrefix3 = `st`;
+function objectValue4(value) {
+  return typeof value === "object" && value !== null ? value : {};
+}
+function stringValue2(value) {
+  return typeof value === "string" ? value : "";
+}
+function satoriContentToText(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  const parts = [];
+  const walk = (node2) => {
+    if (typeof node2 === "string") {
+      parts.push(node2);
+      return;
+    }
+    const element = objectValue4(node2);
+    if (Array.isArray(element.children)) {
+      for (const child of element.children) walk(child);
+    }
+  };
+  for (const node2 of content) walk(node2);
+  return parts.join("").trim();
+}
+function satoriSendPayload(input2) {
+  return {
+    path: "/v1/message.create",
+    body: {
+      channel_id: input2.channelId ?? "",
+      content: input2.text
+    }
+  };
+}
+function normalizeSatoriMessage(raw) {
+  const event = objectValue4(raw);
+  if (event.type !== "message-created") return null;
+  const message = objectValue4(event.message);
+  const channel = objectValue4(event.channel);
+  const user = objectValue4(event.user);
+  const messageId = stringValue2(message.id);
+  const selfId = stringValue2(event.self_id);
+  const channelId = stringValue2(
+    event.channel_id || channel.id || message.channel_id
+  );
+  const senderId = stringValue2(message.user_id || user.id);
+  const scene = channel.type === "DIRECT" ? "private" : "group";
+  if (!messageId || !selfId || !channelId || !senderId) return null;
+  const body = satoriContentToText(message.content);
+  if (body.length === 0) return null;
+  const timestamp2 = typeof event.timestamp === "number" ? Math.floor(event.timestamp / 1e3) : typeof event.time === "number" ? event.time : 0;
+  return {
+    protocol: protocol3,
+    scene,
+    peerId: channelId,
+    senderId,
+    messageId: `${messageIdPrefix3}:${messageId}`,
+    body,
+    selfId,
+    time: timestamp2
+  };
+}
+
+// apps/local-server/src/bot-protocol.ts
+var OFFICIAL_TOKEN_URL = "https://bots.qq.com/app/getAppAccessToken";
+var OFFICIAL_API_BASE = "https://api.sgroup.qq.com";
+var BOT_FETCH_TIMEOUT_MS = 1e4;
+function defaultBotSocketFactory(url2) {
+  const ctor = globalThis.WebSocket;
+  if (!ctor) throw new Error("WebSocket is not available in this runtime");
+  return new ctor(url2);
+}
+function webSocketUrlWithToken(url2, token) {
+  if (token.length === 0) return url2;
+  try {
+    const parsed = new URL(url2);
+    if (!parsed.searchParams.has("access_token")) {
+      parsed.searchParams.set("access_token", token);
+    }
+    return parsed.toString();
+  } catch {
+    return url2;
+  }
+}
+function asRecord(value) {
+  return typeof value === "object" && value !== null ? value : {};
+}
+function stringField(record2, key) {
+  const value = record2[key];
+  return typeof value === "string" ? value : "";
+}
+function idField(record2, key) {
+  const value = record2[key];
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+}
+function numberField(record2, key) {
+  const value = record2[key];
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && /^-?\d+$/.test(value)) return Number(value);
+  return null;
+}
+function parseSocketPayload(data) {
+  let text2 = null;
+  if (typeof data === "string") {
+    text2 = data;
+  } else if (data instanceof ArrayBuffer) {
+    text2 = Buffer.from(data).toString("utf8");
+  } else if (ArrayBuffer.isView(data)) {
+    text2 = Buffer.from(
+      data.buffer,
+      data.byteOffset,
+      data.byteLength
+    ).toString("utf8");
+  }
+  if (text2 === null) return null;
+  try {
+    return JSON.parse(text2);
+  } catch {
+    return null;
+  }
+}
+async function postJson(fetchImpl, url2, token, body) {
+  const response = await fetchImpl(url2, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...token.length > 0 ? { authorization: `Bearer ${token}` } : {}
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(BOT_FETCH_TIMEOUT_MS)
+  });
+  if (!response.ok) throw new Error(`http_${response.status}`);
+  const parsed = await response.json().catch(() => ({}));
+  return asRecord(parsed);
+}
+function isOneBotAddressed(event, selfId) {
+  const segments = event.message;
+  if (!Array.isArray(segments) || selfId.length === 0) return false;
+  return segments.some((segment) => {
+    const entry = asRecord(segment);
+    if (entry.type !== "at" && entry.type !== "mention") return false;
+    const data = asRecord(entry.data);
+    const qq = idField(data, "qq") || idField(data, "id");
+    return qq === selfId;
+  });
+}
+function isSatoriAddressed(event, selfId) {
+  const message = asRecord(event.message);
+  const content = message.content;
+  if (!Array.isArray(content) || selfId.length === 0) return false;
+  return content.some((node2) => {
+    const entry = asRecord(node2);
+    if (entry.type !== "at" && entry.type !== "mention") return false;
+    const attrs = asRecord(entry.attrs);
+    const id = idField(attrs, "id") || idField(attrs, "user_id");
+    return id === selfId;
+  });
+}
+function isMilkyAddressed(event, selfId) {
+  const data = asRecord(event.data);
+  const segments = data.message;
+  if (!Array.isArray(segments) || selfId.length === 0) return false;
+  return segments.some((segment) => {
+    const entry = asRecord(segment);
+    if (entry.type !== "mention" && entry.type !== "at") return false;
+    const segmentData = asRecord(entry.data);
+    const id = idField(segmentData, "user_id") || idField(segmentData, "qq") || idField(segmentData, "id");
+    return id === selfId;
+  });
+}
+function createOneBotConnection(config2, handlers, deps) {
+  let socket = null;
+  let stopped = false;
+  let closedOnce = false;
+  let opened = false;
+  let sequence = 0;
+  const pending = /* @__PURE__ */ new Map();
+  const failPending = (error62) => {
+    for (const entry of pending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(error62);
+    }
+    pending.clear();
+  };
+  const sendAction = (action, params) => {
+    if (!socket || !opened) {
+      return Promise.reject(new Error("not_connected"));
+    }
+    const echo = `aprism-${++sequence}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(echo);
+        reject(new Error("send_timeout"));
+      }, 1e4);
+      timer.unref?.();
+      pending.set(echo, { resolve, reject, timer });
+      try {
+        socket?.send(JSON.stringify({ action, params, echo }));
+      } catch {
+        clearTimeout(timer);
+        pending.delete(echo);
+        reject(new Error("send_failed"));
+      }
+    });
+  };
+  const closeOnce = (reason) => {
+    if (stopped || closedOnce) return;
+    closedOnce = true;
+    opened = false;
+    failPending(new Error("connection_closed"));
+    handlers.closed(reason);
+  };
+  return {
+    start() {
+      const url2 = webSocketUrlWithToken(config2.gatewayUrl, config2.accessToken);
+      try {
+        socket = deps.socketFactory(url2);
+      } catch {
+        handlers.error("socket_open_failed");
+        closeOnce("socket_open_failed");
+        return;
+      }
+      socket.onopen = () => {
+        opened = true;
+        handlers.opened();
+      };
+      socket.onmessage = (event) => {
+        const raw = parseSocketPayload(event.data);
+        if (raw === null) {
+          handlers.invalidPayload();
+          return;
+        }
+        const record2 = asRecord(raw);
+        handlers.eventAt(/* @__PURE__ */ new Date());
+        const echo = stringField(record2, "echo");
+        const waiting = echo.length > 0 ? pending.get(echo) : void 0;
+        if (waiting) {
+          pending.delete(echo);
+          clearTimeout(waiting.timer);
+          const status = stringField(record2, "status");
+          const retcode = numberField(record2, "retcode");
+          const acceptedAsync = status === "async" && retcode === 1;
+          if (status === "failed" || retcode !== null && retcode !== 0 && !acceptedAsync) {
+            waiting.reject(new Error("action_failed"));
+          } else {
+            waiting.resolve();
+          }
+          return;
+        }
+        if (record2.post_type !== "message") return;
+        const message = normalizeOneBotMessage(raw);
+        if (!message) return;
+        const selfId = config2.selfId || message.selfId;
+        handlers.message({
+          scene: message.scene,
+          peerId: message.peerId,
+          senderId: message.senderId,
+          messageId: message.messageId,
+          selfId,
+          text: message.body,
+          addressed: isOneBotAddressed(record2, selfId),
+          reply: (text2) => sendAction(
+            message.scene === "group" ? "send_group_msg" : "send_private_msg",
+            oneBotSendPayload({
+              scene: message.scene === "group" ? "group" : "private",
+              peerId: message.peerId,
+              text: text2
+            }).params
+          )
+        });
+      };
+      socket.onclose = () => closeOnce(null);
+      socket.onerror = () => {
+        handlers.error("socket_error");
+        try {
+          socket?.close();
+        } catch {
+        }
+      };
+    },
+    stop() {
+      stopped = true;
+      failPending(new Error("connection_stopped"));
+      try {
+        socket?.close();
+      } catch {
+      }
+      socket = null;
+    }
+  };
+}
+function createSatoriConnection(config2, handlers, deps) {
+  let socket = null;
+  let stopped = false;
+  let closedOnce = false;
+  const closeOnce = (reason) => {
+    if (stopped || closedOnce) return;
+    closedOnce = true;
+    handlers.closed(reason);
+  };
+  return {
+    start() {
+      const url2 = webSocketUrlWithToken(config2.gatewayUrl, config2.accessToken);
+      try {
+        socket = deps.socketFactory(url2);
+      } catch {
+        handlers.error("socket_open_failed");
+        closeOnce("socket_open_failed");
+        return;
+      }
+      socket.onopen = () => handlers.opened();
+      socket.onmessage = (event) => {
+        const raw = parseSocketPayload(event.data);
+        if (raw === null) {
+          handlers.invalidPayload();
+          return;
+        }
+        const record2 = asRecord(raw);
+        handlers.eventAt(/* @__PURE__ */ new Date());
+        if (record2.type !== "message-created") return;
+        const message = normalizeSatoriMessage(raw);
+        if (!message) return;
+        const selfId = config2.selfId || message.selfId;
+        const payload = satoriSendPayload({
+          channelId: message.peerId,
+          text: ""
+        });
+        handlers.message({
+          scene: message.scene,
+          peerId: message.peerId,
+          senderId: message.senderId,
+          messageId: message.messageId,
+          selfId,
+          text: message.body,
+          addressed: isSatoriAddressed(record2, selfId),
+          reply: async (text2) => {
+            await postJson(
+              deps.fetchImpl,
+              `${config2.baseUrl}${payload.path}`,
+              config2.accessToken,
+              { ...payload.body, content: text2 }
+            );
+          }
+        });
+      };
+      socket.onclose = () => closeOnce(null);
+      socket.onerror = () => {
+        handlers.error("socket_error");
+        try {
+          socket?.close();
+        } catch {
+        }
+      };
+    },
+    stop() {
+      stopped = true;
+      try {
+        socket?.close();
+      } catch {
+      }
+      socket = null;
+    }
+  };
+}
+function createMilkyConnection(config2, handlers, deps) {
+  let socket = null;
+  let stopped = false;
+  let closedOnce = false;
+  const closeOnce = (reason) => {
+    if (stopped || closedOnce) return;
+    closedOnce = true;
+    handlers.closed(reason);
+  };
+  return {
+    start() {
+      const url2 = webSocketUrlWithToken(config2.gatewayUrl, config2.accessToken);
+      try {
+        socket = deps.socketFactory(url2);
+      } catch {
+        handlers.error("socket_open_failed");
+        closeOnce("socket_open_failed");
+        return;
+      }
+      socket.onopen = () => handlers.opened();
+      socket.onmessage = (event) => {
+        const raw = parseSocketPayload(event.data);
+        if (raw === null) {
+          handlers.invalidPayload();
+          return;
+        }
+        const record2 = asRecord(raw);
+        handlers.eventAt(/* @__PURE__ */ new Date());
+        if (record2.event_type !== "message_receive") return;
+        const message = normalizeMilkyMessage(raw);
+        if (!message) return;
+        const selfId = config2.selfId || message.selfId;
+        handlers.message({
+          scene: message.scene,
+          peerId: message.peerId,
+          senderId: message.senderId,
+          messageId: message.messageId,
+          selfId,
+          text: message.body,
+          addressed: isMilkyAddressed(record2, selfId),
+          reply: async (text2) => {
+            const payload = milkySendPayload({
+              scene: message.scene === "group" ? "group" : "private",
+              peerId: message.peerId,
+              text: text2
+            });
+            await postJson(
+              deps.fetchImpl,
+              `${config2.baseUrl}/${payload.action}`,
+              config2.accessToken,
+              payload.params
+            );
+          }
+        });
+      };
+      socket.onclose = () => closeOnce(null);
+      socket.onerror = () => {
+        handlers.error("socket_error");
+        try {
+          socket?.close();
+        } catch {
+        }
+      };
+    },
+    stop() {
+      stopped = true;
+      try {
+        socket?.close();
+      } catch {
+      }
+      socket = null;
+    }
+  };
+}
+function createOfficialQqConnection(config2, handlers, deps) {
+  let socket = null;
+  let stopped = false;
+  let closedOnce = false;
+  let heartbeat = null;
+  let lastSequence = 0;
+  let cachedToken = "";
+  let tokenExpiresAt = 0;
+  const clearHeartbeat = () => {
+    if (heartbeat !== null) {
+      clearInterval(heartbeat);
+      heartbeat = null;
+    }
+  };
+  const closeOnce = (reason) => {
+    if (stopped || closedOnce) return;
+    closedOnce = true;
+    clearHeartbeat();
+    handlers.closed(reason);
+  };
+  const getAccessToken = async (force = false) => {
+    if (!force && cachedToken.length > 0 && Date.now() < tokenExpiresAt - 6e4) {
+      return cachedToken;
+    }
+    const response = await deps.fetchImpl(OFFICIAL_TOKEN_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        appId: config2.officialAppId,
+        clientSecret: config2.officialAppSecret
+      }),
+      signal: AbortSignal.timeout(BOT_FETCH_TIMEOUT_MS)
+    });
+    if (!response.ok) throw new Error(`token_http_${response.status}`);
+    const data = asRecord(await response.json().catch(() => ({})));
+    const token = stringField(data, "access_token");
+    if (token.length === 0) throw new Error("token_missing");
+    const expiresIn = numberField(data, "expires_in") ?? 7200;
+    cachedToken = token;
+    tokenExpiresAt = Date.now() + Math.max(60, expiresIn) * 1e3;
+    return token;
+  };
+  const sendReply = async (kind, peerId, messageId, text2) => {
+    const token = await getAccessToken();
+    const path = kind === "c2c" ? `/v2/users/${peerId}/messages` : kind === "group" ? `/v2/groups/${peerId}/messages` : `/channels/${peerId}/messages`;
+    const body = kind === "guild" ? { content: text2, msg_id: messageId } : { content: text2, msg_type: 0, msg_id: messageId };
+    const response = await deps.fetchImpl(`${OFFICIAL_API_BASE}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `QQBot ${token}`
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(BOT_FETCH_TIMEOUT_MS)
+    });
+    if (response.status === 401) {
+      cachedToken = "";
+      throw new Error("reply_unauthorized");
+    }
+    if (!response.ok) throw new Error(`reply_http_${response.status}`);
+  };
+  const handleDispatch = (dispatch) => {
+    const eventType = stringField(dispatch, "t");
+    const data = asRecord(dispatch.d);
+    const messageId = stringField(data, "id");
+    const content = stripMentionMarkers(stringField(data, "content"));
+    if (messageId.length === 0 || content.length === 0) return;
+    const author = asRecord(data.author);
+    let kind;
+    let scene;
+    let peerId;
+    let senderId;
+    if (eventType === "C2C_MESSAGE_CREATE") {
+      kind = "c2c";
+      scene = "private";
+      peerId = stringField(author, "user_openid") || stringField(author, "id");
+      senderId = peerId;
+    } else if (eventType === "GROUP_AT_MESSAGE_CREATE") {
+      kind = "group";
+      scene = "group";
+      peerId = stringField(data, "group_openid");
+      senderId = stringField(author, "member_openid") || stringField(author, "id");
+    } else if (eventType === "AT_MESSAGE_CREATE") {
+      kind = "guild";
+      scene = "group";
+      peerId = stringField(data, "channel_id");
+      senderId = stringField(author, "id");
+    } else {
+      return;
+    }
+    if (peerId.length === 0) return;
+    handlers.message({
+      scene,
+      peerId,
+      senderId,
+      messageId,
+      selfId: config2.selfId,
+      text: content,
+      // 官方事件本身就是 @ 消息（C2C 私聊无需 @）。
+      addressed: true,
+      reply: (text2) => sendReply(kind, peerId, messageId, text2)
+    });
+  };
+  const connect = async () => {
+    let token;
+    try {
+      token = await getAccessToken();
+    } catch {
+      handlers.error("official_token_failed");
+      closeOnce("official_token_failed");
+      return;
+    }
+    if (stopped) return;
+    try {
+      socket = deps.socketFactory(
+        config2.gatewayUrl || DEFAULT_OFFICIAL_GATEWAY
+      );
+    } catch {
+      handlers.error("socket_open_failed");
+      closeOnce("socket_open_failed");
+      return;
+    }
+    socket.onopen = () => {
+      handlers.opened();
+      try {
+        socket?.send(
+          JSON.stringify({
+            op: 2,
+            d: {
+              token: `QQBot ${token}`,
+              intents: config2.officialIntents,
+              shard: [0, 1]
+            }
+          })
+        );
+      } catch {
+        handlers.error("identify_failed");
+        closeOnce("identify_failed");
+      }
+    };
+    socket.onmessage = (event) => {
+      const raw = parseSocketPayload(event.data);
+      if (raw === null) {
+        handlers.invalidPayload();
+        return;
+      }
+      const record2 = asRecord(raw);
+      handlers.eventAt(/* @__PURE__ */ new Date());
+      const op = numberField(record2, "op");
+      const payload = asRecord(record2.d);
+      if (op === 10) {
+        const interval = numberField(payload, "heartbeat_interval") ?? 3e4;
+        clearHeartbeat();
+        heartbeat = setInterval(() => {
+          try {
+            socket?.send(JSON.stringify({ op: 1, d: lastSequence }));
+          } catch {
+          }
+        }, Math.max(1e3, Math.min(interval, 6e4)));
+        heartbeat.unref?.();
+        return;
+      }
+      if (op === 0) {
+        const sequence = numberField(record2, "s");
+        if (sequence !== null && sequence > lastSequence) lastSequence = sequence;
+        handleDispatch(record2);
+        return;
+      }
+      if (op === 7 || op === 9) {
+        try {
+          socket?.close();
+        } catch {
+          closeOnce(null);
+        }
+      }
+    };
+    socket.onclose = () => closeOnce(null);
+    socket.onerror = () => {
+      handlers.error("socket_error");
+      try {
+        socket?.close();
+      } catch {
+      }
+    };
+  };
+  return {
+    start() {
+      void connect();
+    },
+    stop() {
+      stopped = true;
+      clearHeartbeat();
+      try {
+        socket?.close();
+      } catch {
+      }
+      socket = null;
+    }
+  };
+}
+function createBotConnection(config2, handlers, deps) {
+  const protocol4 = config2.protocol;
+  switch (protocol4) {
+    case "onebot11":
+      return createOneBotConnection(config2, handlers, deps);
+    case "satori":
+      return createSatoriConnection(config2, handlers, deps);
+    case "milky":
+      return createMilkyConnection(config2, handlers, deps);
+    case "officialqq":
+      return createOfficialQqConnection(config2, handlers, deps);
+    default:
+      return null;
+  }
+}
+
+// apps/local-server/src/bot-runtime.ts
+var DEFAULT_RECONNECT_BASE_MS = 1e3;
+var DEFAULT_RECONNECT_MAX_MS = 3e4;
+var DEFAULT_COOLDOWN_MS = 1e4;
+var COOLDOWN_MAX_ENTRIES = 1e3;
 var defaultLogger = {
   info(message, details) {
     if (details) console.log(message, details);
@@ -11451,6 +12741,332 @@ var defaultLogger = {
 function errorMessage(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
+function parseEnabled(body) {
+  if (typeof body.enabled === "boolean") return body.enabled;
+  if (body.action === "start") return true;
+  if (body.action === "stop") return false;
+  throw new LocalApiError(400, "invalid_enabled");
+}
+function missingConfigReason(config2) {
+  if (config2.gatewayUrl.length === 0) return "gateway_required";
+  if ((config2.protocol === "satori" || config2.protocol === "milky") && config2.baseUrl.length === 0) {
+    return "base_url_required";
+  }
+  if (config2.protocol === "officialqq") {
+    if (config2.officialAppId.length === 0 || config2.officialAppSecret.length === 0) {
+      return "official_credentials_required";
+    }
+  }
+  return null;
+}
+function createLocalBotRuntime(options) {
+  const env = options.env ?? process.env;
+  const logger = options.logger ?? defaultLogger;
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const socketFactory = options.socketFactory ?? defaultBotSocketFactory;
+  const reconnectBaseMs = options.reconnectBaseMs ?? DEFAULT_RECONNECT_BASE_MS;
+  const reconnectMaxMs = options.reconnectMaxMs ?? DEFAULT_RECONNECT_MAX_MS;
+  const cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
+  let config2 = null;
+  let started = false;
+  let closed = false;
+  let state = "disabled";
+  let lastError = null;
+  let lastEventAt = null;
+  let lastConnectedAt = null;
+  let reconnects = 0;
+  let attempt = 0;
+  let connection = null;
+  let reconnectTimer = null;
+  let viewSupport = { supported: true, reason: null };
+  const cooldown = /* @__PURE__ */ new Map();
+  function isCoolingDown(key) {
+    const now = Date.now();
+    const previous = cooldown.get(key);
+    if (previous !== void 0 && now - previous < cooldownMs) return true;
+    cooldown.set(key, now);
+    if (cooldown.size > COOLDOWN_MAX_ENTRIES) {
+      for (const [entry, at] of cooldown) {
+        if (now - at >= cooldownMs) cooldown.delete(entry);
+      }
+    }
+    return false;
+  }
+  function clearReconnect() {
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  }
+  function disconnect() {
+    clearReconnect();
+    const active = connection;
+    connection = null;
+    active?.stop();
+  }
+  function scheduleReconnect() {
+    if (closed || !started || !config2?.enabled) return;
+    state = "reconnecting";
+    reconnects += 1;
+    const delay = Math.min(
+      reconnectMaxMs,
+      reconnectBaseMs * 2 ** Math.min(attempt, 5)
+    );
+    attempt += 1;
+    clearReconnect();
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, delay);
+    reconnectTimer.unref?.();
+  }
+  async function handleMessage(message) {
+    const current = config2;
+    if (!current) return;
+    const command = parseLocalBotCommand({
+      text: message.text,
+      addressed: message.addressed,
+      scene: message.scene
+    });
+    if (!command) return;
+    if (command.kind === "help") {
+      await safeReply(message, botHelpText());
+      return;
+    }
+    if (command.kind === "invalid") {
+      await safeReply(
+        message,
+        command.reason === "unknown_command" ? botHelpText() : botUsageText()
+      );
+      return;
+    }
+    if (current.allowedUsers.length > 0 && !current.allowedUsers.includes(message.senderId)) {
+      await safeReply(message, "\u53D1\u9001\u8005\u4E0D\u5728\u5141\u8BB8\u5217\u8868\u4E2D\uFF0C\u5DF2\u62D2\u7EDD\u3002");
+      return;
+    }
+    if (current.allowedRepositories.length === 0) {
+      await safeReply(message, "\u672A\u914D\u7F6E\u5141\u8BB8\u4ED3\u5E93\uFF0C\u5DF2\u62D2\u7EDD\u3002");
+      return;
+    }
+    if (!current.allowedRepositories.some(
+      (item) => item.toLowerCase() === command.repositoryFullName.toLowerCase()
+    )) {
+      await safeReply(
+        message,
+        `\u4ED3\u5E93 ${command.repositoryFullName} \u4E0D\u5728\u5141\u8BB8\u5217\u8868\u4E2D\uFF0C\u5DF2\u62D2\u7EDD\u3002`
+      );
+      return;
+    }
+    const cooldownKey = `${message.senderId}|${command.repositoryFullName.toLowerCase()}|${command.kind}`;
+    if (isCoolingDown(cooldownKey)) {
+      await safeReply(message, "\u64CD\u4F5C\u8FC7\u4E8E\u9891\u7E41\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002");
+      return;
+    }
+    const taskType = command.kind === "review" ? "pr_review" : "issue_analysis";
+    const label = command.kind === "review" ? "PR \u5BA1\u67E5\u4EFB\u52A1" : "Issue \u5206\u6790\u4EFB\u52A1";
+    try {
+      const result = await options.enqueue({
+        taskType,
+        repositoryFullName: command.repositoryFullName,
+        number: command.number
+      });
+      const target = `${command.repositoryFullName}#${command.number}`;
+      await safeReply(
+        message,
+        result.outcome === "duplicate" ? `${label}\u5DF2\u5B58\u5728\uFF1A${target}
+\u4EFB\u52A1 ID: ${result.id}\uFF08\u72B6\u6001 ${result.status}\uFF09` : `\u5DF2\u521B\u5EFA${label}\uFF1A${target}
+\u4EFB\u52A1 ID: ${result.id}\uFF08\u72B6\u6001 ${result.status}\uFF09`
+      );
+    } catch (error62) {
+      const reason = errorMessage(error62);
+      logger.error("[bot] enqueue failed", {
+        taskType,
+        error: reason
+      });
+      await safeReply(message, `\u4EFB\u52A1\u521B\u5EFA\u5931\u8D25\uFF1A${reason}`);
+    }
+  }
+  async function safeReply(message, text2) {
+    try {
+      await message.reply(text2);
+    } catch (error62) {
+      logger.error("[bot] reply failed", {
+        scene: message.scene,
+        error: errorMessage(error62)
+      });
+    }
+  }
+  function connect() {
+    if (closed || !started || !config2) return;
+    if (!viewSupport.supported) {
+      state = "unsupported";
+      lastError = viewSupport.reason;
+      return;
+    }
+    state = attempt > 0 ? "reconnecting" : "connecting";
+    const created = createBotConnection(
+      config2,
+      {
+        opened() {
+          state = "connected";
+          lastConnectedAt = (/* @__PURE__ */ new Date()).toISOString();
+          lastError = null;
+          attempt = 0;
+          reconnects = 0;
+          logger.info("[bot] connected", { protocol: config2?.protocol });
+        },
+        closed(reason) {
+          if (closed) return;
+          if (reason !== null) lastError = reason;
+          if (!config2?.enabled) {
+            state = "disabled";
+            return;
+          }
+          scheduleReconnect();
+        },
+        error(reason) {
+          lastError = reason;
+          logger.error("[bot] connection error", {
+            protocol: config2?.protocol,
+            reason
+          });
+        },
+        invalidPayload() {
+          lastError = "invalid_event_payload";
+          logger.error("[bot] invalid event payload", {
+            protocol: config2?.protocol
+          });
+        },
+        eventAt(date5) {
+          lastEventAt = date5.toISOString();
+        },
+        message(message) {
+          void handleMessage(message);
+        }
+      },
+      { socketFactory, fetchImpl, logger }
+    );
+    if (!created) {
+      state = "unsupported";
+      lastError = `protocol ${config2.protocol} is not supported locally`;
+      return;
+    }
+    connection = created;
+    created.start();
+  }
+  async function applyConfig(reset) {
+    const [loadedConfig, view] = await Promise.all([
+      readBotConfig(options.db, env),
+      readBotConfigView(options.db, env)
+    ]);
+    config2 = loadedConfig;
+    viewSupport = {
+      supported: view.protocolSupported,
+      reason: view.unsupportedReason
+    };
+    disconnect();
+    if (reset) {
+      attempt = 0;
+      reconnects = 0;
+      lastError = null;
+      lastEventAt = null;
+      lastConnectedAt = null;
+    }
+    if (closed || !started) {
+      state = "disabled";
+      return;
+    }
+    if (!viewSupport.supported) {
+      state = "unsupported";
+      lastError = viewSupport.reason;
+      return;
+    }
+    if (!config2.enabled) {
+      state = "disabled";
+      lastError = null;
+      return;
+    }
+    const missing = missingConfigReason(config2);
+    if (missing !== null) {
+      state = "error";
+      lastError = missing;
+      return;
+    }
+    connect();
+  }
+  async function status() {
+    const [current, view] = await Promise.all([
+      config2 === null ? readBotConfig(options.db, env) : Promise.resolve(config2),
+      readBotConfigView(options.db, env)
+    ]);
+    return {
+      protocol: view.protocol,
+      protocolSupported: view.protocolSupported,
+      unsupportedReason: view.unsupportedReason,
+      enabled: current.enabled,
+      state: view.protocolSupported ? state : "unsupported",
+      connected: view.protocolSupported && state === "connected",
+      reconnecting: view.protocolSupported && state === "reconnecting",
+      lastError,
+      lastEventAt,
+      lastConnectedAt,
+      reconnects,
+      selfId: current.selfId.length > 0 ? current.selfId : null,
+      gatewayUrl: current.gatewayUrl.length > 0 ? current.gatewayUrl : null
+    };
+  }
+  return {
+    async start() {
+      if (started) return;
+      started = true;
+      await applyConfig(true);
+    },
+    async close() {
+      closed = true;
+      disconnect();
+      state = "disabled";
+    },
+    status,
+    configView() {
+      return readBotConfigView(options.db, env);
+    },
+    async saveConfig(body) {
+      const view = await saveBotConfig(options.db, env, body);
+      await applyConfig(true);
+      return view;
+    },
+    async setEnabled(body) {
+      const enabled = parseEnabled(body);
+      await saveBotConfig(options.db, env, { enabled });
+      await applyConfig(true);
+      return status();
+    }
+  };
+}
+
+// apps/local-server/src/runtime.ts
+var WORKER_NAMES = [
+  "analysis",
+  "scan",
+  "index"
+];
+var ANALYSIS_WORKER_ID = "analysis";
+var DEFAULT_LEASE_MS = 3e5;
+var DEFAULT_HEARTBEAT_MS = 2e4;
+var DEFAULT_RETRY_BACKOFF_MS = 3e4;
+var defaultLogger2 = {
+  info(message, details) {
+    if (details) console.log(message, details);
+    else console.log(message);
+  },
+  error(message, details) {
+    if (details) console.error(message, details);
+    else console.error(message);
+  }
+};
+function errorMessage2(error62) {
+  return error62 instanceof Error ? error62.message : String(error62);
+}
 function resolveInterval(name, override) {
   const value = override ?? DEFAULT_WORKER_INTERVALS[name];
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -11459,7 +13075,7 @@ function resolveInterval(name, override) {
   return value;
 }
 function createLocalRuntime(options) {
-  const logger = options.logger ?? defaultLogger;
+  const logger = options.logger ?? defaultLogger2;
   const leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) {
@@ -11527,7 +13143,7 @@ function createLocalRuntime(options) {
     } catch (error62) {
       logger.error("[runtime] failed to record task failure", {
         taskId: task.id,
-        error: errorMessage(error62)
+        error: errorMessage2(error62)
       });
     }
   }
@@ -11536,7 +13152,7 @@ function createLocalRuntime(options) {
     try {
       await store.reclaimExpired();
     } catch (error62) {
-      state.lastError = errorMessage(error62);
+      state.lastError = errorMessage2(error62);
       logger.error("[runtime] reclaimExpired failed", {
         error: state.lastError
       });
@@ -11554,7 +13170,7 @@ function createLocalRuntime(options) {
       void store.heartbeat(task.id, ANALYSIS_WORKER_ID, leaseMs).catch((error62) => {
         logger.error("[runtime] task heartbeat failed", {
           taskId: task.id,
-          error: errorMessage(error62)
+          error: errorMessage2(error62)
         });
       });
     }, heartbeatMs);
@@ -11579,7 +13195,7 @@ function createLocalRuntime(options) {
       }
       return true;
     } catch (error62) {
-      const message = errorMessage(error62);
+      const message = errorMessage2(error62);
       state.lastError = message;
       logger.error("[runtime] analysis handler crashed", {
         taskId: task.id,
@@ -11607,7 +13223,7 @@ function createLocalRuntime(options) {
         await handler(controller.signal);
         return true;
       } catch (error62) {
-        state.lastError = errorMessage(error62);
+        state.lastError = errorMessage2(error62);
         logger.error(`[runtime] worker ${name} failed`, {
           error: state.lastError
         });
@@ -11645,6 +13261,11 @@ function createLocalRuntime(options) {
     if (closed) throw new Error("local runtime is closed");
     if (startedAt !== null) return;
     startedAt = (/* @__PURE__ */ new Date()).toISOString();
+    void bot.start().catch((error62) => {
+      logger.error("[runtime] bot start failed", {
+        error: errorMessage2(error62)
+      });
+    });
     for (const name of WORKER_NAMES) {
       const state = workers[name];
       if (!state.enabled) continue;
@@ -11668,6 +13289,11 @@ function createLocalRuntime(options) {
       }
     }
     await Promise.allSettled([...inflight]);
+    await bot.close().catch((error62) => {
+      logger.error("[runtime] bot close failed", {
+        error: errorMessage2(error62)
+      });
+    });
     if (databaseReady) {
       client.close();
       databaseReady = false;
@@ -11708,6 +13334,16 @@ function createLocalRuntime(options) {
     db: client.db,
     ...options.env === void 0 ? {} : { env: options.env },
     ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
+  });
+  const bot = createLocalBotRuntime({
+    db: client.db,
+    ...options.env === void 0 ? {} : { env: options.env },
+    enqueue: (input2) => enqueueManualTask(apiOptions, input2),
+    logger,
+    ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl },
+    ...options.bot?.socketFactory === void 0 ? {} : { socketFactory: options.bot.socketFactory },
+    ...options.bot?.reconnectBaseMs === void 0 ? {} : { reconnectBaseMs: options.bot.reconnectBaseMs },
+    ...options.bot?.reconnectMaxMs === void 0 ? {} : { reconnectMaxMs: options.bot.reconnectMaxMs }
   });
   return {
     start,
@@ -11787,7 +13423,19 @@ function createLocalRuntime(options) {
     logoutSession: (token) => accounts.logout(token),
     listUsers: () => accounts.listUsers(),
     updateUser: (body) => accounts.updateUser(body),
-    deleteUser: (body) => accounts.deleteUser(body)
+    deleteUser: (body) => accounts.deleteUser(body),
+    getBotStatus() {
+      return bot.status();
+    },
+    getBotConfig() {
+      return bot.configView();
+    },
+    saveBotConfig(body) {
+      return bot.saveConfig(body);
+    },
+    setBotEnabled(body) {
+      return bot.setEnabled(body);
+    }
   };
 }
 
@@ -12229,6 +13877,17 @@ function createLocalServer(options, runtime) {
         await respondWithApi(response, origin, () => handler(body));
         return;
       }
+      if (pathname === "/bot/enable") {
+        const setBotEnabled = runtime?.setBotEnabled;
+        if (!setBotEnabled) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => setBotEnabled(body));
+        return;
+      }
       sendError(response, 404, "not_found", origin);
       return;
     }
@@ -12253,6 +13912,17 @@ function createLocalServer(options, runtime) {
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
         await respondWithApi(response, origin, () => updateScansConfig2(body));
+        return;
+      }
+      if (pathname === "/bot/config") {
+        const saveBotConfig2 = runtime?.saveBotConfig;
+        if (!saveBotConfig2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => saveBotConfig2(body));
         return;
       }
       sendError(response, 404, "not_found", origin);
@@ -12363,6 +14033,24 @@ function createLocalServer(options, runtime) {
         origin,
         () => listScanRuns2(url2.searchParams)
       );
+      return;
+    }
+    if (pathname === "/bot/status") {
+      const getBotStatus = runtime?.getBotStatus;
+      if (!getBotStatus) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getBotStatus());
+      return;
+    }
+    if (pathname === "/bot/config") {
+      const getBotConfig = runtime?.getBotConfig;
+      if (!getBotConfig) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getBotConfig());
       return;
     }
     if (pathname === "/settings") {
@@ -15642,23 +17330,23 @@ function canParseURL(input2) {
     return false;
   }
 }
-function validateURL(trimmed, def) {
+function validateURL(trimmed2, def) {
   if (!("normalize" in def) && !("hostname" in def) && !("protocol" in def)) {
-    return canParseURL(trimmed) || URL_UNPARSEABLE;
+    return canParseURL(trimmed2) || URL_UNPARSEABLE;
   }
-  return parseURLObject(trimmed, def);
+  return parseURLObject(trimmed2, def);
 }
-function parseURLObject(trimmed, def) {
-  if (!def.normalize && def.protocol?.source === httpProtocol.source && !/^https?:\/\//i.test(trimmed)) {
+function parseURLObject(trimmed2, def) {
+  if (!def.normalize && def.protocol?.source === httpProtocol.source && !/^https?:\/\//i.test(trimmed2)) {
     return URL_BAD_FORMAT;
   }
   try {
     if (typeof URL !== "undefined") {
       const URLStatic = URL;
       if (typeof URLStatic.parse === "function")
-        return URLStatic.parse(trimmed) ?? URL_UNPARSEABLE;
+        return URLStatic.parse(trimmed2) ?? URL_UNPARSEABLE;
     }
-    return new URL(trimmed);
+    return new URL(trimmed2);
   } catch {
     return URL_UNPARSEABLE;
   }
@@ -15671,16 +17359,16 @@ function urlHostnameOk(url2, hostname3) {
   hostname3.lastIndex = 0;
   return hostname3.test(url2.hostname);
 }
-function urlProtocolOk(url2, protocol) {
-  protocol.lastIndex = 0;
-  return protocol.test(url2.protocol.endsWith(":") ? url2.protocol.slice(0, -1) : url2.protocol);
+function urlProtocolOk(url2, protocol4) {
+  protocol4.lastIndex = 0;
+  return protocol4.test(url2.protocol.endsWith(":") ? url2.protocol.slice(0, -1) : url2.protocol);
 }
 var $ZodURL = /* @__PURE__ */ $constructor("$ZodURL", (inst, def) => {
   $ZodStringFormat.init(inst, def);
   inst._zod.check = (payload) => {
     try {
-      const trimmed = payload.value.trim();
-      const url2 = validateURL(trimmed, def);
+      const trimmed2 = payload.value.trim();
+      const url2 = validateURL(trimmed2, def);
       if (url2 === URL_BAD_FORMAT) {
         payload.issues.push({
           code: "invalid_format",
@@ -15703,7 +17391,7 @@ var $ZodURL = /* @__PURE__ */ $constructor("$ZodURL", (inst, def) => {
         return;
       }
       if (url2 === true) {
-        payload.value = stripTabAndNewline(trimmed);
+        payload.value = stripTabAndNewline(trimmed2);
         return;
       }
       if (def.hostname && !urlHostnameOk(url2, def.hostname)) {
@@ -15728,7 +17416,7 @@ var $ZodURL = /* @__PURE__ */ $constructor("$ZodURL", (inst, def) => {
           continue: !def.abort
         });
       }
-      payload.value = def.normalize ? url2.href : stripTabAndNewline(trimmed);
+      payload.value = def.normalize ? url2.href : stripTabAndNewline(trimmed2);
       return;
     } catch (_) {
       payload.issues.push({
@@ -34172,11 +35860,11 @@ var LocalAnalysisError = class extends Error {
     this.category = category;
   }
 };
-function objectValue2(value) {
+function objectValue5(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
 }
 function parseTaskPayload(payload) {
-  const root = objectValue2(payload);
+  const root = objectValue5(payload);
   if (!root) return null;
   const fullName = root.repositoryFullName;
   const number4 = root.subjectNumber;
@@ -34191,7 +35879,7 @@ function parseTaskPayload(payload) {
     sourceEvent: typeof root.sourceEvent === "string" ? root.sourceEvent : null
   };
 }
-function errorMessage2(error62) {
+function errorMessage3(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
 function truncate2(value, max = 300) {
@@ -34344,14 +36032,14 @@ async function readRepoMemory(options, fullName) {
     return repository ? await getRepoMemorySummary(options.db, repository.id) : void 0;
   } catch (error62) {
     options.logger?.error("[local-analysis] repo memory read skipped", {
-      error: truncate2(errorMessage2(error62))
+      error: truncate2(errorMessage3(error62))
     });
     return void 0;
   }
 }
 function reflectionFor(taskType, result, subjectNumber) {
-  const root = objectValue2(result);
-  const graded = objectValue2(root?.result) ?? root;
+  const root = objectValue5(result);
+  const graded = objectValue5(root?.result) ?? root;
   if (!graded) return null;
   const summary = typeof graded.summary === "string" ? graded.summary : "";
   if (taskType === "issue_analysis") {
@@ -34369,7 +36057,7 @@ function reflectionFor(taskType, result, subjectNumber) {
   }
   const findings = Array.isArray(graded.findings) ? graded.findings.slice(0, 3) : [];
   const lines = findings.flatMap((item) => {
-    const finding = objectValue2(item);
+    const finding = objectValue5(item);
     return finding ? [`- [${String(finding.severity)}] ${String(finding.file)}: ${String(finding.message).slice(0, 120)}`] : [];
   });
   return {
@@ -34416,7 +36104,7 @@ async function recordMemory(options, task, payload, result, signal) {
   } catch (error62) {
     options.logger?.error("[local-analysis] repo memory skipped", {
       taskId: task.id,
-      error: truncate2(errorMessage2(error62))
+      error: truncate2(errorMessage3(error62))
     });
   }
 }
@@ -34634,7 +36322,7 @@ async function runPrReview(options, task, payload, signal) {
       if (signal.aborted) throw error62;
       options.logger?.error("[local-analysis] expert team failed, falling back", {
         taskId: task.id,
-        error: truncate2(errorMessage2(error62))
+        error: truncate2(errorMessage3(error62))
       });
     }
   }
@@ -34782,7 +36470,7 @@ function createLocalAnalysisHandler(options) {
       if (error62 instanceof Error && error62.name === "AbortError") {
         return { outcome: "failed", errorCategory: "canceled" };
       }
-      const message = errorMessage2(error62);
+      const message = errorMessage3(error62);
       options.logger?.error("[local-analysis] handler crashed", {
         taskId: task.id,
         error: truncate2(message)
@@ -34797,7 +36485,7 @@ function createLocalAnalysisHandler(options) {
 }
 
 // apps/local-server/src/scan-handler.ts
-function errorMessage3(error62) {
+function errorMessage4(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
 function payloadFor(target, subjectNumber, subjectRevision, sourceEvent) {
@@ -34892,7 +36580,7 @@ async function scanRepository(options, github, target, signal) {
       createdIssueTasks,
       createdPrTasks,
       skipped,
-      error: errorMessage3(error62)
+      error: errorMessage4(error62)
     });
     throw error62;
   }
@@ -34913,7 +36601,7 @@ function createLocalScanHandler(options) {
         await scanRepository(options, github, target, signal);
       } catch (error62) {
         if (signal.aborted) throw error62;
-        const message = errorMessage3(error62);
+        const message = errorMessage4(error62);
         failures.push(`${target.owner}/${target.name}: ${message}`);
         options.logger?.error("[local-scan] repository scan failed", {
           repository: `${target.owner}/${target.name}`,
