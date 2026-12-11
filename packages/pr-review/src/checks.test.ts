@@ -233,6 +233,34 @@ describe("secret handling", () => {
     ).not.toContain("privatevalue");
   });
 
+  it("keeps stateless ghs_ JWT installation tokens fully out of observations", async () => {
+    const header = Buffer.from(
+      JSON.stringify({ alg: "RS256", typ: "JWT" }),
+    ).toString("base64url");
+    const payload = Buffer.from(
+      JSON.stringify({ iss: "12345", per: "installation" }),
+    ).toString("base64url");
+    const signature = "c2lnbmF0dXJlLW1hdGVyaWFs";
+    const stateless = `ghs_${header}.${payload}.${signature}`;
+
+    const result = await checkFile(
+      "src/config.ts",
+      `const token = '${stateless}';`,
+      "secrets",
+    );
+    expect(result.observations).toHaveLength(1);
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain(stateless);
+    expect(serialized).not.toContain(payload);
+    expect(serialized).not.toContain(signature);
+    expect(result.observations[0]?.evidenceRedacted).toBe(true);
+
+    // 旧的不透明格式仍须整体脱敏。
+    expect(redactCheckEvidence(`ghs_${"A".repeat(36)}`)).toBe(
+      "[REDACTED TOKEN]",
+    );
+  });
+
   it("does not flag normal nonsecret string values", async () => {
     expect(
       (
