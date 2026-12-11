@@ -17,6 +17,29 @@ describe("diagnostic redaction", () => {
     expect(value).toContain("ok=1");
   });
 
+  it("redacts stateless ghs_ JWT installation tokens without leaking payload or signature", () => {
+    const header = Buffer.from(
+      JSON.stringify({ alg: "RS256", typ: "JWT" }),
+    ).toString("base64url");
+    const payload = Buffer.from(
+      JSON.stringify({ iss: "12345", per: "installation" }),
+    ).toString("base64url");
+    const signature = "c2lnbmF0dXJlLW1hdGVyaWFs";
+    const stateless = `ghs_${header}.${payload}.${signature}`;
+
+    const value = redactDiagnosticText(`installation token ${stateless} tail`);
+    expect(value).not.toContain(payload);
+    expect(value).not.toContain(signature);
+    expect(value).not.toContain("ghs_");
+    expect(value).toContain("[REDACTED TOKEN]");
+    expect(value).toContain("tail");
+
+    // 旧的不透明格式仍须完整脱敏，两种格式都不能只脱敏一半。
+    expect(redactDiagnosticText(`ghs_${"a".repeat(40)}`)).toBe(
+      "[REDACTED TOKEN]",
+    );
+  });
+
   it("redacts complete PEM blocks and respects output length", () => {
     const value = redactDiagnosticText(
       "-----BEGIN PRIVATE KEY-----\nsecretmaterial\n-----END PRIVATE KEY----- tail",

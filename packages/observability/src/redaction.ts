@@ -19,6 +19,9 @@ const SENSITIVE_KEY =
 export function redactDiagnosticText(value: string, maxLength = 500): string {
   if (!Number.isSafeInteger(maxLength) || maxLength < 1)
     throw new RangeError("maxLength must be a positive integer");
+  // 令牌规则的字符集必须包含 `.`：GitHub App installation token 正从 stateful（不透明短串）
+  // 迁移到 stateless（`ghs_` 前缀的 JWT，含两个点、约 520 字符）。漏掉 `.` 只会脱敏第一段，
+  // payload 与签名会原样留在日志里。
   return value
     .replace(
       /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g,
@@ -26,7 +29,7 @@ export function redactDiagnosticText(value: string, maxLength = 500): string {
     )
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]")
     .replace(
-      /\b(?:sk|ghp|github_pat|gho|ghu|ghs|ghr)[-_][A-Za-z0-9_-]{8,}/g,
+      /\b(?:sk|ghp|github_pat|gho|ghu|ghs|ghr)[-_][A-Za-z0-9._-]{8,}/g,
       "[REDACTED TOKEN]",
     )
     .replace(

@@ -13,8 +13,10 @@ const check: ReviewCheck = {
     const result: CheckObservationInput[] = [];
     for (const line of file.lines) {
       if (!line.changed) continue;
+      // `gh[pousr]_` 的字符集必须包含 `.` 与 `-`：stateless installation token 是
+      // `ghs_` 前缀的 JWT（含两个点），只匹配第一段会漏报并让证据残留 payload。
       const token =
-        /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|ASIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{12,})\b/u.exec(
+        /\b(?:gh[pousr]_[A-Za-z0-9._-]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|ASIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{12,})\b/u.exec(
           line.text,
         );
       const privateKey =

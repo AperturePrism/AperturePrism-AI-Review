@@ -91,13 +91,16 @@ export async function discoverReviewChecks(
 
 /** 不把密钥内容写入报告；同时处理常见令牌形状、PEM 与键值式凭据。 */
 export function redactCheckEvidence(value: string): string {
+  // `gh[pousr]_` 的字符集必须包含 `.` 与 `-`：GitHub App installation token 正从 stateful
+  // （不透明短串）迁移到 stateless（`ghs_` 前缀 JWT，含两个点）。漏掉 `.` 只会脱敏第一段，
+  // payload 与签名会留在证据里。
   return value
     .replace(
       /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|$)/gu,
       "[REDACTED PRIVATE KEY]",
     )
     .replace(
-      /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|ASIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{12,})\b/gu,
+      /\b(?:gh[pousr]_[A-Za-z0-9._-]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|ASIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{12,})\b/gu,
       "[REDACTED TOKEN]",
     )
     .replace(
