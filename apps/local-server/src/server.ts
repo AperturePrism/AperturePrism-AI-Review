@@ -123,6 +123,10 @@ export interface LocalServerRuntime {
   listUsers?: () => Promise<unknown>;
   updateUser?: (body: Record<string, unknown>) => Promise<unknown>;
   deleteUser?: (body: Record<string, unknown>) => Promise<unknown>;
+  getBotStatus?: () => Promise<unknown>;
+  getBotConfig?: () => Promise<unknown>;
+  saveBotConfig?: (body: Record<string, unknown>) => Promise<unknown>;
+  setBotEnabled?: (body: Record<string, unknown>) => Promise<unknown>;
 }
 
 class HttpRequestError extends Error {
@@ -685,6 +689,17 @@ export function createLocalServer(
         await respondWithApi(response, origin, () => handler(body));
         return;
       }
+      if (pathname === "/bot/enable") {
+        const setBotEnabled = runtime?.setBotEnabled;
+        if (!setBotEnabled) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => setBotEnabled(body));
+        return;
+      }
       sendError(response, 404, "not_found", origin);
       return;
     }
@@ -710,6 +725,17 @@ export function createLocalServer(
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
         await respondWithApi(response, origin, () => updateScansConfig(body));
+        return;
+      }
+      if (pathname === "/bot/config") {
+        const saveBotConfig = runtime?.saveBotConfig;
+        if (!saveBotConfig) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => saveBotConfig(body));
         return;
       }
       sendError(response, 404, "not_found", origin);
@@ -823,6 +849,26 @@ export function createLocalServer(
       await respondWithApi(response, origin, () =>
         listScanRuns(url.searchParams),
       );
+      return;
+    }
+
+    if (pathname === "/bot/status") {
+      const getBotStatus = runtime?.getBotStatus;
+      if (!getBotStatus) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getBotStatus());
+      return;
+    }
+
+    if (pathname === "/bot/config") {
+      const getBotConfig = runtime?.getBotConfig;
+      if (!getBotConfig) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getBotConfig());
       return;
     }
 
