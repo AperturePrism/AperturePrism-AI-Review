@@ -14,6 +14,7 @@ import type {
   TaskListQuery,
 } from "./tasks-api.js";
 import type { IntegrationStatus } from "./model-runtime.js";
+import type { LocalAccount } from "./accounts.js";
 
 /** 健康检查里暴露的本地服务版本，与 APP 版本保持一致。 */
 const LOCAL_SERVER_VERSION = "1.3.0-beta.12";
@@ -31,17 +32,39 @@ const TASKS_LIST_DEFAULT_LIMIT = 50;
 const TASKS_LIST_MAX_LIMIT = 200;
 
 /**
- * 本地单机身份。字段与 apps/api 的 GET /auth/me（以及 WebUI AccountInfo）
- * 保持一致；本地模式没有多用户体系，token 校验通过即视为管理员。
+ * 本机所有者身份：持有 APP 内置 token 即视为管理员。字段与 apps/api 的
+ * GET /auth/me（以及 WebUI AccountInfo）保持一致；GitHub 登录的其他用户
+ * 由账号体系（accounts.ts）按角色放行。
  */
-const LOCAL_ACCOUNT = {
+const LOCAL_ACCOUNT: LocalAccount = {
   login: "local",
   displayName: "本地用户",
   isAdmin: true,
   isReadOnly: false,
   hasPassword: false,
   authMethod: "bearer",
-} as const;
+};
+
+/** 登录前就要能访问的接口（仍受 Host 校验保护）。 */
+const PUBLIC_LOGIN_PATHS = new Set(["/auth/github/device", "/auth/github/poll"]);
+
+/**
+ * 角色权限：管理员不受限；成员可读取并手动触发任务；只读用户只能读取。
+ * 用户管理只对管理员开放。
+ */
+function roleAllows(
+  account: LocalAccount,
+  method: string,
+  pathname: string,
+): boolean {
+  if (pathname.startsWith("/auth/")) return true;
+  if (account.isAdmin) return true;
+  if (pathname === "/users" || pathname.startsWith("/users/")) return false;
+  if (method === "GET") return true;
+  return (
+    !account.isReadOnly && method === "POST" && pathname === "/tasks/manual"
+  );
+}
 
 const TASK_STATUSES = [
   "queued",
@@ -93,6 +116,13 @@ export interface LocalServerRuntime {
   listLogs?: (searchParams: URLSearchParams) => Promise<unknown>;
   listSettings?: () => Promise<unknown>;
   saveSetting?: (body: Record<string, unknown>) => Promise<unknown>;
+  startGithubLogin?: () => Promise<unknown>;
+  pollGithubLogin?: (body: Record<string, unknown>) => Promise<unknown>;
+  authenticateSession?: (token: string) => Promise<LocalAccount | null>;
+  logoutSession?: (token: string) => Promise<void>;
+  listUsers?: () => Promise<unknown>;
+  updateUser?: (body: Record<string, unknown>) => Promise<unknown>;
+  deleteUser?: (body: Record<string, unknown>) => Promise<unknown>;
 }
 
 class HttpRequestError extends Error {
@@ -169,17 +199,26 @@ export function createLocalServer(
     );
   }
 
-  /** 常量时间比较 Bearer 令牌；未配置 token 时不鉴权（仅供测试）。 */
-  function authorized(request: IncomingMessage): boolean {
-    const expected = options.token;
-    if (!expected) return true;
+  function bearerToken(request: IncomingMessage): string | null {
     const header = request.headers.authorization;
-    if (typeof header !== "string" || !header.startsWith("Bearer ")) {
-      return false;
-    }
-    const actual = Buffer.from(header.slice("Bearer ".length));
+    if (typeof header !== "string" || !header.startsWith("Bearer ")) return null;
+    return header.slice("Bearer ".length);
+  }
+
+  /** 先常量时间比较本机 token，再查 GitHub 登录会话；未配置 token 时不鉴权（仅供测试）。 */
+  async function authenticate(
+    request: IncomingMessage,
+  ): Promise<LocalAccount | null> {
+    const expected = options.token;
+    if (!expected) return LOCAL_ACCOUNT;
+    const token = bearerToken(request);
+    if (token === null) return null;
+    const actual = Buffer.from(token);
     const wanted = Buffer.from(expected);
-    return actual.length === wanted.length && timingSafeEqual(actual, wanted);
+    if (actual.length === wanted.length && timingSafeEqual(actual, wanted)) {
+      return LOCAL_ACCOUNT;
+    }
+    return (await runtime?.authenticateSession?.(token)) ?? null;
   }
 
   function sendJson(
@@ -541,9 +580,18 @@ export function createLocalServer(
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const pathname = url.pathname;
 
-    // 健康探针不返回敏感数据，允许免鉴权（Rust 仍会校验 pid/version）。
-    if (pathname !== "/health/live" && !authorized(request)) {
+    // 健康探针不返回敏感数据，允许免鉴权（Rust 仍会校验 pid/version）；
+    // GitHub 登录的两个接口本来就是用来换取身份的。
+    const isPublic =
+      pathname === "/health/live" ||
+      (request.method === "POST" && PUBLIC_LOGIN_PATHS.has(pathname));
+    const account = isPublic ? LOCAL_ACCOUNT : await authenticate(request);
+    if (!account) {
       sendError(response, 401, "unauthorized", origin);
+      return;
+    }
+    if (!isPublic && !roleAllows(account, request.method ?? "GET", pathname)) {
+      sendError(response, 403, "forbidden", origin);
       return;
     }
 
@@ -600,7 +648,41 @@ export function createLocalServer(
         return;
       }
       if (pathname === "/auth/logout") {
+        const token = bearerToken(request);
+        if (token !== null) await runtime?.logoutSession?.(token);
         sendNoContent(response, origin);
+        return;
+      }
+      if (pathname === "/auth/github/device") {
+        const startGithubLogin = runtime?.startGithubLogin;
+        if (!startGithubLogin) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        await respondWithApi(response, origin, () => startGithubLogin());
+        return;
+      }
+      if (pathname === "/auth/github/poll") {
+        const pollGithubLogin = runtime?.pollGithubLogin;
+        if (!pollGithubLogin) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => pollGithubLogin(body));
+        return;
+      }
+      if (pathname === "/users/update" || pathname === "/users/delete") {
+        const handler =
+          pathname === "/users/update" ? runtime?.updateUser : runtime?.deleteUser;
+        if (!handler) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => handler(body));
         return;
       }
       sendError(response, 404, "not_found", origin);
@@ -765,7 +847,17 @@ export function createLocalServer(
     }
 
     if (pathname === "/auth/me") {
-      sendJson(response, 200, LOCAL_ACCOUNT, origin);
+      sendJson(response, 200, account, origin);
+      return;
+    }
+
+    if (pathname === "/users") {
+      const listUsers = runtime?.listUsers;
+      if (!listUsers) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listUsers());
       return;
     }
 

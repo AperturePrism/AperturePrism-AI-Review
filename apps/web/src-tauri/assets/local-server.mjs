@@ -10145,6 +10145,252 @@ async function listLogs(db, searchParams) {
   return { events, deliveries };
 }
 
+// apps/local-server/src/accounts.ts
+import { createHash, randomBytes as randomBytes2, randomUUID as randomUUID4 } from "node:crypto";
+function roleOf(account) {
+  if (account.isAdmin) return "admin";
+  return account.isReadOnly ? "readonly" : "member";
+}
+var SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1e3;
+var LOGIN_TTL_CAP_MS = 15 * 60 * 1e3;
+var MAX_PENDING_LOGINS = 20;
+var SEEN_UPDATE_INTERVAL_MS = 6e4;
+var GITHUB_TIMEOUT_MS = 15e3;
+var DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+function hashToken(token) {
+  return createHash("sha256").update(token).digest("hex");
+}
+function toAccount(row, authMethod) {
+  return {
+    login: row.login,
+    displayName: row.displayName || row.login,
+    isAdmin: row.isAdmin,
+    isReadOnly: row.isAdmin ? false : row.isReadOnly,
+    hasPassword: false,
+    authMethod
+  };
+}
+function bodyString(body, key) {
+  const value = body[key];
+  return typeof value === "string" ? value.trim() : "";
+}
+function createAccountService(options) {
+  const { db } = options;
+  const env = options.env ?? process.env;
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const now = options.now ?? Date.now;
+  const pending = /* @__PURE__ */ new Map();
+  const lastSeenWrites = /* @__PURE__ */ new Map();
+  async function clientId() {
+    const stored = (await getSetting(db, "oauth_client_id") ?? "").trim();
+    const value = stored || (env.GITHUB_OAUTH_CLIENT_ID ?? "").trim();
+    if (!value) throw new LocalApiError(409, "oauth_not_configured");
+    return value;
+  }
+  async function githubJson(url, init) {
+    let response;
+    try {
+      response = await fetchImpl(url, {
+        ...init,
+        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+        headers: { accept: "application/json", ...init.headers ?? {} }
+      });
+    } catch {
+      throw new LocalApiError(502, "github_unreachable");
+    }
+    if (!response.ok) throw new LocalApiError(502, "github_error");
+    const parsed = await response.json().catch(() => null);
+    return typeof parsed === "object" && parsed !== null ? parsed : {};
+  }
+  function purgeExpired() {
+    const current = now();
+    for (const [id, login] of pending) {
+      if (login.expiresAt <= current) pending.delete(id);
+    }
+  }
+  async function startLogin() {
+    const id = await clientId();
+    purgeExpired();
+    if (pending.size >= MAX_PENDING_LOGINS) {
+      throw new LocalApiError(429, "too_many_pending_logins");
+    }
+    const data = await githubJson("https://github.com/login/device/code", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client_id: id, scope: "read:user" })
+    });
+    const deviceCode = typeof data.device_code === "string" ? data.device_code : "";
+    const userCode = typeof data.user_code === "string" ? data.user_code : "";
+    const verificationUri = typeof data.verification_uri === "string" ? data.verification_uri : "";
+    if (!deviceCode || !userCode || !verificationUri) {
+      throw new LocalApiError(502, "github_error");
+    }
+    const interval = Math.max(Number(data.interval) || 5, 1);
+    const expiresIn = Math.min(
+      Math.max(Number(data.expires_in) || 900, 1) * 1e3,
+      LOGIN_TTL_CAP_MS
+    );
+    const loginId = randomBytes2(16).toString("hex");
+    pending.set(loginId, {
+      deviceCode,
+      expiresAt: now() + expiresIn,
+      intervalMs: interval * 1e3,
+      nextPollAt: now() + interval * 1e3
+    });
+    return {
+      loginId,
+      userCode,
+      verificationUri,
+      interval,
+      expiresIn: Math.floor(expiresIn / 1e3)
+    };
+  }
+  async function createSession(login) {
+    const token = `aps_${randomBytes2(32).toString("base64url")}`;
+    const issued = new Date(now());
+    await db.insert(userSessions).values({
+      id: randomUUID4(),
+      userLogin: login,
+      tokenHash: hashToken(token),
+      authMethod: "github",
+      issuedAt: issued,
+      expiresAt: new Date(issued.getTime() + SESSION_TTL_MS),
+      lastSeenAt: issued
+    });
+    return token;
+  }
+  async function upsertUser(login, displayName) {
+    const normalized = login.toLowerCase();
+    const [existing] = await db.select().from(users).where(eq(users.login, normalized)).limit(1);
+    const at = new Date(now());
+    if (existing) {
+      await db.update(users).set({ displayName, lastLoginAt: at, updatedAt: at }).where(eq(users.login, normalized));
+      return { ...existing, displayName };
+    }
+    const created = {
+      id: randomUUID4(),
+      login: normalized,
+      displayName,
+      isAdmin: false,
+      isReadOnly: true
+    };
+    await db.insert(users).values({
+      ...created,
+      lastLoginAt: at,
+      createdAt: at,
+      updatedAt: at
+    });
+    return created;
+  }
+  async function pollLogin(body) {
+    const loginId = bodyString(body, "loginId");
+    const login = pending.get(loginId);
+    if (!login || login.expiresAt <= now()) {
+      pending.delete(loginId);
+      throw new LocalApiError(410, "login_expired");
+    }
+    if (now() < login.nextPollAt) {
+      return { status: "pending", interval: Math.ceil(login.intervalMs / 1e3) };
+    }
+    const data = await githubJson("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_id: await clientId(),
+        device_code: login.deviceCode,
+        grant_type: DEVICE_GRANT
+      })
+    });
+    const accessToken = typeof data.access_token === "string" ? data.access_token : "";
+    if (!accessToken) {
+      const error = typeof data.error === "string" ? data.error : "";
+      if (error === "authorization_pending" || error === "slow_down") {
+        if (error === "slow_down") login.intervalMs += 5e3;
+        login.nextPollAt = now() + login.intervalMs;
+        return { status: "pending", interval: Math.ceil(login.intervalMs / 1e3) };
+      }
+      pending.delete(loginId);
+      if (error === "access_denied") throw new LocalApiError(403, "access_denied");
+      throw new LocalApiError(410, "login_expired");
+    }
+    pending.delete(loginId);
+    const profile = await githubJson("https://api.github.com/user", {
+      headers: { authorization: `Bearer ${accessToken}`, "user-agent": "apertureprism-local" }
+    });
+    const githubLogin = typeof profile.login === "string" ? profile.login : "";
+    if (!githubLogin) throw new LocalApiError(502, "github_error");
+    const displayName = typeof profile.name === "string" && profile.name ? profile.name : githubLogin;
+    const user = await upsertUser(githubLogin, displayName);
+    const token = await createSession(user.login);
+    return { status: "ok", token, account: toAccount(user, "github") };
+  }
+  async function authenticate(token) {
+    if (!token) return null;
+    const hash = hashToken(token);
+    const at = new Date(now());
+    const [row] = await db.select({
+      sessionId: userSessions.id,
+      login: users.login,
+      displayName: users.displayName,
+      isAdmin: users.isAdmin,
+      isReadOnly: users.isReadOnly
+    }).from(userSessions).innerJoin(users, eq(users.login, userSessions.userLogin)).where(
+      and(
+        eq(userSessions.tokenHash, hash),
+        isNull(userSessions.revokedAt),
+        gt(userSessions.expiresAt, at)
+      )
+    ).limit(1);
+    if (!row) return null;
+    const last = lastSeenWrites.get(row.sessionId) ?? 0;
+    if (at.getTime() - last >= SEEN_UPDATE_INTERVAL_MS) {
+      lastSeenWrites.set(row.sessionId, at.getTime());
+      await db.update(userSessions).set({ lastSeenAt: at }).where(eq(userSessions.id, row.sessionId));
+    }
+    return toAccount(row, "github");
+  }
+  async function logout(token) {
+    if (!token) return;
+    await db.update(userSessions).set({ revokedAt: new Date(now()) }).where(eq(userSessions.tokenHash, hashToken(token)));
+  }
+  async function listUsers() {
+    const rows = await db.select().from(users).orderBy(asc(users.login));
+    return {
+      items: rows.map((row) => ({
+        login: row.login,
+        displayName: row.displayName || row.login,
+        role: roleOf(toAccount(row, "github")),
+        lastLoginAt: row.lastLoginAt,
+        createdAt: row.createdAt
+      }))
+    };
+  }
+  async function updateUser(body) {
+    const login = bodyString(body, "login").toLowerCase();
+    const role = bodyString(body, "role");
+    if (!login) throw new LocalApiError(400, "login_required");
+    if (role !== "admin" && role !== "member" && role !== "readonly") {
+      throw new LocalApiError(400, "invalid_role");
+    }
+    const [existing] = await db.select({ login: users.login }).from(users).where(eq(users.login, login)).limit(1);
+    if (!existing) throw new LocalApiError(404, "user_not_found");
+    await db.update(users).set({
+      isAdmin: role === "admin",
+      isReadOnly: role === "readonly",
+      updatedAt: new Date(now())
+    }).where(eq(users.login, login));
+    return { status: "ok", login, role };
+  }
+  async function deleteUser(body) {
+    const login = bodyString(body, "login").toLowerCase();
+    if (!login) throw new LocalApiError(400, "login_required");
+    await db.delete(userSessions).where(eq(userSessions.userLogin, login));
+    await db.delete(users).where(eq(users.login, login));
+    return { status: "ok", login };
+  }
+  return { startLogin, pollLogin, authenticate, logout, listUsers, updateUser, deleteUser };
+}
+
 // packages/config/src/auto-merge.ts
 var AUTO_MERGE_SETTING_KEYS = [
   "pr_auto_merge_enabled",
@@ -11447,6 +11693,11 @@ function createLocalRuntime(options) {
     ...options.env === void 0 ? {} : { env: options.env },
     ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
   };
+  const accounts = createAccountService({
+    db: client.db,
+    ...options.env === void 0 ? {} : { env: options.env },
+    ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
+  });
   return {
     start,
     close,
@@ -11518,7 +11769,14 @@ function createLocalRuntime(options) {
     },
     saveSetting(body) {
       return saveSetting(client.db, body);
-    }
+    },
+    startGithubLogin: () => accounts.startLogin(),
+    pollGithubLogin: (body) => accounts.pollLogin(body),
+    authenticateSession: (token) => accounts.authenticate(token),
+    logoutSession: (token) => accounts.logout(token),
+    listUsers: () => accounts.listUsers(),
+    updateUser: (body) => accounts.updateUser(body),
+    deleteUser: (body) => accounts.deleteUser(body)
   };
 }
 
@@ -11540,6 +11798,14 @@ var LOCAL_ACCOUNT = {
   hasPassword: false,
   authMethod: "bearer"
 };
+var PUBLIC_LOGIN_PATHS = /* @__PURE__ */ new Set(["/auth/github/device", "/auth/github/poll"]);
+function roleAllows(account, method, pathname) {
+  if (pathname.startsWith("/auth/")) return true;
+  if (account.isAdmin) return true;
+  if (pathname === "/users" || pathname.startsWith("/users/")) return false;
+  if (method === "GET") return true;
+  return !account.isReadOnly && method === "POST" && pathname === "/tasks/manual";
+}
 var TASK_STATUSES = [
   "queued",
   "leased",
@@ -11580,16 +11846,22 @@ function createLocalServer(options, runtime) {
     const value = host.toLowerCase();
     return value === `127.0.0.1:${actualPort}` || value === `localhost:${actualPort}`;
   }
-  function authorized(request) {
-    const expected = options.token;
-    if (!expected) return true;
+  function bearerToken(request) {
     const header = request.headers.authorization;
-    if (typeof header !== "string" || !header.startsWith("Bearer ")) {
-      return false;
-    }
-    const actual = Buffer.from(header.slice("Bearer ".length));
+    if (typeof header !== "string" || !header.startsWith("Bearer ")) return null;
+    return header.slice("Bearer ".length);
+  }
+  async function authenticate(request) {
+    const expected = options.token;
+    if (!expected) return LOCAL_ACCOUNT;
+    const token = bearerToken(request);
+    if (token === null) return null;
+    const actual = Buffer.from(token);
     const wanted = Buffer.from(expected);
-    return actual.length === wanted.length && timingSafeEqual2(actual, wanted);
+    if (actual.length === wanted.length && timingSafeEqual2(actual, wanted)) {
+      return LOCAL_ACCOUNT;
+    }
+    return await runtime?.authenticateSession?.(token) ?? null;
   }
   function sendJson(response, status, body, origin) {
     const payload = JSON.stringify(body);
@@ -11847,8 +12119,14 @@ function createLocalServer(options, runtime) {
     }
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const pathname = url.pathname;
-    if (pathname !== "/health/live" && !authorized(request)) {
+    const isPublic = pathname === "/health/live" || request.method === "POST" && PUBLIC_LOGIN_PATHS.has(pathname);
+    const account = isPublic ? LOCAL_ACCOUNT : await authenticate(request);
+    if (!account) {
       sendError(response, 401, "unauthorized", origin);
+      return;
+    }
+    if (!isPublic && !roleAllows(account, request.method ?? "GET", pathname)) {
+      sendError(response, 403, "forbidden", origin);
       return;
     }
     if (request.method === "POST") {
@@ -11904,7 +12182,40 @@ function createLocalServer(options, runtime) {
         return;
       }
       if (pathname === "/auth/logout") {
+        const token = bearerToken(request);
+        if (token !== null) await runtime?.logoutSession?.(token);
         sendNoContent(response, origin);
+        return;
+      }
+      if (pathname === "/auth/github/device") {
+        const startGithubLogin = runtime?.startGithubLogin;
+        if (!startGithubLogin) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        await respondWithApi(response, origin, () => startGithubLogin());
+        return;
+      }
+      if (pathname === "/auth/github/poll") {
+        const pollGithubLogin = runtime?.pollGithubLogin;
+        if (!pollGithubLogin) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => pollGithubLogin(body));
+        return;
+      }
+      if (pathname === "/users/update" || pathname === "/users/delete") {
+        const handler = pathname === "/users/update" ? runtime?.updateUser : runtime?.deleteUser;
+        if (!handler) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => handler(body));
         return;
       }
       sendError(response, 404, "not_found", origin);
@@ -12062,7 +12373,16 @@ function createLocalServer(options, runtime) {
       return;
     }
     if (pathname === "/auth/me") {
-      sendJson(response, 200, LOCAL_ACCOUNT, origin);
+      sendJson(response, 200, account, origin);
+      return;
+    }
+    if (pathname === "/users") {
+      const listUsers = runtime?.listUsers;
+      if (!listUsers) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listUsers());
       return;
     }
     if (pathname === "/integrations/status") {
@@ -13268,7 +13588,7 @@ function createLocalScanHandler(options) {
 }
 
 // apps/local-server/src/index-handler.ts
-import { createHash } from "node:crypto";
+import { createHash as createHash2 } from "node:crypto";
 var LANGUAGE_HINTS = [
   ["typescript", /\b(?:interface|type)\s+\w+|\bimport\s+.+\s+from\s+["']/],
   ["javascript", /\b(?:const|let|var)\s+\w+\s*=|\bfunction\s*\w*\s*\(/],
@@ -13314,7 +13634,7 @@ ${issue.body}`;
   }
   const hasStackTrace = /\bat\s+[\w.$<>]+\s*\(/.test(text2) || /Traceback \(most recent call last\)/.test(text2) || /\bpanic:/.test(text2);
   const hasReproduction = /(复现|重现|reproduce|steps to reproduce)/i.test(text2);
-  const contentHash = createHash("sha256").update(text2, "utf8").digest("hex");
+  const contentHash = createHash2("sha256").update(text2, "utf8").digest("hex");
   return {
     issueNumber: issue.number,
     title: issue.title.slice(0, 1e3),
@@ -13436,7 +13756,7 @@ ${issue.body}`,
 }
 
 // apps/local-server/src/credential-key.ts
-import { randomBytes as randomBytes2 } from "node:crypto";
+import { randomBytes as randomBytes3 } from "node:crypto";
 import {
   chmodSync as chmodSync2,
   existsSync,
@@ -13473,7 +13793,7 @@ function loadOrCreateCredentialMasterKey(dataDir, env = process.env) {
       return existing;
     }
   }
-  const generated = randomBytes2(32).toString("base64");
+  const generated = randomBytes3(32).toString("base64");
   writeFileSync(file, generated, { encoding: "utf8", mode: 384 });
   restrictPermissions(file);
   return generated;
