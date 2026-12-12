@@ -9,6 +9,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -25,6 +26,21 @@ function shellPath(path: string) {
     .replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
 }
 
+/** 由 node 读写的路径（Windows 下 node 不认 MSYS 的 /c/... 形式）。 */
+function nodePath(path: string) {
+  return path.replaceAll("\\", "/");
+}
+
+/** 只挑 detached helper 的 docker run（读取 schema 清单的 docker run 不算）。 */
+function helperRun(trace: string): string | undefined {
+  return trace
+    .split("\n")
+    .find(
+      (line) =>
+        line.includes(" docker run ") && line.includes("--env APRISM_UPDATE_ENV_B64"),
+    );
+}
+
 async function runScript(
   options: {
     target?: string;
@@ -34,6 +50,11 @@ async function runScript(
     imageExit?: string;
     configOutput?: string;
     dryRun?: boolean;
+    rollback?: boolean;
+    mode?: string;
+    backupFile?: string;
+    appliedManifest?: unknown;
+    targetManifest?: unknown;
   } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "aperture-update-"));
@@ -41,10 +62,22 @@ async function runScript(
   const bin = join(dir, "bin");
   const base = join(dir, "docker");
   const trace = join(dir, "trace");
+  const backups = join(dir, "backups");
   await mkdir(bin);
   await mkdir(base);
+  await mkdir(backups);
   await writeFile(join(base, "docker-compose.prod.yml"), "services: {}\n");
   await writeFile(join(base, "compose.verify.yml"), "services: {}\n");
+  const appliedManifest = join(dir, "applied-manifest.json");
+  const targetManifest = join(dir, "target-manifest.json");
+  await writeFile(
+    appliedManifest,
+    options.appliedManifest === undefined ? "null" : JSON.stringify(options.appliedManifest),
+  );
+  await writeFile(
+    targetManifest,
+    options.targetManifest === undefined ? "null" : JSON.stringify(options.targetManifest),
+  );
   const script = join(dir, "update.sh");
   await writeFile(
     script,
@@ -59,7 +92,10 @@ case "$1" in
   image)
     if [ "$2" = "inspect" ]; then
       [ "\${MOCK_IMAGE_EXIT:-0}" = "0" ] || exit "$MOCK_IMAGE_EXIT"
-      [ "$5" = "ghcr.io/apertureprism/apertureprism-ai-review/api:$IMAGE_TAG" ] || exit 1
+      case "$*" in
+        *'ghcr.io/apertureprism/apertureprism-ai-review/api:'*) ;;
+        *) exit 1 ;;
+      esac
       printf 'sha256:target-api-image\\n'
     fi ;;
   compose)
@@ -92,6 +128,12 @@ exit 0
     curl: `#!/bin/sh
 printf '%s' "\${MOCK_HEALTH:-200}"
 `,
+    realpath: `#!/bin/sh
+case "$1" in
+  -m) shift ;;
+esac
+node -e 'const path=require("node:path"); process.stdout.write(path.resolve(process.argv[1]))' "$1"
+`,
     sleep: "#!/bin/sh\nexit 0\n",
     df: "#!/bin/sh\nprintf 'Filesystem 1024-blocks Used Available Capacity Mounted\\nfixture 10000 1 9999 1%% /\\n'\n",
     hostname: "#!/bin/sh\nprintf 'fixture-api-container\\n'\n",
@@ -103,6 +145,17 @@ printf '%s' "\${MOCK_HEALTH:-200}"
       await chmod(path, 0o755);
     }),
   );
+  const varargs: string[] = [];
+  const backupPath = options.backupFile ?? join(backups, "backup.sql");
+  await writeFile(backupPath, "-- fixture dump\n");
+  // 脚本按 BACKUP_DIR 前缀做文本校验，测试传入与 BACKUP_DIR 同风格的路径。
+  const backupShellPath = backupPath.replace(/\\/g, "/");
+  if (options.rollback) {
+    varargs.push("--rollback", "--mode", options.mode ?? "compatible");
+    if ((options.mode ?? "compatible") === "restore") {
+      varargs.push("--backup-file", backupShellPath);
+    }
+  }
   let stdout = "";
   let stderr = "";
   let code = 0;
@@ -116,6 +169,7 @@ printf '%s' "\${MOCK_HEALTH:-200}"
         'export PATH="$TEST_BIN:$PATH"; exec sh "$TEST_SCRIPT" --target "$TEST_TARGET" "$@"',
         "update-test",
         ...(options.dryRun ? ["--dry-run"] : []),
+        ...varargs,
       ],
       {
         env: {
@@ -130,6 +184,13 @@ printf '%s' "\${MOCK_HEALTH:-200}"
           MOCK_HELPER_EXIT: options.helperExit ?? "0",
           MOCK_IMAGE_EXIT: options.imageExit ?? "0",
           MOCK_CONFIG_OUTPUT: options.configOutput ?? "",
+          BACKUP_DIR: nodePath(backups),
+          SCHEMA_MANIFEST_PATH: nodePath(join(dir, "missing-manifest.json")),
+          APPLIED_MANIFEST_FILE: nodePath(appliedManifest),
+          TARGET_MANIFEST_FILE: nodePath(targetManifest),
+          ROLLBACK_PLAN_LIB: nodePath(
+            fileURLToPath(new URL("../../../scripts/lib/rollback-plan.mjs", import.meta.url)),
+          ),
           IMAGE_TAG: "v1.2.15",
           UPDATE_VERSION: "v1.2.15",
           AP_VERIFY: "1",
@@ -226,9 +287,7 @@ describe(
     it("runs the detached helper from the pulled target image ID, not the old API image", async () => {
       const result = await runScript();
       expect(result.code).toBe(0);
-      const helper = result.trace
-        .split("\n")
-        .find((line) => line.includes(" docker run "));
+      const helper = helperRun(result.trace);
       expect(helper).toContain("sha256:target-api-image");
       expect(helper).not.toContain("old-api-image");
       expect(helper).toContain("--force-recreate --no-deps api");
@@ -265,7 +324,7 @@ describe(
     it("fails closed when the target helper image cannot be resolved", async () => {
       const result = await runScript({ imageExit: "1" });
       expect(result.code).not.toBe(0);
-      expect(result.trace).not.toContain(" docker run ");
+      expect(helperRun(result.trace)).toBeUndefined();
     });
 
     it.each(["not-json", '{"services":{"redis":{"image":"redis:7-alpine"}}}'])(
@@ -273,12 +332,38 @@ describe(
       async (configOutput) => {
         const result = await runScript({ configOutput });
         expect(result.code).not.toBe(0);
-        expect(result.trace).not.toContain(" docker run ");
+        expect(helperRun(result.trace)).toBeUndefined();
       },
     );
 
-    it("exports the old target during rollback rather than leaving the new target in the environment", async () => {
+    it("refuses an unknown target schema on health failure and never touches the database", async () => {
+      // 旧镜像没有 schema 清单：无法证明兼容 → 不切镜像、不恢复数据库，只显著报错。
       const result = await runScript({ health: "503" });
+      expect(result.code).not.toBe(0);
+      const recreations = result.trace
+        .split("\n")
+        .filter((line) => line.includes(" up -d "));
+      expect(recreations).toHaveLength(1);
+      expect(recreations[0]).toMatch(/^IMAGE_TAG=v1\.2\.17 /);
+      expect(result.envFile).toContain("IMAGE_TAG=v1.2.17\n");
+      expect(result.stdout).toContain("target_schema_unknown");
+      expect(result.stdout).toContain("数据库未做任何恢复");
+      expect(result.trace).not.toContain("psql");
+      expect(helperRun(result.trace)).toBeUndefined();
+    });
+
+    it("rolls back the image only when the applied schema is compatible", async () => {
+      const result = await runScript({
+        health: "503",
+        appliedManifest: { schemaVersion: "new", migrations: [{ tag: "0001_a", when: 1 }] },
+        targetManifest: {
+          schemaVersion: "old",
+          migrations: [
+            { tag: "0001_a", when: 1 },
+            { tag: "0002_b", when: 2 },
+          ],
+        },
+      });
       expect(result.code).not.toBe(0);
       const recreations = result.trace
         .split("\n")
@@ -287,7 +372,118 @@ describe(
       expect(recreations[0]).toMatch(/^IMAGE_TAG=v1\.2\.17 /);
       expect(recreations[1]).toMatch(/^IMAGE_TAG=v1\.2\.15 /);
       expect(result.envFile).toContain("IMAGE_TAG=v1.2.15\n");
-      expect(result.trace).not.toContain(" docker run ");
+      expect(result.stdout).toContain("数据库保留，新数据不丢");
+      // 兼容回滚绝不恢复数据库。
+      expect(result.trace).not.toContain("psql");
+    });
+
+    it("refuses an incompatible automatic rollback and preserves the backup path", async () => {
+      const result = await runScript({
+        health: "503",
+        appliedManifest: {
+          schemaVersion: "new",
+          migrations: [
+            { tag: "0001_a", when: 1 },
+            { tag: "0002_b", when: 2 },
+          ],
+        },
+        targetManifest: { schemaVersion: "old", migrations: [{ tag: "0001_a", when: 1 }] },
+      });
+      expect(result.code).not.toBe(0);
+      expect(result.stdout).toContain("schema_incompatible");
+      expect(result.stdout).toContain("0002_b");
+      expect(result.stdout).toContain("数据库未做任何恢复");
+      const recreations = result.trace
+        .split("\n")
+        .filter((line) => line.includes(" up -d "));
+      expect(recreations).toHaveLength(1);
+      expect(result.trace).not.toContain("psql");
+    });
+
+    it("stops writers and restores the backup on an explicitly confirmed restore rollback", async () => {
+      const result = await runScript({
+        rollback: true,
+        mode: "restore",
+        appliedManifest: {
+          schemaVersion: "new",
+          migrations: [
+            { tag: "0001_a", when: 1 },
+            { tag: "0002_b", when: 2 },
+          ],
+        },
+        targetManifest: { schemaVersion: "old", migrations: [{ tag: "0001_a", when: 1 }] },
+      });
+      if (result.code !== 0) throw new Error(result.stdout + result.stderr);
+      const helper = helperRun(result.trace);
+      expect(helper).toBeDefined();
+      expect(helper).toContain("-v /var/run/docker.sock:/var/run/docker.sock:ro");
+      expect(helper).toContain("--entrypoint /bin/sh");
+      expect(helper).toContain("psql -v ON_ERROR_STOP=1");
+      expect(helper).toContain("stop api");
+      expect(helper).toContain("up -d --force-recreate --no-deps api");
+      expect(helper?.indexOf(" stop api ")).toBeLessThan(helper?.indexOf(" psql ") ?? -1);
+      expect(helper?.indexOf(" psql ")).toBeLessThan(helper?.lastIndexOf("up -d --force-recreate --no-deps api") ?? -1);
+      expect(result.stdout).toContain("数据库恢复任务已启动");
+      expect(result.stdout).toContain("破坏性恢复");
+      // 恢复动作只能出现在 detached updater 的脚本里，不能由当前进程直接停 api。
+      const directStops = result.trace
+        .split("\n")
+        .filter((line) => line.includes("docker compose") && line.includes("stop api") && !line.includes("docker run"));
+      expect(directStops).toHaveLength(0);
+      expect(result.stdout).not.toContain("数据库已恢复");
+    });
+
+    it("rejects restore paths outside the backup directory before invoking Docker", async () => {
+      const result = await runScript({
+        rollback: true,
+        mode: "restore",
+        backupFile: join(tmpdir(), "outside-backup.sql"),
+      });
+      expect(result.code).not.toBe(0);
+      expect(result.stdout).toContain("备份文件必须位于");
+      expect(result.trace).not.toContain("--env APRISM_UPDATE_ENV_B64");
+      expect(result.trace).not.toContain("stop api");
+      expect(result.trace).not.toContain("psql");
+    });
+
+    it("switches the image without any database restore for a compatible rollback", async () => {
+      const result = await runScript({
+        rollback: true,
+        mode: "compatible",
+        appliedManifest: { schemaVersion: "new", migrations: [{ tag: "0001_a", when: 1 }] },
+        targetManifest: {
+          schemaVersion: "old",
+          migrations: [
+            { tag: "0001_a", when: 1 },
+            { tag: "0002_b", when: 2 },
+          ],
+        },
+      });
+      if (result.code !== 0) throw new Error(result.stdout + result.stderr);
+      expect(result.stdout).toContain("数据库保留，新数据不丢");
+      expect(result.trace).not.toContain("psql");
+      expect(result.trace).not.toContain(" stop ");
+      expect(result.envFile).toContain("IMAGE_TAG=v1.2.17\n");
+    });
+
+    it("refuses a compatible rollback whose schema check fails", async () => {
+      const result = await runScript({
+        rollback: true,
+        mode: "compatible",
+        appliedManifest: {
+          schemaVersion: "new",
+          migrations: [
+            { tag: "0001_a", when: 1 },
+            { tag: "0002_b", when: 2 },
+          ],
+        },
+        targetManifest: { schemaVersion: "old", migrations: [{ tag: "0001_a", when: 1 }] },
+      });
+      expect(result.code).not.toBe(0);
+      expect(result.stdout).toContain("回滚被拒绝");
+      expect(result.stdout).toContain("schema_incompatible");
+      expect(result.trace).not.toContain(" docker compose ");
+      expect(result.trace).not.toContain("psql");
     });
 
     it("dry-run performs no Docker actions and does not overwrite the generated environment", async () => {

@@ -19,6 +19,9 @@ RUN npm ci --no-audit --no-fund
 FROM deps AS build
 COPY tsconfig.json tsconfig.package.json eslint.config.mjs ./
 RUN npm run build
+# schema 清单随镜像固定：从 migrations journal 重新生成，避免仓库里的清单过期。
+COPY scripts/gen-schema-manifest.mjs ./scripts/gen-schema-manifest.mjs
+RUN node scripts/gen-schema-manifest.mjs
 
 FROM node:22-alpine AS base
 WORKDIR /app
@@ -38,6 +41,9 @@ COPY --from=docker:cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr
 RUN apk add --no-cache curl
 COPY scripts ./scripts
 RUN chmod +x scripts/update.sh scripts/botctl.sh
+# schema 清单：/health/ready 暴露 schemaVersion + migrations，回滚决策据此判断
+# 旧镜像是否认识当前数据库 schema（scripts/lib/rollback-plan.mjs 也读它）。
+COPY --from=build /app/packages/database/schema-manifest.json ./schema-manifest.json
 COPY docker/docker-compose.prod.yml ./docker/docker-compose.prod.yml
 COPY docker/compose.verify.yml ./docker/compose.verify.yml
 COPY docker/docker-compose.dev.yml ./docker/docker-compose.dev.yml

@@ -44,6 +44,48 @@ export type UpdateHistoryEntry = {
   id?: string;
   status?: "running" | "pending" | "success" | "failed";
   updatedAt?: string;
+  kind?: "update" | "rollback";
+  mode?: RollbackMode;
+  backupFile?: string;
+  backupAt?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  schemaBefore?: string;
+  schemaAfter?: string;
+};
+
+/** 回滚语义：兼容回滚只切镜像；恢复备份会丢备份后的新数据。 */
+export type RollbackMode = "compatible" | "restore";
+
+export type RollbackStep = {
+  action: string;
+  description: string;
+  command?: string;
+};
+
+export type RollbackPlan = {
+  mode: string;
+  allowed: boolean;
+  reason: string;
+  steps: RollbackStep[];
+  dataLoss: boolean;
+  warnings: string[];
+  targetTag: string | null;
+  backupFile: string | null;
+  blockingMigrations: string[];
+  currentMigrations: string[];
+  targetMigrations: string[] | null;
+};
+
+export type RollbackPlanState = {
+  currentVersion: string;
+  schemaVersion: string | null;
+  appliedMigrations: string[];
+  target: string | null;
+  backupFile: string | null;
+  backupAt: string | null;
+  plans: Record<RollbackMode, RollbackPlan>;
+  inProgress?: boolean;
 };
 
 export type UpdateProgress = {
@@ -165,5 +207,67 @@ export async function applyUpdate(
   if (response.status === 403) throw new Error("需要管理员权限（403）");
   if (response.status === 409) throw new Error("已有更新任务在运行（409）");
   if (!response.ok) throw new Error(`update apply ${response.status}`);
+  return response.body;
+}
+
+/**
+ * 回滚前的检查结果：兼容回滚是否被允许（数据库能否保留）、是否有可用备份。
+ * 未通过检查时按钮必须禁用并展示原因，而不是让用户点了才失败。
+ */
+export async function fetchRollbackPlan(
+  target?: string | null,
+  signal?: AbortSignal,
+): Promise<RollbackPlanState> {
+  const query = target ? `?target=${encodeURIComponent(target)}` : "";
+  const response = await fetch(`/update/rollback/plan${query}`, {
+    credentials: "same-origin",
+    cache: "no-store",
+    signal,
+    headers: { accept: "application/json", ...authHeaders() },
+  });
+  if (response.status === 401) {
+    notifyUnauthorized();
+    throw new Error("unauthorized");
+  }
+  if (response.status === 403) throw new Error("需要管理员权限（403）");
+  if (!response.ok) throw new Error(`rollback plan ${response.status}`);
+  return (await response.json()) as RollbackPlanState;
+}
+
+/**
+ * 回滚（admin）。compatible 只切旧镜像并保留数据库；restore 会用备份覆盖数据库。
+ * 服务端要求 confirm=ROLLBACK，并以 409 + reason 拒绝不安全的请求。
+ */
+export async function rollbackUpdate(
+  mode: RollbackMode,
+  target?: string | null,
+  signal?: AbortSignal,
+): Promise<ReadableStream<Uint8Array> | null> {
+  const response = await fetch("/update/rollback", {
+    method: "POST",
+    signal,
+    headers: { "content-type": "application/json", ...authHeaders() },
+    body: JSON.stringify({
+      mode,
+      confirm: "ROLLBACK",
+      ...(target ? { target } : {}),
+    }),
+  });
+  if (response.status === 401) {
+    notifyUnauthorized();
+    throw new Error("unauthorized");
+  }
+  if (response.status === 403) throw new Error("需要管理员权限（403）");
+  if (response.status === 409) {
+    let reason = "rollback_refused";
+    try {
+      const body = (await response.json()) as { reason?: string };
+      if (typeof body.reason === "string" && body.reason) reason = body.reason;
+    } catch {
+      // 保留默认原因。
+    }
+    throw new Error(`回滚被拒绝：${reason}`);
+  }
+  if (!response.ok) throw new Error(`update rollback ${response.status}`);
   return response.body;
 }
