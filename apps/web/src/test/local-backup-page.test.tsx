@@ -153,15 +153,18 @@ describe("LocalBackupPage", () => {
     expect(await screen.findByText("需要重启")).toBeInTheDocument();
   });
 
-  it("disables writes for non-admins but still lists snapshots", async () => {
+  it("hides backups from non-admins and never requests the list", async () => {
     installFetch([META_A], { isAdmin: false });
     renderPage();
 
-    expect(await screen.findByText(META_A.name)).toBeInTheDocument();
+    expect(
+      await screen.findByText("备份包含账号与审计数据，仅管理员可以查看、下载和管理。"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(META_A.name)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "立即备份" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "导入备份" })).toBeDisabled();
     expect(
-      screen.getByLabelText(`删除备份 ${META_A.name}`),
-    ).toBeDisabled();
+      fetchMock.mock.calls.some(([input]) => String(input).startsWith("/backup")),
+    ).toBe(false);
   });
 });

@@ -219,7 +219,11 @@ export interface LocalRuntime {
     body: string;
   }>;
   /** 按主体（PR）导出 SARIF；Issue 结果没有行号，返回 400。 */
-  exportSubjectSarif(type: string, number: string): Promise<{
+  exportSubjectSarif(
+    type: string,
+    number: string,
+    scope?: { repository?: string | null; revision?: string | null },
+  ): Promise<{
     filename: string;
     findings: number;
     body: string;
@@ -745,11 +749,12 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
         body: `${JSON.stringify(sarif, null, 2)}\n`,
       };
     },
-    async exportSubjectSarif(type, number) {
+    async exportSubjectSarif(type, number, scope) {
       const { filename, sarif, findings } = await exportSubjectSarif(
         client.db,
         type,
         number,
+        scope,
       );
       return {
         filename,

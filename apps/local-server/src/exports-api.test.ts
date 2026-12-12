@@ -342,6 +342,51 @@ describe("local SARIF export per subject", () => {
     expect(first?.partialFingerprints?.["apertureprism/v1"]).toMatch(/^[0-9a-f]{32}$/);
   });
 
+  it("scopes the export to one repository and revision", async () => {
+    const { base, runtime } = await start();
+    const finding = (rule: string) => ({
+      rule,
+      severity: "high",
+      file: "src/a.ts",
+      message: rule,
+      afterLine: 1,
+    });
+    await seedResult(runtime, {
+      id: "old",
+      subjectNumber: 12,
+      repositoryFullName: "octo/demo",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      findings: [finding("demo-old")],
+    });
+    await seedResult(runtime, {
+      id: "new",
+      subjectNumber: 12,
+      repositoryFullName: "octo/demo",
+      createdAt: "2026-12-02T00:00:00.000Z",
+      findings: [finding("demo-new")],
+    });
+    await seedResult(runtime, {
+      id: "other",
+      subjectNumber: 12,
+      repositoryFullName: "acme/other",
+      createdAt: "2026-12-03T00:00:00.000Z",
+      findings: [finding("other-repo")],
+    });
+    const rules = async (query: string) => {
+      const response = await fetch(`${base}/results/pr/12/sarif${query}`, { headers });
+      expect(response.status).toBe(200);
+      const log = (await response.json()) as SarifLog;
+      return (log.runs[0]?.results ?? []).map((r) => r.ruleId);
+    };
+
+    // 同号 PR 不会混入其他仓库，也只取该仓库最新 revision。
+    expect(await rules("?repository=octo/demo")).toEqual(["demo-new"]);
+    expect(await rules("?repository=octo/demo&revision=rev-old")).toEqual(["demo-old"]);
+    expect(await rules("?repository=acme/other")).toEqual(["other-repo"]);
+    // 不带参数时只导出最新一条所属的仓库与版本，而不是三者合并。
+    expect(await rules("")).toEqual(["other-repo"]);
+  });
+
   it("returns an empty results array when the stored result has no findings", async () => {
     const { base, runtime } = await start();
     await runtime.database().db.insert(subjectResults).values({

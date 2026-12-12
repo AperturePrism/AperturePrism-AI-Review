@@ -243,7 +243,8 @@ describe("local audit log", () => {
     }
   });
 
-  it("rejects non-admin readers with 403", async () => {    const member: LocalAccount = {
+  it("rejects non-admin readers with 403", async () => {
+    const member: LocalAccount = {
       login: "member",
       displayName: "成员",
       isAdmin: false,
@@ -265,6 +266,14 @@ describe("local audit log", () => {
       status: "error",
       reason: "forbidden",
     });
+
+    // 备份含账号凭据哈希与审计数据，列表与下载都只对管理员开放。
+    for (const path of ["/backup", "/backup/anything.sqlite/download"]) {
+      const backup = await fetch(`${base}${path}`, {
+        headers: { authorization: `Bearer ${MEMBER_TOKEN}` },
+      });
+      expect(backup.status, path).toBe(403);
+    }
 
     // 同一身份仍可读取非管理员的只读接口。
     const settings = await fetch(`${base}/settings`, {

@@ -379,12 +379,16 @@ export async function exportSubjectSarif(
   db: SqliteDatabase,
   type: string,
   number: string,
+  scope: { repository?: string | null; revision?: string | null } = {},
 ): Promise<{ filename: string; sarif: SubjectSarifLog; findings: number }> {
   const subject = parseSubject(type, number);
-  const rows = await db
+  const repositoryFilter = text(scope.repository).trim();
+  const revisionFilter = text(scope.revision).trim();
+  const candidates = await db
     .select({
       subjectNumber: subjectResults.subjectNumber,
       repositoryFullName: subjectResults.repositoryFullName,
+      revision: subjectResults.revision,
       result: subjectResults.result,
       createdAt: subjectResults.createdAt,
     })
@@ -393,13 +397,26 @@ export async function exportSubjectSarif(
       and(
         eq(subjectResults.subjectType, "pr"),
         eq(subjectResults.subjectNumber, subject.number),
+        repositoryFilter === ""
+          ? undefined
+          : eq(subjectResults.repositoryFullName, repositoryFilter),
+        revisionFilter === ""
+          ? undefined
+          : eq(subjectResults.revision, revisionFilter),
       ),
     )
     .orderBy(desc(subjectResults.createdAt), desc(subjectResults.id))
     .limit(SUBJECT_SARIF_LIMIT);
 
-  const latest = rows[0];
+  const latest = candidates[0];
   if (!latest) throw new LocalApiError(404, "result_not_found");
+  // 不同仓库可以有相同的 PR 编号，同一 PR 也有多个 revision：
+  // 只导出与最新一条同仓库、同 revision 的发现，避免串仓库或串版本。
+  const rows = candidates.filter(
+    (row) =>
+      row.repositoryFullName === latest.repositoryFullName &&
+      row.revision === latest.revision,
+  );
   const repository = text(latest.repositoryFullName).trim();
   const endTime =
     latest.createdAt instanceof Date
