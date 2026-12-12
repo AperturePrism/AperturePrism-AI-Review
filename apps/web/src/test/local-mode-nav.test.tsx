@@ -47,6 +47,9 @@ describe("本地模式导航过滤", () => {
     expect(paths).toContain("/local-settings");
     expect(paths).toContain("/analysis");
     expect(paths).toContain("/bot");
+    // 自动化与工作台在本地模式同样开放（规则/运行/审批/报告/发现）。
+    expect(paths).toContain("/automation");
+    expect(paths).toContain("/workbench");
   });
 
   it("服务器模式隐藏本地专属设置页，其余导航保持不变", () => {
@@ -66,6 +69,10 @@ describe("本地模式导航过滤", () => {
     expect(isLocalModePath("/tasks")).toBe(true);
     expect(isLocalModePath("/analysis")).toBe(true);
     expect(isLocalModePath("/config")).toBe(false);
+    // 自动化/工作台的页签是子路由，本地模式不能落到占位页。
+    expect(isLocalModePath("/workbench/findings")).toBe(true);
+    expect(isLocalModePath("/automation/approvals")).toBe(true);
+    expect(isLocalModePath("/metrics")).toBe(false);
   });
 
   it("直接输入未实现 URL 命中统一占位页", () => {

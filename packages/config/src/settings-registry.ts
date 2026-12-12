@@ -503,6 +503,17 @@ export const SETTINGS_REGISTRY: readonly SettingSpec[] = [
     hint: "在 PR 页显示 AI 审查的 Check（需 GitHub App 授予 checks: write；无权限时自动跳过）",
   },
   {
+    key: "auto_fix_enabled",
+    group: "pr",
+    kind: "boolean",
+    secret: false,
+    repoScoped: false,
+    envVar: null,
+    hotReload: "poll",
+    label: "自动修复（本地单机）",
+    hint: "本地单机模式开关：开启后审查自动化规则才能把发现置为「已修复」并写回本地审查结果；默认关闭，服务器模式不读取该开关。",
+  },
+  {
     key: "pr_auto_review",
     group: "pr",
     kind: "boolean",
@@ -758,6 +769,7 @@ export const BOOLEAN_DEFAULTS: Readonly<Record<string, boolean>> = {
   pr_check_run: true,
   pr_auto_review: true,
   pr_auto_merge_enabled: false,
+  auto_fix_enabled: false,
   agent_team_enabled: false,
   scan_enabled: true,
   // github_webhook_enabled 的默认是动态的（跟随是否配了 webhook secret），

@@ -66,7 +66,9 @@ Tauri (Rust)
 | GET/PUT | `/scans/config` | 仓库扫描配置 |
 | GET | `/scans/runs` | 最近扫描记录 |
 | GET | `/logs` | 最近任务事件 / 失败诊断 |
-| GET/PUT | `/settings` | 分析设置（Issue / PR / 检查通过自动合并）读写 |
+| GET/PUT | `/settings` | 分析设置（Issue / PR / 检查通过自动合并 / 自动修复开关 `auto_fix_enabled`）读写 |
+| GET/POST | `/api/automation` | 审查自动化：规则、运行、审批、报告、事件派发（动作与前端调用与服务器模式一致） |
+| GET/POST | `/api/workbench` | 审查工作台：摘要、策略、基线、发现、报告、门禁 |
 | GET/PUT | `/bot/config`、`/bot/status`、`/bot/enable` | 机器人接入配置、连接状态与启停（APP 内直连 OneBot 11 / Satori / Milky / QQ 官方） |
 
 ## 账号与角色
@@ -86,13 +88,15 @@ Tauri (Rust)
 | 重复检测 | ✅ 全文 + 信号 + pgvector 裁决 | 关键词索引与召回；**不做 RAG 裁决** |
 | 仓库记忆 | ✅ 反思沉淀 + 合并回灌 | ✅ 每次成功的分析/审查写入反思，攒够 5 条由模型合并为规则/知识并回灌后续提示词（无单独的管理页面）。每攒够 5 条反思会多一次模型调用用于合并，已沉淀内容会随提示词一起发送，略增 token 用量 |
 | Agent Skills / 专家团队 | ✅ | ✅ PR 审查支持：在设置中开启 `agent_team_enabled` 后，多位专家并行审查再由主编合并，沿用 pr_review 的模型；团队流程失败时自动回落单次模型调用。Issue 分析仍为单次调用 |
-| 自动修复 / 自动合并 / Workbench 自动化 | ✅ | ❌ |
+| 自动修复（自动化动作 `findings.transition`） | ✅ | ✅ 规则可把发现置为 `fixed` / `acknowledged` / `false_positive` 等并写回 SQLite 审查结果；**默认关闭**，需在设置里开启 `auto_fix_enabled`；发现处置与审批只有管理员可执行 |
+| 自动合并 | ✅ | ✅ 检查通过自动合并（全局默认 + 仓库覆盖）；自动化动作 `merge.request` 先求工作台门禁（`fail` 不合并），再沿用同一套合并逻辑；无 PAT 返回 409 |
+| Workbench 自动化（规则 / 运行 / 审批 / 报告 / 发现） | ✅ | ✅ `/workbench`（摘要、策略、基线、发现、报告、门禁）与 `/automation`（规则、运行、审批、报告）复用同一套页面；发现读写走本地 SQLite 审查结果，其余记录存本地文件快照；写操作与审批仅管理员 |
 | 扫描 | ✅ WebUI 配置 + 独立 scan-worker | ✅ 简化版：按仓库配置发现最近 open Issue/PR（单页 ≤100 条） |
 | 实时事件 | SSE | 轮询 `/events/poll` |
 | GitHub 登录 / 多用户 / 角色权限 | ✅ OAuth + 管理员 | ✅ 本机所有者用 `AP_AUTH_TOKEN`（管理员）；其他人用 GitHub 设备码登录，角色分管理员 / 成员 / 只读，新用户默认只读 |
 | Webhook 自动触发 | ✅ | ❌ 返回 404 |
 | QQ 机器人（OneBot 11 / Satori / Milky / 官方 api-v2） | ✅ 独立进程 | ✅ APP 内直连，指令 `/analyze`、`/review`、`/help` 触发本地任务 |
-| 导出 SARIF、备份/审计页面 | ✅ | ❌ |
+| 导出 SARIF、备份/审计页面 | ✅ | ✅ 结果页可导出 SARIF（`/exports/pr/:number/sarif`，Issue 结果无行号会返回 400）；备份/恢复 `/backup*`；审计日志 `/audit`（仅管理员） |
 | 部署依赖 | PostgreSQL + Redis + 多个常驻进程 | 单进程 + SQLite，无外部依赖 |
 
 ### 机器人权限与安全
@@ -104,6 +108,16 @@ Tauri (Rust)
 - **可信群**：机器人可创建本地分析 / 审查任务，请只把它加入可信群或私聊，不要把机器人放进公开群。
 - **指令冷却**：同一发送者 + 仓库 + 指令 10 秒内重复请求只回执「操作过于频繁」，不会重复入队。
 - **地址校验**：配置的 `gatewayUrl` / `baseUrl` 不允许内嵌凭据（`//user:pass@` 或 `access_token` / `token` / `password` 查询参数），读取配置时这些参数会脱敏为 `***`；凭据请使用独立的 accessToken / AppSecret 字段（加密存储）。
+
+## 本地自动化与工作台
+
+本地单机模式挂载了与服务器模式相同的自动化 / 工作台 HTTP 处理器，前端页面（`#/automation/*`、`#/workbench/*`）直接复用，不需要另写一套接口。
+
+- **数据目录**：规则、运行、审批、报告在 `<数据目录>/automation`；策略、基线、批次、预算、报告、门禁在工作台文件快照 `<数据目录>/workbench`。`<数据目录>` 即下表的数据目录（Android 为 `app_data_dir`，手动运行为 `~/.apertureprism`）。发现（finding）不落在这些文件里，而是直接读写 SQLite 的 `subject_results`：置为 `fixed` 等状态会写回最新一次审查结果的 finding 上，结果页与工作台读到同一份数据。
+- **权限**：读操作（摘要、规则/运行/审批列表、报告、发现、门禁试算）对管理员、成员、只读用户都开放；写操作（建/改规则、派发事件、重试运行、审批、发现处置、策略/基线维护）只有管理员可以执行，`AP_AUTH_TOKEN`（本机所有者）视为管理员。非管理员页面上的写按钮为禁用态，接口侧再返回 403 / 404 兜底。
+- **默认关闭项**：自动修复 `auto_fix_enabled` 默认 `false`。未开启时自动化规则的 `findings.transition` 想置为 `fixed` 会让这一步失败并给出 `auto_fix_disabled`（HTTP 409 语义）说明，不会静默改数据。服务器模式不读取该开关。
+- **可用动作**：`audit.record`、`approval.request`、`report.create`、`finding.transition`（自动修复），以及本地补充的 `review.enqueue`（按事件主体把 PR 审查 / Issue 分析排进本地 SQLite 任务队列，重复请求按 dedupeKey 去重）与 `merge.request`（先求工作台门禁，`fail` 时跳过；否则用已保存的 PAT 沿用检查通过自动合并）。
+- **依赖**：不需要 Redis / PostgreSQL；自动化与工作台的写动作需要系统里有 `flock`（Linux util-linux、Android toybox 自带；Windows / macOS 手动运行时需自行提供），缺失时写动作返回 503 `lock_unavailable`，读接口不受影响。
 
 ## 数据目录与备份
 

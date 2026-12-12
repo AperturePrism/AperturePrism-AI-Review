@@ -68,12 +68,18 @@ export const LOCAL_MODE_PATHS: readonly string[] = [
   "/backup",
   "/audit",
   "/exports",
+  "/workbench",
+  "/automation",
 ];
 
-/** 当前路由是否由本地服务实现（/tasks/:id 复用任务页）。 */
+/** 当前路由是否由本地服务实现（/tasks/:id、/workbench/:tab、/automation/:section 复用原页面）。 */
+const LOCAL_MODE_TREE_PATHS = new Set(["/tasks", "/workbench", "/automation"]);
+
 export function isLocalModePath(active: string): boolean {
   return LOCAL_MODE_PATHS.some(
-    (path) => active === path || (path === "/tasks" && active.startsWith("/tasks/")),
+    (path) =>
+      active === path ||
+      (LOCAL_MODE_TREE_PATHS.has(path) && active.startsWith(`${path}/`)),
   );
 }
 

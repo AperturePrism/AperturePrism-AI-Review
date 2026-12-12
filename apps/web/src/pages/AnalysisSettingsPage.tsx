@@ -5,6 +5,7 @@ import type { ConsolePage } from "../lib/navigation";
 export const consolePages: ConsolePage[] = [{ path: "/analysis", label: "分析设置", group: "data", order: 42, icon: PageIcon, render: () => <AnalysisSettingsPage /> }];
 
 import { navigate } from "../hooks/useHash";
+import { isLocalRuntime } from "../lib/api-base";
 import { SettingsSection } from "../components/SettingsSection";
 
 /** Issue / PR 分析行为的全局默认，单一归属。仓库级覆盖在「已安装仓库」页。 */
@@ -51,6 +52,8 @@ export function AnalysisSettingsPage() {
           "pr_auto_merge_enabled",
           "pr_auto_merge_method",
           "pr_auto_merge_required_checks",
+          // 自动修复只在本地单机模式生效（服务器模式不读取该开关），不误导服务器用户。
+          ...(isLocalRuntime() ? ["auto_fix_enabled"] : []),
         ]}
         title="PR 审查"
         desc="审查结果如何回写到 Pull Request；自动合并为全局默认，可在「已安装仓库」页按仓库覆盖"
