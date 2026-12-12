@@ -6,6 +6,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   createSqliteDatabase,
   type SqliteDatabase,
@@ -76,6 +77,10 @@ import {
 } from "./settings-api.js";
 import { createLocalBotRuntime, type LocalBotRuntime } from "./bot-runtime.js";
 import type { BotSocketFactory } from "./bot-protocol.js";
+import {
+  createLocalAutomationServices,
+  type LocalAutomationServices,
+} from "./automation-api.js";
 
 export const WORKER_NAMES: readonly WorkerName[] = [
   "analysis",
@@ -219,6 +224,18 @@ export interface LocalRuntime {
     findings: number;
     body: string;
   }>;
+  /** 审查自动化：数据在 <dataDir>/automation，动作复用本地任务入队与自动合并。 */
+  handleAutomation(
+    request: IncomingMessage,
+    response: ServerResponse,
+    account: LocalAccount,
+  ): Promise<boolean>;
+  /** 审查工作台：记录在 <dataDir>/workbench，发现读写走 SQLite 审查结果。 */
+  handleWorkbench(
+    request: IncomingMessage,
+    response: ServerResponse,
+    account: LocalAccount,
+  ): Promise<boolean>;
 }
 
 interface WorkerState {
@@ -589,6 +606,23 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       : { reconnectMaxMs: options.bot.reconnectMaxMs }),
   });
 
+  /** 自动化与工作台惰性初始化：没访问过就不会建立数据目录。 */
+  let automationServices: LocalAutomationServices | null = null;
+  const getAutomationServices = (): LocalAutomationServices =>
+    (automationServices ??= createLocalAutomationServices({
+      dataDir: options.dataDir,
+      db: client.db,
+      enqueueTask: (input, actor) => enqueueManualTask(apiOptions, input, actor),
+      ...(options.env === undefined ? {} : { env: options.env }),
+      ...(options.fetchImpl === undefined
+        ? {}
+        : { fetchImpl: options.fetchImpl }),
+      onError: (error: unknown) =>
+        logger.error("[runtime] workbench request failed", {
+          error: errorMessage(error),
+        }),
+    }));
+
   return {
     start,
     close,
@@ -722,6 +756,12 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
         findings,
         body: `${JSON.stringify(sarif, null, 2)}\n`,
       };
+    },
+    handleAutomation(request, response, account) {
+      return getAutomationServices().handleAutomation(request, response, account);
+    },
+    handleWorkbench(request, response, account) {
+      return getAutomationServices().handleWorkbench(request, response, account);
     },
   };
 }

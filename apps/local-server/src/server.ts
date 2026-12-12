@@ -53,9 +53,20 @@ const LOCAL_ACCOUNT: LocalAccount = {
 /** 登录前就要能访问的接口（仍受 Host 校验保护）。 */
 const PUBLIC_LOGIN_PATHS = new Set(["/auth/github/device", "/auth/github/poll"]);
 
+/** 自动化与工作台的写动作也走 POST，动作级权限由包内统一判断。 */
+function isDelegatedPath(pathname: string): boolean {
+  return (
+    pathname === "/api/automation" ||
+    pathname.startsWith("/api/automation/") ||
+    pathname === "/api/workbench" ||
+    pathname.startsWith("/api/workbench/")
+  );
+}
+
 /**
  * 角色权限：管理员不受限；成员可读取并手动触发任务；只读用户只能读取。
- * 用户管理只对管理员开放。
+ * 用户管理只对管理员开放。自动化/工作台把权限判断交给包内的动作表
+ * （读动作放行、写与审批仅管理员），这里只放行请求本身。
  */
 function roleAllows(
   account: LocalAccount,
@@ -66,6 +77,7 @@ function roleAllows(
   if (account.isAdmin) return true;
   if (pathname === "/users" || pathname.startsWith("/users/")) return false;
   if (method === "GET") return true;
+  if (method === "POST" && isDelegatedPath(pathname)) return true;
   return (
     !account.isReadOnly && method === "POST" && pathname === "/tasks/manual"
   );
@@ -184,6 +196,18 @@ export interface LocalServerRuntime {
     findings: number;
     body: string;
   }>;
+  /** 审查自动化（/api/automation）：与服务器模式共用同一套 HTTP 与前端调用。 */
+  handleAutomation?: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    account: LocalAccount,
+  ) => Promise<boolean>;
+  /** 审查工作台（/api/workbench）：策略/基线/发现/报告。 */
+  handleWorkbench?: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    account: LocalAccount,
+  ) => Promise<boolean>;
 }
 
 class HttpRequestError extends Error {
@@ -741,6 +765,24 @@ export function createLocalServer(
     // 审计日志只对管理员开放（与服务器端 GET /audit 一致）。
     if (pathname === "/audit" && !account.isAdmin) {
       sendError(response, 403, "forbidden", origin);
+      return;
+    }
+
+    // 自动化与工作台由 packages 里的 HTTP 处理器接管；身份只来自上面的登录结果。
+    if (isDelegatedPath(pathname)) {
+      const handler = pathname.startsWith("/api/automation")
+        ? runtime?.handleAutomation
+        : runtime?.handleWorkbench;
+      if (!handler) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      if (origin) {
+        response.setHeader("access-control-allow-origin", origin);
+        response.setHeader("vary", "Origin");
+      }
+      if (!(await handler(request, response, account)))
+        sendError(response, 404, "not_found", origin);
       return;
     }
 
