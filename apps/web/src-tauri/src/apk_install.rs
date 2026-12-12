@@ -49,9 +49,16 @@ pub fn install(file: &Path) -> Result<(), String> {
         );
         let package_name: String = env.get_string(&package)?.into();
 
-        let can_install = env
-            .call_method(&pm, "canRequestPackageInstalls", "()Z", &[])?
-            .z()?;
+        // canRequestPackageInstalls 从 API 26 才有；24/25 没有「安装未知应用」的单独授权。
+        let sdk_int = env
+            .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
+            .i()?;
+        let can_install = if sdk_int >= 26 {
+            env.call_method(&pm, "canRequestPackageInstalls", "()Z", &[])?
+                .z()?
+        } else {
+            true
+        };
         if !can_install {
             let action = env.new_string("android.settings.MANAGE_UNKNOWN_APP_SOURCES")?;
             let intent = env.new_object(

@@ -40,7 +40,7 @@ export interface AppUpdateCheck {
 /** semver 比较（含预发布）：a 比 b 新返回正数。 */
 export function compareVersions(a: string, b: string): number {
   const parse = (v: string) => {
-    const clean = v.replace(/^v/, "").replace(/\+.*$/, "");
+    const clean = normalizeTag(v).replace(/\+.*$/, "");
     const dash = clean.indexOf("-");
     const core = dash === -1 ? clean : clean.slice(0, dash);
     const pre = dash === -1 ? [] : clean.slice(dash + 1).split(".");
@@ -69,7 +69,9 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-const VERSION_TAG = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+/** App Release 的 tag 形如 app-v1.3.0-beta.12；同时接受 v1.3.0 与 1.3.0。 */
+const VERSION_TAG = /^(?:app-)?v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const normalizeTag = (tag: string) => tag.replace(/^app-/, "").replace(/^v/, "");
 
 function isGithubDownloadUrl(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -126,7 +128,7 @@ export async function listAppReleases(
   for (const item of list as Array<Record<string, unknown>>) {
     const tag = item.tag_name;
     if (typeof tag !== "string" || !VERSION_TAG.test(tag) || item.draft === true) continue;
-    const prerelease = item.prerelease === true || tag.includes("-");
+    const prerelease = item.prerelease === true || normalizeTag(tag).includes("-");
     if (prerelease && !includePrerelease) continue;
     const apk = pickApk(item.assets);
     if (!apk) continue;
@@ -168,7 +170,7 @@ export async function downloadAppUpdate(
 ): Promise<{ file: string; size: number; sha256: string; version: string }> {
   if (!VERSION_TAG.test(version)) throw new LocalApiError(400, "invalid_version");
   const release = (await listAppReleases(fetchImpl, includePrerelease)).find(
-    (r) => r.version.replace(/^v/, "") === version.replace(/^v/, ""),
+    (r) => normalizeTag(r.version) === normalizeTag(version),
   );
   if (!release?.apk) throw new LocalApiError(404, "release_not_found");
 
@@ -176,7 +178,7 @@ export async function downloadAppUpdate(
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // 只保留本次下载的安装包，旧的一并清理。
   for (const name of readdirSync(dir)) rmSync(join(dir, name), { force: true });
-  const safeName = `AperturePrism-${release.version.replace(/[^0-9A-Za-z.-]/g, "_")}.apk`;
+  const safeName = `AperturePrism-${normalizeTag(release.version).replace(/[^0-9A-Za-z.-]/g, "_")}.apk`;
   const target = join(dir, safeName);
   const partial = `${target}.part`;
 

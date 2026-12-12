@@ -9,7 +9,8 @@ declare const __APP_VERSION__: string;
 export function AppUpdatePanel() {
   const toast = useToast();
   const [result, setResult] = useState<AppUpdateCheck | null>(null);
-  const [prerelease, setPrerelease] = useState(false);
+  // 目前发布的版本都带测试后缀；正在用测试版的用户默认也检查测试版。
+  const [prerelease, setPrerelease] = useState(() => __APP_VERSION__.includes("-"));
   const [busy, setBusy] = useState<"check" | "install" | null>(null);
   const [error, setError] = useState("");
 

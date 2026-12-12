@@ -41,13 +41,20 @@ describe("compareVersions", () => {
 });
 
 describe("checkAppUpdate", () => {
-  const list = [release("v1.3.0", [arm64()]), release("v1.4.0", [arm64()]), release("v1.5.0-beta.1", [arm64()], { prerelease: true }), release("v1.6.0", [])];
+  const list = [release("v1.3.0", [arm64()]), release("app-v1.4.0", [arm64()]), release("v1.5.0-beta.1", [arm64()], { prerelease: true }), release("v1.6.0", [])];
 
   it("offers the newest stable release that ships an APK", async () => {
     const result = await checkAppUpdate(fakeFetch(list), "1.3.0", false);
-    expect(result.latest?.version).toBe("v1.4.0");
+    expect(result.latest?.version).toBe("app-v1.4.0");
     expect(result.updateAvailable).toBe(true);
     expect(result.latest?.apk?.sha256).toBe(SHA);
+  });
+  it("finds beta releases published as app-v tags", async () => {
+    const real = [release("app-v1.3.0-beta.12", [arm64()], { prerelease: true }), release("app-v1.3.0-beta.13", [arm64()], { prerelease: true })];
+    const result = await checkAppUpdate(fakeFetch(real), "1.3.0-beta.12", true);
+    expect(result.latest?.version).toBe("app-v1.3.0-beta.13");
+    expect(result.updateAvailable).toBe(true);
+    expect((await checkAppUpdate(fakeFetch(real), "1.3.0-beta.12", false)).latest).toBeNull();
   });
   it("includes prereleases only on request", async () => {
     expect((await checkAppUpdate(fakeFetch(list), "1.4.0", true)).latest?.version).toBe("v1.5.0-beta.1");
@@ -64,16 +71,16 @@ describe("checkAppUpdate", () => {
 });
 
 describe("downloadAppUpdate", () => {
-  const list = [release("v1.4.0", [arm64()])];
+  const list = [release("app-v1.4.0", [arm64()])];
 
-  it("downloads, verifies and keeps only the new package", async () => {
+  it("downloads from an app-v tag, verifies and keeps only the new package", async () => {
     const dir = tmp();
     mkdirSync(join(dir, "updates"));
     writeFileSync(join(dir, "updates", "old.apk"), "old");
-    const result = await downloadAppUpdate(fakeFetch(list), dir, "v1.4.0", false);
+    const result = await downloadAppUpdate(fakeFetch(list), dir, "app-v1.4.0", false);
     expect(readFileSync(result.file)).toEqual(APK);
     expect(result.sha256).toBe(SHA);
-    expect(readdirSync(join(dir, "updates"))).toEqual(["AperturePrism-v1.4.0.apk"]);
+    expect(readdirSync(join(dir, "updates"))).toEqual(["AperturePrism-1.4.0.apk"]);
   });
   it("rejects a corrupt download and leaves nothing behind", async () => {
     const dir = tmp();
