@@ -7,6 +7,7 @@ import {
   checkRedis,
 } from "../../../../packages/database/src/index.js";
 import { config, database, redis } from "../runtime.js";
+import { loadSchemaManifest } from "../schema-manifest.js";
 import { json } from "../utils/http.js";
 import type { HttpRoute } from "../utils/routes.js";
 
@@ -31,12 +32,17 @@ export const routes = [
       ]);
       const ready =
         databaseHealth.status === "ok" && redisHealth.status === "ok";
+      // 回滚决策要求旧镜像能声明自己的迁移集合：这里暴露 schemaVersion 与
+      // 镜像声明的 migrations，清单缺失时明确报 null（未知 ≠ 空集合）。
+      const manifest = loadSchemaManifest();
       json(
         response,
         ready ? 200 : 503,
         {
           status: ready ? "ok" : "error",
           dependencies: { database: databaseHealth, redis: redisHealth },
+          schemaVersion: manifest?.schemaVersion ?? null,
+          migrations: manifest?.migrations.map((item) => item.tag) ?? [],
         },
         id,
       );

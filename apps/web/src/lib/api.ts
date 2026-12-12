@@ -165,6 +165,8 @@ export {
   fetchUpdateProgress,
   fetchReleases,
   applyUpdate,
+  fetchRollbackPlan,
+  rollbackUpdate,
 } from "./api/update";
 export type {
   UpdateStatus,
@@ -172,6 +174,10 @@ export type {
   UpdateProgress,
   ReleaseInfo,
   ReleaseList,
+  RollbackMode,
+  RollbackPlan,
+  RollbackPlanState,
+  RollbackStep,
 } from "./api/update";
 export { revokeSubject, fetchResults, deleteResults } from "./api/result";
 export type {

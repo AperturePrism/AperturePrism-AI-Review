@@ -5,17 +5,27 @@ vi.mock("../lib/api", () => ({
   applyUpdate: vi.fn(),
   fetchUpdateProgress: vi.fn(),
   fetchUpdateStatus: vi.fn(),
+  fetchRollbackPlan: vi.fn(),
+  rollbackUpdate: vi.fn(),
 }));
 vi.mock("../components/Toast", () => ({ useToast: () => toast }));
 
 import { UpdatePanel } from "../components/UpdatePanel";
 import * as api from "../lib/api";
-import type { UpdateHistoryEntry, UpdateProgress, UpdateStatus } from "../lib/api";
+import type {
+  RollbackPlan,
+  RollbackPlanState,
+  UpdateHistoryEntry,
+  UpdateProgress,
+  UpdateStatus,
+} from "../lib/api";
 
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
 const applyUpdate = vi.mocked(api.applyUpdate);
 const fetchProgress = vi.mocked(api.fetchUpdateProgress);
 const fetchStatus = vi.mocked(api.fetchUpdateStatus);
+const fetchRollbackPlan = vi.mocked(api.fetchRollbackPlan);
+const rollbackUpdate = vi.mocked(api.rollbackUpdate);
 const previous = "1.2.15";
 const target = "v1.2.17";
 const now = new Date("2026-11-13T10:00:00Z");
@@ -37,6 +47,53 @@ function entry(state: UpdateHistoryEntry["status"] = "pending", id = "attempt-ne
 
 function progress(items: UpdateHistoryEntry[] = [], currentVersion = previous, inProgress = false): UpdateProgress {
   return { items, currentVersion, inProgress };
+}
+
+function rollbackPlan(
+  compatibleAllowed = false,
+  restoreAllowed = false,
+  reason = "target_schema_unknown",
+): RollbackPlanState {
+  const plan = (
+    mode: "compatible" | "restore",
+    allowed: boolean,
+    planReason: string,
+    dataLoss: boolean,
+  ): RollbackPlan => ({
+    mode,
+    allowed,
+    reason: planReason,
+    steps: [],
+    dataLoss,
+    warnings: [],
+    targetTag: previous,
+    backupFile: restoreAllowed ? "/app/backups/last.sql" : null,
+    blockingMigrations: [],
+    currentMigrations: [],
+    targetMigrations: null,
+  });
+  return {
+    currentVersion: previous,
+    schemaVersion: "abc123",
+    appliedMigrations: [],
+    target: previous,
+    backupFile: restoreAllowed ? "/app/backups/last.sql" : null,
+    backupAt: null,
+    plans: {
+      compatible: plan(
+        "compatible",
+        compatibleAllowed,
+        compatibleAllowed ? "schema_compatible" : reason,
+        false,
+      ),
+      restore: plan(
+        "restore",
+        restoreAllowed,
+        restoreAllowed ? "backup_restore" : "backup_missing",
+        restoreAllowed,
+      ),
+    },
+  };
 }
 
 function stream(events: string[], disconnect = false): ReadableStream<Uint8Array> {
@@ -84,9 +141,13 @@ beforeEach(() => {
   applyUpdate.mockReset();
   fetchProgress.mockReset();
   fetchStatus.mockReset();
+  fetchRollbackPlan.mockReset();
+  rollbackUpdate.mockReset();
   fetchStatus.mockResolvedValue(status());
   fetchProgress.mockResolvedValue(progress());
   applyUpdate.mockImplementation(async () => stream([started, log, done]));
+  // 这些用例聚焦更新流程：回滚检查默认「目标镜像未声明迁移」。
+  fetchRollbackPlan.mockResolvedValue(rollbackPlan());
 });
 
 afterEach(() => {

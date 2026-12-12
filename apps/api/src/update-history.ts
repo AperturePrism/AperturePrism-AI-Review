@@ -24,7 +24,31 @@ export interface UpdateHistoryEntry {
   id?: string;
   status?: "running" | "pending" | "success" | "failed";
   updatedAt?: string;
+  /** update = 在线更新；rollback = 回滚。旧记录没有该字段。 */
+  kind?: "update" | "rollback";
+  mode?: "compatible" | "restore";
+  backupFile?: string;
+  backupAt?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  schemaBefore?: string;
+  schemaAfter?: string;
 }
+
+/** 脚本通过 `{"level":"meta","meta":{…}}` 回报的字段；只接受已知字符串键。 */
+export type UpdateHistoryMeta = Pick<
+  UpdateHistoryEntry,
+  "backupFile" | "backupAt" | "schemaBefore" | "schemaAfter" | "finishedAt" | "startedAt"
+>;
+
+const META_KEYS = [
+  "backupFile",
+  "backupAt",
+  "schemaBefore",
+  "schemaAfter",
+  "finishedAt",
+  "startedAt",
+] as const;
 
 export function normalizeUpdateVersion(version: string): string | null {
   return VERSION_PATTERN.test(version) ? version.replace(/^v/, "") : null;
@@ -113,7 +137,16 @@ function parseHistory(value: string | undefined): UpdateHistoryEntry[] {
           entry.status === "running" ||
           entry.status === "pending" ||
           entry.status === "success" ||
-          entry.status === "failed")
+          entry.status === "failed") &&
+        (entry.kind === undefined ||
+          entry.kind === "update" ||
+          entry.kind === "rollback") &&
+        (entry.mode === undefined ||
+          entry.mode === "compatible" ||
+          entry.mode === "restore") &&
+        META_KEYS.every(
+          (key) => entry[key] === undefined || typeof entry[key] === "string",
+        )
       );
     })
   ) {
@@ -180,15 +213,82 @@ export async function reserveUpdate(
       id: randomUUID(),
       at: now.toISOString(),
       updatedAt: now.toISOString(),
+      startedAt: now.toISOString(),
       from: previous,
       to: target,
       status: "running",
       ok: false,
+      kind: "update",
     };
     return {
       items: [entry, ...state.items].slice(0, HISTORY_LIMIT),
       result: entry,
     };
+  });
+}
+
+export interface RollbackReservation {
+  previous: string;
+  target: string;
+  mode: "compatible" | "restore";
+  bakedVersion: string;
+  backupFile?: string | undefined;
+  backupAt?: string | undefined;
+  schemaBefore?: string | undefined;
+  /** 已按计划确认允许执行；不兼容的回滚不会走到这里。 */
+  planReason: string;
+}
+
+/** 回滚也占用同一条 update 历史：与更新互斥，且可查 mode / 备份 / schema 前后。 */
+export async function reserveRollback(
+  db: UpdateDatabase,
+  reservation: RollbackReservation,
+): Promise<(UpdateHistoryEntry & { id: string }) | null> {
+  return changeHistory(db, (items) => {
+    const now = new Date();
+    const state = reconcileUpdateHistory(items, reservation.bakedVersion, now);
+    if (state.inProgress) return { items: state.items, result: null };
+    const entry: UpdateHistoryEntry & { id: string } = {
+      id: randomUUID(),
+      at: now.toISOString(),
+      updatedAt: now.toISOString(),
+      startedAt: now.toISOString(),
+      from: reservation.previous,
+      to: reservation.target,
+      status: "running",
+      ok: false,
+      kind: "rollback",
+      mode: reservation.mode,
+      reason: reservation.planReason,
+      ...(reservation.backupFile ? { backupFile: reservation.backupFile } : {}),
+      ...(reservation.backupAt ? { backupAt: reservation.backupAt } : {}),
+      ...(reservation.schemaBefore ? { schemaBefore: reservation.schemaBefore } : {}),
+    };
+    return {
+      items: [entry, ...state.items].slice(0, HISTORY_LIMIT),
+      result: entry,
+    };
+  });
+}
+
+/** 脚本 meta 行（备份文件、schema 前后）只有当前 running 尝试可以写入。 */
+export async function patchUpdateEntry(
+  db: UpdateDatabase,
+  id: string,
+  patch: UpdateHistoryMeta,
+): Promise<UpdateHistoryEntry | null> {
+  return changeHistory(db, (items) => {
+    const current = items[0];
+    if (!current || current.id !== id) return { items, result: null };
+    const next: UpdateHistoryEntry = { ...current };
+    for (const key of META_KEYS) {
+      const value = patch[key];
+      if (typeof value === "string" && value) next[key] = value;
+    }
+    if (next.status === "running" || next.status === "pending") {
+      next.updatedAt = new Date().toISOString();
+    }
+    return { items: [next, ...items.slice(1)], result: next };
   });
 }
 
@@ -203,11 +303,13 @@ export async function finishUpdate(
     if (!current || current.id !== id) throw new Error("Update attempt is no longer current");
     // A late script result must not resurrect a timed-out attempt.
     if (current.status !== "running") return { items, result: current };
+    const finishedAt = new Date().toISOString();
     const entry: UpdateHistoryEntry = {
       ...current,
       status: scriptOk ? "pending" : "failed",
       ok: false,
-      updatedAt: new Date().toISOString(),
+      updatedAt: finishedAt,
+      finishedAt,
       ...(reason ? { reason } : {}),
     };
     return { items: [entry, ...items.slice(1)], result: entry };

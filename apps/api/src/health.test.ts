@@ -8,6 +8,11 @@ const CONFIGURED_PORT = 43212;
 const PROTECTED_PORT = 43213;
 const WEBUI_TOKEN = "protected-api-test-token";
 const WEBHOOK_SECRET = "test-webhook-secret";
+/** 镜像内清单在 /app/schema-manifest.json；测试里指向仓库生成的那份。 */
+const SCHEMA_MANIFEST_PATH = resolvePath(
+  process.cwd(),
+  "packages/database/schema-manifest.json",
+);
 
 type ServerHandle = { process: ChildProcess; baseUrl: string };
 
@@ -31,6 +36,7 @@ function startServer({
         DATABASE_URL: "postgresql://prism:secret@127.0.0.1:1/prism",
         REDIS_URL: "redis://127.0.0.1:1",
         HEALTH_CHECK_TIMEOUT_MS: "200",
+        SCHEMA_MANIFEST_PATH,
         ...(webhookSecret ? { GITHUB_WEBHOOK_SECRET: webhookSecret } : {}),
         ...(webuiToken ? { WEBUI_API_TOKEN: webuiToken } : {}),
       },
@@ -152,8 +158,6 @@ describe("API endpoints", () => {
       "/auth/exchange",
       "/auth/register",
       "/setup/status",
-      // GET /auth/me 未登录时公开（返回 needsBootstrap 引导信息）；PUT 仍需登录。
-      "/auth/me",
     ]);
     let checked = 0;
     for (const route of registry.items) {
@@ -249,6 +253,11 @@ describe("API endpoints", () => {
     };
     expect(deps.database.status).toBe("error");
     expect(deps.redis.status).toBe("error");
+    // 即使依赖不可用，镜像也要声明自己的 schema：回滚决策靠它判断旧镜像是否兼容。
+    expect(typeof body.schemaVersion).toBe("string");
+    expect(body.schemaVersion).toMatch(/^[0-9a-f]{12}$/);
+    expect(Array.isArray(body.migrations)).toBe(true);
+    expect((body.migrations as string[]).length).toBeGreaterThan(0);
   });
 
   it("returns 404 for unknown routes", async () => {
