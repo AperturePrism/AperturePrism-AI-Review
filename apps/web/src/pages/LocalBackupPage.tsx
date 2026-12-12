@@ -62,10 +62,13 @@ export function LocalBackupPage() {
   const load = useCallback(() => {
     if (!local) return;
     setError(null);
-    Promise.all([fetchLocalBackups(), fetchMe().catch(() => null)])
-      .then(([list, me]) => {
-        setItems(list);
-        setIsAdmin(me?.isAdmin === true);
+    // 备份含账号与审计数据，只有管理员能查看；其他账号不请求列表。
+    fetchMe()
+      .catch(() => null)
+      .then(async (me) => {
+        const admin = me?.isAdmin === true;
+        setIsAdmin(admin);
+        setItems(admin ? await fetchLocalBackups() : []);
       })
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : "读取备份列表失败"),
@@ -201,12 +204,13 @@ export function LocalBackupPage() {
         </section>
       ) : null}
 
-      {!isAdmin ? (
+      {!isAdmin && items !== null ? (
         <p className="faint" style={{ fontSize: 12 }}>
-          当前账号不是管理员：可以查看与下载备份，创建、导入与删除需要管理员权限。
+          备份包含账号与审计数据，仅管理员可以查看、下载和管理。
         </p>
       ) : null}
 
+      {isAdmin ? (
       <section className="panel">
         <div className="panel-title">
           <h2>本机备份</h2>
@@ -253,6 +257,7 @@ export function LocalBackupPage() {
           </div>
         )}
       </section>
+      ) : null}
     </div>
   );
 }

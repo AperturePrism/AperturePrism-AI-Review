@@ -361,8 +361,13 @@ function ResultCard({
   const exportSarif = async () => {
     setExporting(true);
     try {
+      // 不同仓库可能有相同编号的 PR，必须带上仓库与版本，只导出当前这张卡片。
+      const scope = new URLSearchParams({
+        repository: item.repositoryFullName,
+        revision: item.revision,
+      });
       const response = await fetch(
-        `/results/${item.subjectType}/${item.subjectNumber}/sarif`,
+        `/results/${item.subjectType}/${item.subjectNumber}/sarif?${scope.toString()}`,
         { headers: { accept: "application/sarif+json", ...authHeaders() } },
       );
       if (response.status === 401) {

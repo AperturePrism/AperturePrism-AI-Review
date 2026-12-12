@@ -96,7 +96,7 @@ Tauri (Rust)
 | GitHub 登录 / 多用户 / 角色权限 | ✅ OAuth + 管理员 | ✅ 本机所有者用 `AP_AUTH_TOKEN`（管理员）；其他人用 GitHub 设备码登录，角色分管理员 / 成员 / 只读，新用户默认只读 |
 | Webhook 自动触发 | ✅ | ❌ 返回 404 |
 | QQ 机器人（OneBot 11 / Satori / Milky / 官方 api-v2） | ✅ 独立进程 | ✅ APP 内直连，指令 `/analyze`、`/review`、`/help` 触发本地任务 |
-| 导出 SARIF、备份/审计页面 | ✅ | ✅ 结果页可导出 SARIF（`/exports/pr/:number/sarif`，Issue 结果无行号会返回 400）；备份/恢复 `/backup*`；审计日志 `/audit`（仅管理员） |
+| 导出 SARIF、备份/审计页面 | ✅ | ✅ 结果页可导出 SARIF（`/results/pr/:number/sarif?repository=…&revision=…`，Issue 结果无行号会返回 400）；备份/恢复 `/backup*`（仅管理员，备份含账号与审计数据）；审计日志 `/audit`（仅管理员） |
 | 部署依赖 | PostgreSQL + Redis + 多个常驻进程 | 单进程 + SQLite，无外部依赖 |
 
 ### 机器人权限与安全

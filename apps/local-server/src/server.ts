@@ -191,7 +191,11 @@ export interface LocalServerRuntime {
     findings: number;
     body: string;
   }>;
-  exportSubjectSarif?: (type: string, number: string) => Promise<{
+  exportSubjectSarif?: (
+    type: string,
+    number: string,
+    scope?: { repository?: string | null; revision?: string | null },
+  ) => Promise<{
     filename: string;
     findings: number;
     body: string;
@@ -762,6 +766,14 @@ export function createLocalServer(
       sendError(response, 403, "forbidden", origin);
       return;
     }
+    // 备份含账号凭据哈希与审计日志，列表与下载同样仅管理员可用。
+    if (
+      (pathname === "/backup" || pathname.startsWith("/backup/")) &&
+      !account.isAdmin
+    ) {
+      sendError(response, 403, "forbidden", origin);
+      return;
+    }
     // 审计日志只对管理员开放（与服务器端 GET /audit 一致）。
     if (pathname === "/audit" && !account.isAdmin) {
       sendError(response, 403, "forbidden", origin);
@@ -1145,7 +1157,14 @@ export function createLocalServer(
         return;
       }
       try {
-        sendSarif(response, origin, await exportSubjectSarif(type, number));
+        sendSarif(
+          response,
+          origin,
+          await exportSubjectSarif(type, number, {
+            repository: url.searchParams.get("repository"),
+            revision: url.searchParams.get("revision"),
+          }),
+        );
       } catch (error) {
         if (error instanceof LocalApiError) {
           sendError(response, error.status, error.reason, origin, error.detail);
