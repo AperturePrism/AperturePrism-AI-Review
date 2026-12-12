@@ -132,6 +132,79 @@ if (!manifest.includes("android:networkSecurityConfig=")) {
   manifestChanged = true;
 }
 console.log("[android-spike] AndroidManifest.xml: networkSecurityConfig=@xml/network_security_config");
+
+// 应用内更新：下载好的 APK 交给系统安装器覆盖安装，需要「安装未知应用」权限
+// 和 FileProvider（把 files/updates 下的文件以 content:// 授权给安装器）。
+if (!manifest.includes("REQUEST_INSTALL_PACKAGES")) {
+  manifest = manifest.replace(
+    "<application",
+    '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\n    <application',
+  );
+  manifestChanged = true;
+}
+if (!manifest.includes("androidx.core.content.FileProvider")) {
+  manifest = manifest.replace(
+    "</application>",
+    `    <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="\${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>`,
+  );
+  manifestChanged = true;
+}
+fs.writeFileSync(
+  path.join(xmlDir, "file_paths.xml"),
+  `<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="my_images" path="." />
+    <cache-path name="my_cache_images" path="." />
+    <files-path name="updates" path="updates/" />
+</paths>
+`,
+);
+console.log("[android-spike] 应用内更新：REQUEST_INSTALL_PACKAGES + FileProvider(updates/)");
 if (manifestChanged) fs.writeFileSync(manifestPath, manifest);
+
+// 覆盖安装要求新旧 APK 签名一致。CI 每次都会生成新的临时 debug 密钥，
+// 不同版本之间无法互相覆盖；提供固定密钥（环境变量）时改用它给 debug 包签名。
+const keystore = process.env.ANDROID_KEYSTORE_FILE;
+if (keystore && process.env.ANDROID_KEYSTORE_PASSWORD && process.env.ANDROID_KEY_ALIAS) {
+  const current = fs.readFileSync(gradlePath, "utf8");
+  if (!current.includes('create("aprism")')) {
+    fs.writeFileSync(
+      gradlePath,
+      current +
+        `
+// 固定签名：保证各版本 APK 可以互相覆盖安装。
+android {
+    signingConfigs {
+        create("aprism") {
+            storeFile = file(System.getenv("ANDROID_KEYSTORE_FILE"))
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("aprism")
+        }
+    }
+}
+`,
+    );
+  }
+  console.log("[android-spike] build.gradle.kts: 使用固定签名密钥");
+} else {
+  console.warn(
+    "[android-spike] 未提供 ANDROID_KEYSTORE_*：APK 使用临时 debug 密钥，不同版本之间无法覆盖安装",
+  );
+}
 
 console.log("[android-spike] 完成");

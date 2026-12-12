@@ -1,0 +1,91 @@
+import { useState } from "react";
+import { checkAppUpdate, downloadAndInstall, type AppUpdateCheck } from "../lib/api/app-update";
+import { useToast } from "./Toast";
+import { RefreshIcon } from "./icons";
+
+declare const __APP_VERSION__: string;
+
+/** Android APP 内更新：检查新版本，下载后由系统安装器覆盖安装，数据会保留。 */
+export function AppUpdatePanel() {
+  const toast = useToast();
+  const [result, setResult] = useState<AppUpdateCheck | null>(null);
+  const [prerelease, setPrerelease] = useState(false);
+  const [busy, setBusy] = useState<"check" | "install" | null>(null);
+  const [error, setError] = useState("");
+
+  const check = async () => {
+    setBusy("check");
+    setError("");
+    try {
+      setResult(await checkAppUpdate(__APP_VERSION__, prerelease));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "检查失败");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const install = async () => {
+    const latest = result?.latest;
+    if (!latest) return;
+    setBusy("install");
+    setError("");
+    try {
+      await downloadAndInstall(latest.version, prerelease);
+      toast.info("已打开系统安装界面，请确认安装");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "更新失败");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const latest = result?.latest ?? null;
+  return (
+    <section className="panel">
+      <div className="panel-title">
+        <h2>应用更新</h2>
+        <span className="count mono">v{__APP_VERSION__}</span>
+      </div>
+      <p className="page-desc">
+        下载新版安装包后由系统完成安装，原有设置和数据都会保留。
+      </p>
+      {result ? (
+        <p className="state" style={{ margin: "0 0 8px" }}>
+          {result.updateAvailable && latest
+            ? `发现新版本 ${latest.version}`
+            : latest
+              ? "已是最新版本"
+              : "没有找到可用的安装包"}
+        </p>
+      ) : null}
+      {latest?.notes && result?.updateAvailable ? (
+        <details style={{ marginBottom: 8 }}>
+          <summary className="faint" style={{ fontSize: 12, cursor: "pointer" }}>查看更新内容</summary>
+          <pre className="jsonbox" style={{ maxHeight: 200, marginTop: 8, whiteSpace: "pre-wrap" }}>{latest.notes}</pre>
+        </details>
+      ) : null}
+      {error ? <p className="state state-error" role="alert">{error}</p> : null}
+      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, margin: "0 0 10px" }}>
+        <input
+          type="checkbox"
+          checked={prerelease}
+          onChange={(event) => { setPrerelease(event.target.checked); setResult(null); }}
+          disabled={busy !== null}
+        />
+        同时检查测试版
+      </label>
+      <div className="filters">
+        <button className="btn" onClick={() => void check()} disabled={busy !== null}>
+          <RefreshIcon size={14} />
+          {busy === "check" ? "检查中…" : "检查更新"}
+        </button>
+        {result?.updateAvailable && latest ? (
+          <button className="btn btn-primary" onClick={() => void install()} disabled={busy !== null}>
+            {busy === "install" ? "下载中…" : "下载并安装"}
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}

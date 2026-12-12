@@ -1,0 +1,90 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  checkAppUpdate,
+  compareVersions,
+  downloadAppUpdate,
+  type FetchLike,
+} from "./app-update.js";
+
+const APK = Buffer.from("fake-apk-bytes");
+const SHA = createHash("sha256").update(APK).digest("hex");
+const APK_URL = "https://github.com/AperturePrism/AperturePrism-AI-Review/releases/download/v1.4.0/app-arm64-debug.apk";
+
+function release(tag: string, assets: unknown[], extra: Record<string, unknown> = {}) {
+  return { tag_name: tag, body: `notes ${tag}`, html_url: `https://example.test/${tag}`, published_at: "2026-12-01T00:00:00Z", assets, ...extra };
+}
+const arm64 = (url = APK_URL, overrides: Record<string, unknown> = {}) => ({
+  name: "app-arm64-debug.apk", size: APK.length, browser_download_url: url, digest: `sha256:${SHA}`, ...overrides,
+});
+
+function fakeFetch(releases: unknown[], apkBody: Buffer = APK): FetchLike {
+  return async (input) => {
+    if (input.startsWith("https://api.github.com/")) return Response.json(releases);
+    if (input === APK_URL) return new Response(new Uint8Array(apkBody));
+    throw new Error(`unexpected ${input}`);
+  };
+}
+
+const dirs: string[] = [];
+const tmp = () => { const d = mkdtempSync(join(tmpdir(), "aprism-appupdate-")); dirs.push(d); return d; };
+afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
+
+describe("compareVersions", () => {
+  it.each([
+    ["v1.4.0", "v1.3.9", 1], ["1.3.0", "1.3.0-beta.12", 1], ["v1.3.0-beta.10", "v1.3.0-beta.9", 1],
+    ["v1.3.0-beta.1", "v1.3.0-rc.1", -1], ["v1.3.0", "1.3.0", 0],
+  ])("%s vs %s", (a, b, sign) => expect(Math.sign(compareVersions(a, b))).toBe(sign));
+});
+
+describe("checkAppUpdate", () => {
+  const list = [release("v1.3.0", [arm64()]), release("v1.4.0", [arm64()]), release("v1.5.0-beta.1", [arm64()], { prerelease: true }), release("v1.6.0", [])];
+
+  it("offers the newest stable release that ships an APK", async () => {
+    const result = await checkAppUpdate(fakeFetch(list), "1.3.0", false);
+    expect(result.latest?.version).toBe("v1.4.0");
+    expect(result.updateAvailable).toBe(true);
+    expect(result.latest?.apk?.sha256).toBe(SHA);
+  });
+  it("includes prereleases only on request", async () => {
+    expect((await checkAppUpdate(fakeFetch(list), "1.4.0", true)).latest?.version).toBe("v1.5.0-beta.1");
+    expect((await checkAppUpdate(fakeFetch(list), "1.4.0", false)).updateAvailable).toBe(false);
+  });
+  it("ignores APKs hosted outside github.com", async () => {
+    const bad = [release("v9.0.0", [arm64("https://evil.test/a.apk")])];
+    expect((await checkAppUpdate(fakeFetch(bad), "1.0.0", false)).latest).toBeNull();
+  });
+  it("reports github_unreachable", async () => {
+    const down: FetchLike = async () => { throw new Error("offline"); };
+    await expect(checkAppUpdate(down, "1.0.0", false)).rejects.toMatchObject({ reason: "github_unreachable" });
+  });
+});
+
+describe("downloadAppUpdate", () => {
+  const list = [release("v1.4.0", [arm64()])];
+
+  it("downloads, verifies and keeps only the new package", async () => {
+    const dir = tmp();
+    mkdirSync(join(dir, "updates"));
+    writeFileSync(join(dir, "updates", "old.apk"), "old");
+    const result = await downloadAppUpdate(fakeFetch(list), dir, "v1.4.0", false);
+    expect(readFileSync(result.file)).toEqual(APK);
+    expect(result.sha256).toBe(SHA);
+    expect(readdirSync(join(dir, "updates"))).toEqual(["AperturePrism-v1.4.0.apk"]);
+  });
+  it("rejects a corrupt download and leaves nothing behind", async () => {
+    const dir = tmp();
+    await expect(downloadAppUpdate(fakeFetch(list, Buffer.from("tampered-bytes")), dir, "v1.4.0", false))
+      .rejects.toMatchObject({ reason: "download_corrupt" });
+    expect(readdirSync(join(dir, "updates"))).toEqual([]);
+  });
+  it("rejects unknown versions and malformed version strings", async () => {
+    const dir = tmp();
+    await expect(downloadAppUpdate(fakeFetch(list), dir, "v9.9.9", false)).rejects.toMatchObject({ reason: "release_not_found" });
+    await expect(downloadAppUpdate(fakeFetch(list), dir, "../../etc", false)).rejects.toMatchObject({ reason: "invalid_version" });
+    expect(existsSync(join(dir, "updates"))).toBe(false);
+  });
+});

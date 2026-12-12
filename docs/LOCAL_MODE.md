@@ -169,6 +169,17 @@ CI 的 Android job 会按 fork main 最近一次成功的 node-android 构建取
 2. 浏览器访问 `http://127.0.0.1:37901/health/live`；
 3. 返回 `{"ok":true,...}` 即本地服务已就绪。
 
+## 应用内更新（Android）
+
+「本地设置」页的「应用更新」会检查 GitHub Release 里的新版本，下载 arm64 安装包后唤起系统安装界面覆盖安装，原有设置和数据保留。
+
+- 下载地址只取自 GitHub 的发布信息；大小与 SHA-256（GitHub 提供时）校验通过才会交给安装器；
+- 首次使用需要允许本应用「安装未知应用」，应用会自动打开对应的系统设置页；
+- 只有管理员可以下载并安装；
+- 接口：`GET /app-update/check?current=<版本>&prerelease=true|false`、`POST /app-update/download`（管理员）。
+
+**覆盖安装要求新旧安装包签名一致。** CI 默认用每次构建临时生成的 debug 密钥签名，不同版本之间会提示「与已安装的应用冲突」。发布前请在仓库 secrets 配置固定密钥：`ANDROID_KEYSTORE_BASE64`（keystore 文件的 base64）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`，可选 `ANDROID_KEY_PASSWORD`。未配置时 CI 会给出警告。已安装的旧版本（临时密钥）需要卸载重装一次，之后才能用应用内更新。
+
 ## 安全边界
 
 - HTTP 服务只绑定 `127.0.0.1`，并对 `Host` 做回环校验，阻止 DNS rebinding；
