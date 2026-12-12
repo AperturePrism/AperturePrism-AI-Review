@@ -239,7 +239,7 @@ describe("compatible rollback keeps the database", () => {
     expect(history.items()[0]).toMatchObject({
       kind: "rollback",
       mode: "compatible",
-      from: "v1.3.0-beta.11",
+      from: "v1.3.0-beta.12",
       to: "v1.3.0-beta.10",
       status: "running",
       schemaBefore: manifest.schemaVersion,
@@ -355,6 +355,27 @@ describe("restore rollback is explicit and destructive", () => {
       data: { ok: true, mode: "restore", dataLoss: true },
     });
   });
+
+  it.each(["/etc/passwd.sql", "/app/backups/../secrets.sql", "relative.sql"])(
+    "rejects backup paths outside /app/backups (%s)",
+    async (backupFile) => {
+      const res = makeResponse();
+      const history = historyDatabase([attempt()]);
+      await api.handleUpdateRollback(
+        request({ mode: "restore", confirm: "ROLLBACK", target: "v1.3.0-beta.10", backupFile }),
+        res.response,
+        "request-1",
+        true,
+        history.db,
+        undefined,
+        deps(),
+      );
+      expect(res.status()).toBe(400);
+      expect(res.json()).toMatchObject({ reason: "invalid backup file" });
+      expect(spawnMock).not.toHaveBeenCalled();
+      expect(history.items()).toEqual([attempt()]);
+    },
+  );
 
   it("refuses to restore without a backup file", async () => {
     const history = historyDatabase([attempt()]);

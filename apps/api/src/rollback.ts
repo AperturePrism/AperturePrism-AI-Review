@@ -7,6 +7,7 @@
  *   POST /update/rollback {"mode":"compatible","confirm":"ROLLBACK","target":"v1.2.15"}
  */
 import { spawn } from "node:child_process";
+import { resolve, sep } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { sql } from "drizzle-orm";
@@ -47,6 +48,14 @@ type UpdateDatabase = PostgresJsDatabase<typeof schema>;
 const API_IMAGE_REPOSITORY =
   process.env.API_IMAGE_REPOSITORY ?? "ghcr.io/apertureprism/apertureprism-ai-review/api";
 const CONFIRM_PHRASE = "ROLLBACK";
+const BACKUP_DIR = resolve(process.env.BACKUP_DIR ?? "/app/backups");
+
+function isBackupPath(value: string): boolean {
+  const path = resolve(value);
+  const prefix = process.platform === "win32" ? BACKUP_DIR.toLowerCase() : BACKUP_DIR;
+  const candidate = process.platform === "win32" ? path.toLowerCase() : path;
+  return candidate.startsWith(`${prefix}${sep}`) && candidate.endsWith(".sql");
+}
 
 export interface RollbackDependencies {
   /** 已应用迁移（when + tag）；默认查 drizzle.__drizzle_migrations。 */
@@ -247,6 +256,10 @@ export async function handleRollbackPlan(
     return;
   }
   const backupParam = params.get("backupFile");
+  if (backupParam !== null && !isBackupPath(backupParam)) {
+    json(response, 400, { status: "error", reason: "invalid backup file" }, requestId);
+    return;
+  }
   let context: RollbackContext;
   try {
     context = await buildContext(
@@ -319,7 +332,10 @@ export async function handleUpdateRollback(
     return;
   }
   const backupParam = parsed.backupFile === undefined ? undefined : parsed.backupFile;
-  if (backupParam !== undefined && typeof backupParam !== "string") {
+  if (
+    backupParam !== undefined &&
+    (typeof backupParam !== "string" || !isBackupPath(backupParam))
+  ) {
     json(response, 400, { status: "error", reason: "invalid backup file" }, requestId);
     return;
   }

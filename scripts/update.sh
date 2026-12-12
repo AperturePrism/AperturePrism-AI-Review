@@ -25,6 +25,9 @@ COMPOSE_FILE="$BASE_DIR/docker-compose.prod.yml"
 ENV_FILE="$BASE_DIR/.env.production"
 
 BACKUP_DIR="${BACKUP_DIR:-/app/backups}"
+# 备份路径限制：只接受备份目录下的 .sql，避免管理员接口把任意可读路径交给 psql。
+BACKUP_ROOT="${BACKUP_DIR%/}"
+BACKUP_PATH_PREFIX="$BACKUP_ROOT/"
 BACKUP_SCRIPT="${BACKUP_SCRIPT_PATH:-/app/scripts/backup.mjs}"
 SCHEMA_MANIFEST="${SCHEMA_MANIFEST_PATH:-/app/schema-manifest.json}"
 PLAN_LIB="${ROLLBACK_PLAN_LIB:-/app/scripts/lib/rollback-plan.mjs}"
@@ -274,6 +277,35 @@ resolve_target_api_image() {
   [ -n "$TARGET_API_IMAGE" ] || { log error "cannot resolve target API image"; return 1; }
 }
 
+# Launch compose operations in a detached helper so stopping/recreating api cannot
+# terminate the updater process that is streaming progress to the current API.
+schedule_restore() {
+  backup_path="$1"
+  case "$backup_path" in
+    *..*) log error "备份文件路径不允许包含 .."; return 1 ;;
+    "$BACKUP_PATH_PREFIX"*.sql) ;;
+    *) log error "备份文件必须位于 $BACKUP_DIR 下"; return 1 ;;
+  esac
+  if ! resolve_target_api_image; then return 1; fi
+  if ! API_IMAGE="$(docker image inspect --format '{{.Id}}' "$TARGET_API_IMAGE" 2>/dev/null)" || [ -z "$API_IMAGE" ]; then
+    log error "updater 镜像不可用"
+    return 1
+  fi
+  # 恢复后要回到旧版本：先固定 IMAGE_TAG，再让 helper 用同一份 env 重建。
+  pin_tag "$TARGET"
+  encoded_env="$(base64 "$ENV_FILE" | tr -d '\n')"
+  # 独立 updater 的输出写入备份目录，避免 api 停服后日志随容器一起消失。
+  restore_log="$BACKUP_ROOT/restore-$(date +%Y%m%dT%H%M%S).log"
+  helper_script="umask 077; ( printf '%s' \"\$APRISM_UPDATE_ENV_B64\" | base64 -d > /app/docker/.env.production && unset APRISM_UPDATE_ENV_B64 && sleep 2 && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production stop api $SERVICES && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production exec -T postgres psql -v ON_ERROR_STOP=1 -U '$POSTGRES_USER_NAME' -d '$POSTGRES_DB_NAME' < '$backup_path' && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production up -d --force-recreate --no-deps $SERVICES && sleep 2 && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production up -d --force-recreate --no-deps api ) >> '$restore_log' 2>&1"
+  docker run -d --rm --name "aprism-rollback-restore-$(date +%s)" \
+    --env "APRISM_UPDATE_ENV_B64=$encoded_env" \
+    -v /var/run/docker.sock:/var/run/docker.sock:ro \
+    -v "$BASE_DIR:$BASE_DIR:ro" \
+    -v "$BACKUP_ROOT:$BACKUP_ROOT" \
+    -v "${GITHUB_APP_KEY_MOUNT:-/opt/apertureprism/github-app.pem}:/opt/apertureprism/github-app.pem:ro" \
+    --entrypoint /bin/sh "$API_IMAGE" -c "$helper_script" >/dev/null 2>&1
+}
+
 # Recreate the api container from outside via a detached one-shot helper: doing
 # it from inside api kills this updater mid-`compose up`, leaving a half-updated
 # stack. The helper reuses the api image (docker CLI + compose files + sock).
@@ -322,20 +354,20 @@ pin_tag() {
 
 restore_database() {
   [ -n "$BACKUP_FILE" ] || { log error "缺少备份文件，拒绝恢复"; return 1; }
+  case "$BACKUP_FILE" in
+    *..*) log error "备份文件路径不允许包含 .."; return 1 ;;
+    "$BACKUP_PATH_PREFIX"*.sql) ;;
+    *) log error "备份文件必须位于 $BACKUP_DIR 下"; return 1 ;;
+  esac
   [ -f "$BACKUP_FILE" ] || { log error "备份文件不存在：$BACKUP_FILE"; return 1; }
   stage restore "恢复数据库备份"
   log warn "破坏性恢复：用 $BACKUP_FILE 覆盖当前数据库，备份之后的新数据会丢失"
-  # 先停写：api 与 worker 全部停下后再覆盖数据库，避免恢复过程中继续写。
-  if ! compose stop api $SERVICES 2>&1; then
-    log error "停止写入失败，已中止恢复（数据库未改动）"
+  # 当前 API 负责请求与 SSE；在其容器外执行恢复，避免停止自身杀掉恢复脚本。
+  if ! schedule_restore "$BACKUP_FILE"; then
+    log error "数据库恢复任务启动失败；数据库未改动"
     return 1
   fi
-  # --clean --if-exists 的 dump 可在表已存在时恢复；ON_ERROR_STOP 保证半途失败即退出。
-  if ! compose exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER_NAME" -d "$POSTGRES_DB_NAME" < "$BACKUP_FILE"; then
-    log error "数据库恢复失败：服务已停止，请人工处理（备份仍在 $BACKUP_FILE）"
-    return 1
-  fi
-  log info "数据库已恢复（备份之后的写入已丢失）"
+  log info "数据库恢复任务已启动（备份之后的写入将丢失）"
   return 0
 }
 
@@ -361,6 +393,10 @@ if [ "$ROLLBACK" = "1" ]; then
       record_history "failed" "restore_failed" rollback
       exit 1
     fi
+    meta "{\"backupFile\":$(json_str \"$BACKUP_FILE\"),\"backupAt\":$(json_str \"$BACKUP_AT\"),\"schemaBefore\":$(json_str \"$SCHEMA_BEFORE\"),\"startedAt\":\"$STARTED_AT\"}"
+    record_history "pending" "" rollback
+    stage done "数据库恢复与旧版本重启任务已启动"
+    exit 0
   else
     log info "兼容回滚：数据库保留，新数据不丢"
   fi
@@ -371,21 +407,22 @@ if [ "$ROLLBACK" = "1" ]; then
     record_history "failed" "pull_failed" rollback
     exit 1
   fi
-  stage up "重建并启动容器"
+  pin_tag "$TARGET"
+  stage up "重建并启动非 API 服务"
   if ! compose $PROFILE_ARG up -d --force-recreate --no-deps $SERVICES 2>&1; then
     log error "up failed"
     record_history "failed" "up_failed" rollback
     exit 1
   fi
-  stage health "等待服务健康检查"
-  if ! wait_healthy; then
-    log error "回滚后健康检查失败：请人工检查（数据库$([ "$MODE" = restore ] && echo '已恢复备份' || echo '未恢复')）"
-    record_history "failed" "rollback_health_failed" rollback
-    exit 1
-  fi
   stage api "重启 API 容器"
   if ! schedule_api_restart; then
     record_history "failed" "rollback_api_restart_failed" rollback
+    exit 1
+  fi
+  stage health "等待 API 重启后健康检查"
+  if ! wait_healthy; then
+    log error "回滚后健康检查失败：请人工检查"
+    record_history "failed" "rollback_health_failed" rollback
     exit 1
   fi
   meta "{\"backupFile\":$(json_str "$BACKUP_FILE"),\"backupAt\":$(json_str "$BACKUP_AT"),\"schemaBefore\":$(json_str "$SCHEMA_BEFORE"),\"startedAt\":\"$STARTED_AT\"}"

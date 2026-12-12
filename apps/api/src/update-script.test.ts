@@ -92,7 +92,10 @@ case "$1" in
   image)
     if [ "$2" = "inspect" ]; then
       [ "\${MOCK_IMAGE_EXIT:-0}" = "0" ] || exit "$MOCK_IMAGE_EXIT"
-      [ "$5" = "ghcr.io/apertureprism/apertureprism-ai-review/api:$IMAGE_TAG" ] || exit 1
+      case "$*" in
+        *'ghcr.io/apertureprism/apertureprism-ai-review/api:'*) ;;
+        *) exit 1 ;;
+      esac
       printf 'sha256:target-api-image\\n'
     fi ;;
   compose)
@@ -125,6 +128,12 @@ exit 0
     curl: `#!/bin/sh
 printf '%s' "\${MOCK_HEALTH:-200}"
 `,
+    realpath: `#!/bin/sh
+case "$1" in
+  -m) shift ;;
+esac
+node -e 'const path=require("node:path"); process.stdout.write(path.resolve(process.argv[1]))' "$1"
+`,
     sleep: "#!/bin/sh\nexit 0\n",
     df: "#!/bin/sh\nprintf 'Filesystem 1024-blocks Used Available Capacity Mounted\\nfixture 10000 1 9999 1%% /\\n'\n",
     hostname: "#!/bin/sh\nprintf 'fixture-api-container\\n'\n",
@@ -137,12 +146,14 @@ printf '%s' "\${MOCK_HEALTH:-200}"
     }),
   );
   const varargs: string[] = [];
-  const backupPath = join(dir, "backup.sql");
+  const backupPath = options.backupFile ?? join(backups, "backup.sql");
   await writeFile(backupPath, "-- fixture dump\n");
+  // 脚本按 BACKUP_DIR 前缀做文本校验，测试传入与 BACKUP_DIR 同风格的路径。
+  const backupShellPath = backupPath.replace(/\\/g, "/");
   if (options.rollback) {
     varargs.push("--rollback", "--mode", options.mode ?? "compatible");
     if ((options.mode ?? "compatible") === "restore") {
-      varargs.push("--backup-file", shellPath(backupPath));
+      varargs.push("--backup-file", backupShellPath);
     }
   }
   let stdout = "";
@@ -403,17 +414,36 @@ describe(
         targetManifest: { schemaVersion: "old", migrations: [{ tag: "0001_a", when: 1 }] },
       });
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
-      const stops = result.trace
-        .split("\n")
-        .filter((line) => line.includes(" docker compose ") && line.includes(" stop "));
-      expect(stops).toHaveLength(1);
-      expect(stops[0]).toContain("stop api");
-      const restore = result.trace
-        .split("\n")
-        .find((line) => line.includes(" psql "));
-      expect(restore).toContain("ON_ERROR_STOP=1");
-      expect(result.stdout).toContain("数据库已恢复");
+      const helper = helperRun(result.trace);
+      expect(helper).toBeDefined();
+      expect(helper).toContain("-v /var/run/docker.sock:/var/run/docker.sock:ro");
+      expect(helper).toContain("--entrypoint /bin/sh");
+      expect(helper).toContain("psql -v ON_ERROR_STOP=1");
+      expect(helper).toContain("stop api");
+      expect(helper).toContain("up -d --force-recreate --no-deps api");
+      expect(helper?.indexOf(" stop api ")).toBeLessThan(helper?.indexOf(" psql ") ?? -1);
+      expect(helper?.indexOf(" psql ")).toBeLessThan(helper?.lastIndexOf("up -d --force-recreate --no-deps api") ?? -1);
+      expect(result.stdout).toContain("数据库恢复任务已启动");
       expect(result.stdout).toContain("破坏性恢复");
+      // 恢复动作只能出现在 detached updater 的脚本里，不能由当前进程直接停 api。
+      const directStops = result.trace
+        .split("\n")
+        .filter((line) => line.includes("docker compose") && line.includes("stop api") && !line.includes("docker run"));
+      expect(directStops).toHaveLength(0);
+      expect(result.stdout).not.toContain("数据库已恢复");
+    });
+
+    it("rejects restore paths outside the backup directory before invoking Docker", async () => {
+      const result = await runScript({
+        rollback: true,
+        mode: "restore",
+        backupFile: join(tmpdir(), "outside-backup.sql"),
+      });
+      expect(result.code).not.toBe(0);
+      expect(result.stdout).toContain("备份文件必须位于");
+      expect(result.trace).not.toContain("--env APRISM_UPDATE_ENV_B64");
+      expect(result.trace).not.toContain("stop api");
+      expect(result.trace).not.toContain("psql");
     });
 
     it("switches the image without any database restore for a compatible rollback", async () => {

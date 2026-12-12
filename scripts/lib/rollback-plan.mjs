@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * 回滚决策（纯逻辑，无 IO）。
  *
@@ -86,7 +85,7 @@ const RECREATE_STEP = {
 
 const HEALTH_STEP = {
   action: "health",
-  description: "轮询 /health/ready，直到返回 200",
+  description: "API 重启后轮询 /health/ready，直到返回 200",
   command: "curl -fsS http://127.0.0.1:30001/health/ready",
 };
 
@@ -152,14 +151,9 @@ export function buildRollbackPlan({
       warnings: [DATA_LOSS_NOTICE],
       steps: [
         {
-          action: "stop-writers",
-          description: "先停止 api 与全部 worker，避免恢复过程中继续写库",
-          command: "docker compose stop api analysis-worker index-worker scheduler scan-worker",
-        },
-        {
           action: "restore-database",
-          description: `用 ${backup} 覆盖当前数据库（psql -v ON_ERROR_STOP=1）`,
-          command: `psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f ${backup}`,
+          description: `由独立 updater 停止 API 与 worker 后，用 ${backup} 覆盖当前数据库（psql -v ON_ERROR_STOP=1）`,
+          command: `docker run --rm --detach --entrypoint /bin/sh <api-image> -c 'docker compose stop api analysis-worker index-worker scheduler scan-worker && docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -f ${backup}'`,
         },
         ...(targetTagValue ? [pinTagStep(targetTagValue)] : []),
         RECREATE_STEP,

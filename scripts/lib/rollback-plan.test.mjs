@@ -121,12 +121,13 @@ describe("restore rollback（破坏性兜底）", () => {
       backupFile: "/app/backups/2026.sql",
     });
     expect(plan.steps.map((step) => step.action)).toEqual([
-      "stop-writers",
       "restore-database",
       "pin-tag",
       "recreate",
       "health",
     ]);
+    expect(plan.steps[0].description).toMatch(/独立 updater/);
+    expect(plan.steps[0].command).toMatch(/detach/);
     expect(plan.warnings.join("\n")).toMatch(/丢失/);
     // 恢复备份是唯一允许在 schema 不兼容时使用的路径。
     expect(plan.steps.find((step) => step.action === "restore-database")?.command).toContain(
