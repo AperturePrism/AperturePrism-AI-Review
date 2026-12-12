@@ -163,12 +163,15 @@ export {
   fetchUpdateStatus,
   fetchUpdateHistory,
   fetchUpdateProgress,
+  fetchReleases,
   applyUpdate,
 } from "./api/update";
 export type {
   UpdateStatus,
   UpdateHistoryEntry,
   UpdateProgress,
+  ReleaseInfo,
+  ReleaseList,
 } from "./api/update";
 export { revokeSubject, fetchResults, deleteResults } from "./api/result";
 export type {
