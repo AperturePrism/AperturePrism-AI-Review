@@ -10881,21 +10881,29 @@ function buildSubjectSarifLog(rows, subject) {
     ]
   };
 }
-async function exportSubjectSarif(db, type, number4) {
+async function exportSubjectSarif(db, type, number4, scope = {}) {
   const subject = parseSubject(type, number4);
-  const rows = await db.select({
+  const repositoryFilter = text2(scope.repository).trim();
+  const revisionFilter = text2(scope.revision).trim();
+  const candidates = await db.select({
     subjectNumber: subjectResults.subjectNumber,
     repositoryFullName: subjectResults.repositoryFullName,
+    revision: subjectResults.revision,
     result: subjectResults.result,
     createdAt: subjectResults.createdAt
   }).from(subjectResults).where(
     and(
       eq(subjectResults.subjectType, "pr"),
-      eq(subjectResults.subjectNumber, subject.number)
+      eq(subjectResults.subjectNumber, subject.number),
+      repositoryFilter === "" ? void 0 : eq(subjectResults.repositoryFullName, repositoryFilter),
+      revisionFilter === "" ? void 0 : eq(subjectResults.revision, revisionFilter)
     )
   ).orderBy(desc(subjectResults.createdAt), desc(subjectResults.id)).limit(SUBJECT_SARIF_LIMIT);
-  const latest = rows[0];
+  const latest = candidates[0];
   if (!latest) throw new LocalApiError(404, "result_not_found");
+  const rows = candidates.filter(
+    (row) => row.repositoryFullName === latest.repositoryFullName && row.revision === latest.revision
+  );
   const repository2 = text2(latest.repositoryFullName).trim();
   const endTime = latest.createdAt instanceof Date ? latest.createdAt.toISOString() : (/* @__PURE__ */ new Date()).toISOString();
   const sarif = buildSubjectSarifLog(rows, {
@@ -20972,7 +20980,7 @@ ${content.join("\n")}
 var version3 = {
   major: 4,
   minor: 6,
-  patch: 6
+  patch: 7
 };
 
 // node_modules/zod/v4/core/schemas.js
@@ -40260,11 +40268,12 @@ function createLocalRuntime(options) {
 `
       };
     },
-    async exportSubjectSarif(type, number4) {
+    async exportSubjectSarif(type, number4, scope) {
       const { filename, sarif, findings } = await exportSubjectSarif(
         client.db,
         type,
-        number4
+        number4,
+        scope
       );
       return {
         filename,
@@ -40698,6 +40707,10 @@ function createLocalServer(options, runtime) {
       sendError(response, 403, "forbidden", origin);
       return;
     }
+    if ((pathname === "/backup" || pathname.startsWith("/backup/")) && !account.isAdmin) {
+      sendError(response, 403, "forbidden", origin);
+      return;
+    }
     if (pathname === "/audit" && !account.isAdmin) {
       sendError(response, 403, "forbidden", origin);
       return;
@@ -41077,7 +41090,14 @@ function createLocalServer(options, runtime) {
         return;
       }
       try {
-        sendSarif(response, origin, await exportSubjectSarif2(type, number4));
+        sendSarif(
+          response,
+          origin,
+          await exportSubjectSarif2(type, number4, {
+            repository: url2.searchParams.get("repository"),
+            revision: url2.searchParams.get("revision")
+          })
+        );
       } catch (error62) {
         if (error62 instanceof LocalApiError) {
           sendError(response, error62.status, error62.reason, origin, error62.detail);
