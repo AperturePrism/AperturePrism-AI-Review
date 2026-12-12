@@ -158,6 +158,8 @@ describe("API endpoints", () => {
       "/auth/exchange",
       "/auth/register",
       "/setup/status",
+      // GET /auth/me 未登录时公开（返回 needsBootstrap 引导信息）；PUT 仍需登录。
+      "/auth/me",
     ]);
     let checked = 0;
     for (const route of registry.items) {
