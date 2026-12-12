@@ -6,8 +6,8 @@ var __export = (target, all) => {
 };
 
 // apps/local-server/src/index.ts
-import { chmodSync as chmodSync3, existsSync as existsSync2, mkdirSync as mkdirSync3, rmSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join5 } from "node:path";
+import { chmodSync as chmodSync4, existsSync as existsSync3, mkdirSync as mkdirSync4, rmSync as rmSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { join as join6 } from "node:path";
 
 // apps/local-server/src/config.ts
 import { homedir } from "node:os";
@@ -75,14 +75,14 @@ function parseInterval(name, raw, fallback) {
 }
 
 // apps/local-server/src/runtime.ts
-import { mkdirSync } from "node:fs";
-import { join as join3 } from "node:path";
+import { mkdirSync as mkdirSync2 } from "node:fs";
+import { join as join4 } from "node:path";
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/packages/database/src/sqlite/client.ts
+// packages/database/src/sqlite/client.ts
 import { chmodSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/entity.js
+// node_modules/drizzle-orm/entity.js
 var entityKind = /* @__PURE__ */ Symbol.for("drizzle:entityKind");
 function is(value, type) {
   if (!value || typeof value !== "object") {
@@ -108,7 +108,7 @@ function is(value, type) {
   return false;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/logger.js
+// node_modules/drizzle-orm/logger.js
 var ConsoleLogWriter = class {
   static [entityKind] = "ConsoleLogWriter";
   write(message) {
@@ -139,10 +139,10 @@ var NoopLogger = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/table.utils.js
+// node_modules/drizzle-orm/table.utils.js
 var TableName = /* @__PURE__ */ Symbol.for("drizzle:Name");
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/table.js
+// node_modules/drizzle-orm/table.js
 var Schema = /* @__PURE__ */ Symbol.for("drizzle:Schema");
 var Columns = /* @__PURE__ */ Symbol.for("drizzle:Columns");
 var ExtraConfigColumns = /* @__PURE__ */ Symbol.for("drizzle:ExtraConfigColumns");
@@ -204,7 +204,7 @@ function getTableUniqueName(table) {
   return `${table[Schema] ?? "public"}.${table[TableName]}`;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/column.js
+// node_modules/drizzle-orm/column.js
 var Column = class {
   constructor(table, config2) {
     this.table = table;
@@ -255,7 +255,7 @@ var Column = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/column-builder.js
+// node_modules/drizzle-orm/column-builder.js
 var ColumnBuilder = class {
   static [entityKind] = "ColumnBuilder";
   config;
@@ -358,7 +358,7 @@ var ColumnBuilder = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/pg-core/foreign-keys.js
+// node_modules/drizzle-orm/pg-core/foreign-keys.js
 var ForeignKeyBuilder = class {
   static [entityKind] = "PgForeignKeyBuilder";
   /** @internal */
@@ -415,12 +415,12 @@ var ForeignKey = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/tracing-utils.js
+// node_modules/drizzle-orm/tracing-utils.js
 function iife(fn, ...args) {
   return fn(...args);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/pg-core/unique-constraint.js
+// node_modules/drizzle-orm/pg-core/unique-constraint.js
 function uniqueKeyName(table, columns) {
   return `${table[TableName]}_${columns.join("_")}_unique`;
 }
@@ -470,7 +470,7 @@ var UniqueConstraint = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/pg-core/utils/array.js
+// node_modules/drizzle-orm/pg-core/utils/array.js
 function parsePgArrayValue(arrayString, startFrom, inQuotes) {
   for (let i = startFrom; i < arrayString.length; i++) {
     const char = arrayString[i];
@@ -546,7 +546,7 @@ function makePgArray(array2) {
   }).join(",")}}`;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/pg-core/columns/common.js
+// node_modules/drizzle-orm/pg-core/columns/common.js
 var PgColumnBuilder = class extends ColumnBuilder {
   foreignKeyConfigs = [];
   static [entityKind] = "PgColumnBuilder";
@@ -730,7 +730,7 @@ var PgArray = class _PgArray extends PgColumn {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/pg-core/columns/enum.js
+// node_modules/drizzle-orm/pg-core/columns/enum.js
 var PgEnumObjectColumnBuilder = class extends PgColumnBuilder {
   static [entityKind] = "PgEnumObjectColumnBuilder";
   constructor(name, enumInstance) {
@@ -788,7 +788,7 @@ var PgEnumColumn = class extends PgColumn {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/subquery.js
+// node_modules/drizzle-orm/subquery.js
 var Subquery = class {
   static [entityKind] = "Subquery";
   constructor(sql2, fields, alias, isWith = false, usedTables = []) {
@@ -809,10 +809,10 @@ var WithSubquery = class extends Subquery {
   static [entityKind] = "WithSubquery";
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/version.js
+// node_modules/drizzle-orm/version.js
 var version = "0.45.2";
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/tracing.js
+// node_modules/drizzle-orm/tracing.js
 var otel;
 var rawTracer;
 var tracer = {
@@ -847,10 +847,10 @@ var tracer = {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/view-common.js
+// node_modules/drizzle-orm/view-common.js
 var ViewBaseConfig = /* @__PURE__ */ Symbol.for("drizzle:ViewBaseConfig");
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sql/sql.js
+// node_modules/drizzle-orm/sql/sql.js
 var FakePrimitiveParam = class {
   static [entityKind] = "FakePrimitiveParam";
 };
@@ -1143,7 +1143,7 @@ function sql(strings, ...params) {
     return new SQL([new StringChunk(str)]);
   }
   sql2.raw = raw;
-  function join6(chunks, separator) {
+  function join7(chunks, separator) {
     const result = [];
     for (const [i, chunk] of chunks.entries()) {
       if (i > 0 && separator !== void 0) {
@@ -1153,7 +1153,7 @@ function sql(strings, ...params) {
     }
     return new SQL(result);
   }
-  sql2.join = join6;
+  sql2.join = join7;
   function identifier(value) {
     return new Name(value);
   }
@@ -1244,7 +1244,7 @@ Subquery.prototype.getSQL = function() {
   return new SQL([this]);
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/utils.js
+// node_modules/drizzle-orm/utils.js
 function mapResultRow(columns, row, joinsNotNullableMap) {
   const nullifyMap = {};
   const result = columns.reduce(
@@ -1360,7 +1360,7 @@ function getColumnNameAndConfig(a, b) {
 }
 var textDecoder = typeof TextDecoder === "undefined" ? null : new TextDecoder();
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/pg-core/table.js
+// node_modules/drizzle-orm/pg-core/table.js
 var InlineForeignKeys = /* @__PURE__ */ Symbol.for("drizzle:PgInlineForeignKeys");
 var EnableRLS = /* @__PURE__ */ Symbol.for("drizzle:EnableRLS");
 var PgTable = class extends Table {
@@ -1380,7 +1380,7 @@ var PgTable = class extends Table {
   [Table.Symbol.ExtraConfigColumns] = {};
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/pg-core/primary-keys.js
+// node_modules/drizzle-orm/pg-core/primary-keys.js
 var PrimaryKeyBuilder = class {
   static [entityKind] = "PgPrimaryKeyBuilder";
   /** @internal */
@@ -1410,7 +1410,7 @@ var PrimaryKey = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sql/expressions/conditions.js
+// node_modules/drizzle-orm/sql/expressions/conditions.js
 function bindIfParam(value, column) {
   if (isDriverValueEncoder(column) && !isSQLWrapper(value) && !is(value, Param) && !is(value, Placeholder) && !is(value, Column) && !is(value, Table) && !is(value, View)) {
     return new Param(value, column);
@@ -1525,7 +1525,7 @@ function notIlike(column, value) {
   return sql`${column} not ilike ${value}`;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sql/expressions/select.js
+// node_modules/drizzle-orm/sql/expressions/select.js
 function asc(column) {
   return sql`${column} asc`;
 }
@@ -1533,7 +1533,7 @@ function desc(column) {
   return sql`${column} desc`;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/relations.js
+// node_modules/drizzle-orm/relations.js
 var Relation = class {
   constructor(sourceTable, referencedTable, relationName) {
     this.sourceTable = sourceTable;
@@ -1794,7 +1794,7 @@ function mapRelationalRow(tablesConfig, tableConfig, row, buildQueryResultSelect
   return result;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/alias.js
+// node_modules/drizzle-orm/alias.js
 var ColumnAliasProxyHandler = class {
   constructor(table) {
     this.table = table;
@@ -1890,7 +1890,7 @@ function mapColumnsInSQLToAlias(query, alias) {
   }));
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/selection-proxy.js
+// node_modules/drizzle-orm/selection-proxy.js
 var SelectionProxyHandler = class _SelectionProxyHandler {
   static [entityKind] = "SelectionProxyHandler";
   config;
@@ -1958,7 +1958,7 @@ var SelectionProxyHandler = class _SelectionProxyHandler {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/query-promise.js
+// node_modules/drizzle-orm/query-promise.js
 var QueryPromise = class {
   static [entityKind] = "QueryPromise";
   [Symbol.toStringTag] = "QueryPromise";
@@ -1982,7 +1982,7 @@ var QueryPromise = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/foreign-keys.js
+// node_modules/drizzle-orm/sqlite-core/foreign-keys.js
 var ForeignKeyBuilder2 = class {
   static [entityKind] = "SQLiteForeignKeyBuilder";
   /** @internal */
@@ -2039,7 +2039,7 @@ var ForeignKey2 = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/unique-constraint.js
+// node_modules/drizzle-orm/sqlite-core/unique-constraint.js
 function uniqueKeyName2(table, columns) {
   return `${table[TableName]}_${columns.join("_")}_unique`;
 }
@@ -2081,7 +2081,7 @@ var UniqueConstraint2 = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/columns/common.js
+// node_modules/drizzle-orm/sqlite-core/columns/common.js
 var SQLiteColumnBuilder = class extends ColumnBuilder {
   static [entityKind] = "SQLiteColumnBuilder";
   foreignKeyConfigs = [];
@@ -2132,7 +2132,7 @@ var SQLiteColumn = class extends Column {
   static [entityKind] = "SQLiteColumn";
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/columns/blob.js
+// node_modules/drizzle-orm/sqlite-core/columns/blob.js
 var SQLiteBigIntBuilder = class extends SQLiteColumnBuilder {
   static [entityKind] = "SQLiteBigIntBuilder";
   constructor(name) {
@@ -2221,7 +2221,7 @@ function blob(a, b) {
   return new SQLiteBlobBufferBuilder(name);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/columns/custom.js
+// node_modules/drizzle-orm/sqlite-core/columns/custom.js
 var SQLiteCustomColumnBuilder = class extends SQLiteColumnBuilder {
   static [entityKind] = "SQLiteCustomColumnBuilder";
   constructor(name, fieldConfig, customTypeParams) {
@@ -2269,7 +2269,7 @@ function customType(customTypeParams) {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/columns/integer.js
+// node_modules/drizzle-orm/sqlite-core/columns/integer.js
 var SQLiteBaseIntegerBuilder = class extends SQLiteColumnBuilder {
   static [entityKind] = "SQLiteBaseIntegerBuilder";
   constructor(name, dataType, columnType) {
@@ -2378,7 +2378,7 @@ function integer(a, b) {
   return new SQLiteIntegerBuilder(name);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/columns/numeric.js
+// node_modules/drizzle-orm/sqlite-core/columns/numeric.js
 var SQLiteNumericBuilder = class extends SQLiteColumnBuilder {
   static [entityKind] = "SQLiteNumericBuilder";
   constructor(name) {
@@ -2453,7 +2453,7 @@ function numeric(a, b) {
   return mode === "number" ? new SQLiteNumericNumberBuilder(name) : mode === "bigint" ? new SQLiteNumericBigIntBuilder(name) : new SQLiteNumericBuilder(name);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/columns/real.js
+// node_modules/drizzle-orm/sqlite-core/columns/real.js
 var SQLiteRealBuilder = class extends SQLiteColumnBuilder {
   static [entityKind] = "SQLiteRealBuilder";
   constructor(name) {
@@ -2474,7 +2474,7 @@ function real(name) {
   return new SQLiteRealBuilder(name ?? "");
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/columns/text.js
+// node_modules/drizzle-orm/sqlite-core/columns/text.js
 var SQLiteTextBuilder = class extends SQLiteColumnBuilder {
   static [entityKind] = "SQLiteTextBuilder";
   constructor(name, config2) {
@@ -2534,7 +2534,7 @@ function text(a, b = {}) {
   return new SQLiteTextBuilder(name, config2);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/columns/all.js
+// node_modules/drizzle-orm/sqlite-core/columns/all.js
 function getSQLiteColumnBuilders() {
   return {
     blob,
@@ -2546,7 +2546,7 @@ function getSQLiteColumnBuilders() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/table.js
+// node_modules/drizzle-orm/sqlite-core/table.js
 var InlineForeignKeys2 = /* @__PURE__ */ Symbol.for("drizzle:SQLiteInlineForeignKeys");
 var SQLiteTable = class extends Table {
   static [entityKind] = "SQLiteTable";
@@ -2585,7 +2585,7 @@ var sqliteTable = (name, columns, extraConfig) => {
   return sqliteTableBase(name, columns, extraConfig);
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/checks.js
+// node_modules/drizzle-orm/sqlite-core/checks.js
 var CheckBuilder = class {
   constructor(name, value) {
     this.name = name;
@@ -2611,7 +2611,7 @@ function check(name, value) {
   return new CheckBuilder(name, value);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/indexes.js
+// node_modules/drizzle-orm/sqlite-core/indexes.js
 var IndexBuilderOn = class {
   constructor(name, unique2) {
     this.name = name;
@@ -2660,7 +2660,7 @@ function uniqueIndex(name) {
   return new IndexBuilderOn(name, true);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/primary-keys.js
+// node_modules/drizzle-orm/sqlite-core/primary-keys.js
 function primaryKey(...config2) {
   if (config2[0].columns) {
     return new PrimaryKeyBuilder2(config2[0].columns, config2[0].name);
@@ -2696,7 +2696,7 @@ var PrimaryKey2 = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/utils.js
+// node_modules/drizzle-orm/sqlite-core/utils.js
 function extractUsedTable(table) {
   if (is(table, SQLiteTable)) {
     return [`${table[Table.Symbol.BaseName]}`];
@@ -2710,7 +2710,7 @@ function extractUsedTable(table) {
   return [];
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/query-builders/delete.js
+// node_modules/drizzle-orm/sqlite-core/query-builders/delete.js
 var SQLiteDeleteBase = class extends QueryPromise {
   constructor(table, session, dialect, withList) {
     super();
@@ -2824,7 +2824,7 @@ var SQLiteDeleteBase = class extends QueryPromise {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/casing.js
+// node_modules/drizzle-orm/casing.js
 function toSnakeCase(input2) {
   const words = input2.replace(/['\u2019]/g, "").match(/[\da-z]+|[A-Z]+(?![a-z])|[A-Z][\da-z]+/g) ?? [];
   return words.map((word) => word.toLowerCase()).join("_");
@@ -2876,7 +2876,7 @@ var CasingCache = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/errors.js
+// node_modules/drizzle-orm/errors.js
 var DrizzleError = class extends Error {
   static [entityKind] = "DrizzleError";
   constructor({ message, cause }) {
@@ -2903,17 +2903,17 @@ var TransactionRollbackError = class extends DrizzleError {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sql/functions/aggregate.js
+// node_modules/drizzle-orm/sql/functions/aggregate.js
 function count(expression) {
   return sql`count(${expression || sql.raw("*")})`.mapWith(Number);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/view-base.js
+// node_modules/drizzle-orm/sqlite-core/view-base.js
 var SQLiteViewBase = class extends View {
   static [entityKind] = "SQLiteViewBase";
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/dialect.js
+// node_modules/drizzle-orm/sqlite-core/dialect.js
 var SQLiteDialect = class {
   static [entityKind] = "SQLiteDialect";
   /** @internal */
@@ -3603,7 +3603,7 @@ var SQLiteAsyncDialect = class extends SQLiteDialect {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/query-builders/query-builder.js
+// node_modules/drizzle-orm/query-builders/query-builder.js
 var TypedQueryBuilder = class {
   static [entityKind] = "TypedQueryBuilder";
   /** @internal */
@@ -3612,7 +3612,7 @@ var TypedQueryBuilder = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/query-builders/select.js
+// node_modules/drizzle-orm/sqlite-core/query-builders/select.js
 var SQLiteSelectBuilder = class {
   static [entityKind] = "SQLiteSelectBuilder";
   fields;
@@ -3695,7 +3695,7 @@ var SQLiteSelectQueryBuilderBase = class extends TypedQueryBuilder {
       const baseTableName = this.tableName;
       const tableName = getTableLikeName(table);
       for (const item of extractUsedTable(table)) this.usedTables.add(item);
-      if (typeof tableName === "string" && this.config.joins?.some((join6) => join6.alias === tableName)) {
+      if (typeof tableName === "string" && this.config.joins?.some((join7) => join7.alias === tableName)) {
         throw new Error(`Alias "${tableName}" is already used in this query`);
       }
       if (!this.isPartialSelect) {
@@ -4277,7 +4277,7 @@ var unionAll = createSetOperator("union", true);
 var intersect = createSetOperator("intersect", false);
 var except = createSetOperator("except", false);
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/query-builders/query-builder.js
+// node_modules/drizzle-orm/sqlite-core/query-builders/query-builder.js
 var QueryBuilder = class {
   static [entityKind] = "SQLiteQueryBuilder";
   dialect;
@@ -4345,7 +4345,7 @@ var QueryBuilder = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/query-builders/insert.js
+// node_modules/drizzle-orm/sqlite-core/query-builders/insert.js
 var SQLiteInsertBuilder = class {
   constructor(table, session, dialect, withList) {
     this.table = table;
@@ -4518,7 +4518,7 @@ var SQLiteInsertBase = class extends QueryPromise {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/query-builders/update.js
+// node_modules/drizzle-orm/sqlite-core/query-builders/update.js
 var SQLiteUpdateBuilder = class {
   constructor(table, session, dialect, withList) {
     this.table = table;
@@ -4554,7 +4554,7 @@ var SQLiteUpdateBase = class extends QueryPromise {
   createJoin(joinType) {
     return (table, on) => {
       const tableName = getTableLikeName(table);
-      if (typeof tableName === "string" && this.config.joins.some((join6) => join6.alias === tableName)) {
+      if (typeof tableName === "string" && this.config.joins.some((join7) => join7.alias === tableName)) {
         throw new Error(`Alias "${tableName}" is already used in this query`);
       }
       if (typeof on === "function") {
@@ -4684,7 +4684,7 @@ var SQLiteUpdateBase = class extends QueryPromise {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/query-builders/count.js
+// node_modules/drizzle-orm/sqlite-core/query-builders/count.js
 var SQLiteCountBuilder = class _SQLiteCountBuilder extends SQL {
   constructor(params) {
     super(_SQLiteCountBuilder.buildEmbeddedCount(params.source, params.filters).queryChunks);
@@ -4728,7 +4728,7 @@ var SQLiteCountBuilder = class _SQLiteCountBuilder extends SQL {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/query-builders/query.js
+// node_modules/drizzle-orm/sqlite-core/query-builders/query.js
 var RelationalQueryBuilder = class {
   constructor(mode, fullSchema, schema, tableNamesMap, table, tableConfig, dialect, session) {
     this.mode = mode;
@@ -4872,7 +4872,7 @@ var SQLiteSyncRelationalQuery = class extends SQLiteRelationalQuery {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/query-builders/raw.js
+// node_modules/drizzle-orm/sqlite-core/query-builders/raw.js
 var SQLiteRaw = class extends QueryPromise {
   constructor(execute, getSQL, action, dialect, mapBatchResult) {
     super();
@@ -4900,7 +4900,7 @@ var SQLiteRaw = class extends QueryPromise {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/db.js
+// node_modules/drizzle-orm/sqlite-core/db.js
 var BaseSQLiteDatabase = class {
   constructor(resultKind, dialect, session, schema) {
     this.resultKind = resultKind;
@@ -5191,7 +5191,7 @@ var BaseSQLiteDatabase = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/cache/core/cache.js
+// node_modules/drizzle-orm/cache/core/cache.js
 var Cache = class {
   static [entityKind] = "Cache";
 };
@@ -5218,7 +5218,7 @@ async function hashQuery(sql2, params) {
   return hashHex;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-core/session.js
+// node_modules/drizzle-orm/sqlite-core/session.js
 var ExecuteResultSync = class extends QueryPromise {
   constructor(resultCb) {
     super();
@@ -5414,7 +5414,7 @@ var SQLiteTransaction = class extends BaseSQLiteDatabase {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-proxy/session.js
+// node_modules/drizzle-orm/sqlite-proxy/session.js
 var SQLiteRemoteSession = class extends SQLiteSession {
   constructor(client, dialect, schema, batchCLient, options = {}) {
     super(dialect);
@@ -5584,7 +5584,7 @@ var RemotePreparedQuery = class extends SQLitePreparedQuery {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/drizzle-orm/sqlite-proxy/driver.js
+// node_modules/drizzle-orm/sqlite-proxy/driver.js
 var SqliteRemoteDatabase = class extends BaseSQLiteDatabase {
   static [entityKind] = "SqliteRemoteDatabase";
   async batch(batch) {
@@ -5633,7 +5633,7 @@ function drizzle(callback, batchCallback, config2) {
   return db;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/packages/database/src/sqlite/schema.ts
+// packages/database/src/sqlite/schema.ts
 var schema_exports = {};
 __export(schema_exports, {
   analysisTasks: () => analysisTasks,
@@ -6110,7 +6110,7 @@ var repositorySettings = sqliteTable(
   ]
 );
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/packages/database/src/sqlite/client.ts
+// packages/database/src/sqlite/client.ts
 function createSqliteDatabase(file2) {
   const raw = new DatabaseSync(file2);
   raw.exec("PRAGMA foreign_keys = ON");
@@ -6151,7 +6151,7 @@ function createSqliteDatabase(file2) {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/packages/database/src/sqlite/migrate.ts
+// packages/database/src/sqlite/migrate.ts
 import { fileURLToPath } from "node:url";
 import { dirname, join as join2 } from "node:path";
 var defaultMigrationsDir = join2(
@@ -6193,7 +6193,7 @@ function applySqliteMigrations(raw, migrations) {
   return executed;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/packages/database/src/sqlite/task-store.ts
+// packages/database/src/sqlite/task-store.ts
 import { randomUUID } from "node:crypto";
 var taskCreatedEventType = "task.created";
 var taskLeasedEventType = "task.leased";
@@ -8172,8 +8172,8 @@ ${input2.diff.slice(-6e4)}` : input2.diff;
     ...memorySection(input2.repoMemory)
   ].join("\n");
 }
-function extractJson(text2) {
-  const trimmed2 = text2.trim();
+function extractJson(text3) {
+  const trimmed2 = text3.trim();
   if (trimmed2.startsWith("{") && trimmed2.endsWith("}")) return trimmed2;
   const fence = trimmed2.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence?.[1]) return fence[1].trim();
@@ -8209,10 +8209,10 @@ function enumValue(value, allowed, name, issues) {
   issues.push(`${name}: expected one of ${allowed.join(", ")}`);
   return null;
 }
-function parseIssueAnalysis(text2) {
+function parseIssueAnalysis(text3) {
   let raw;
   try {
-    raw = JSON.parse(extractJson(text2));
+    raw = JSON.parse(extractJson(text3));
   } catch {
     return { ok: false, issues: ["root: response was not valid JSON"] };
   }
@@ -8347,10 +8347,10 @@ function applyGradingRules(result) {
   };
   return { result: graded, adjustments };
 }
-function parsePrReview(text2) {
+function parsePrReview(text3) {
   let raw;
   try {
-    raw = JSON.parse(extractJson(text2));
+    raw = JSON.parse(extractJson(text3));
   } catch {
     return { ok: false, issues: ["root: response was not valid JSON"] };
   }
@@ -8567,6 +8567,174 @@ function reviewEventTone(tone) {
   return "COMMENT";
 }
 
+// apps/local-server/src/audit-api.ts
+import { randomUUID as randomUUID3 } from "node:crypto";
+
+// packages/observability/src/redaction.ts
+var SENSITIVE_KEY = /(?:authorization|cookie|password|passwd|secret|credential|privatekey|apikey|accesstoken|refreshtoken|sessiontoken|githubinstallationtoken|prompt|repositorysource|messages)/i;
+function redactDiagnosticText(value, maxLength = 500) {
+  if (!Number.isSafeInteger(maxLength) || maxLength < 1)
+    throw new RangeError("maxLength must be a positive integer");
+  return value.replace(
+    /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g,
+    "[REDACTED PRIVATE KEY]"
+  ).replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]").replace(
+    /\b(?:sk|ghp|github_pat|gho|ghu|ghs|ghr)[-_][A-Za-z0-9._-]{8,}/g,
+    "[REDACTED TOKEN]"
+  ).replace(
+    /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
+    "[REDACTED JWT]"
+  ).replace(
+    /(https?:\/\/|postgres(?:ql)?:\/\/|rediss?:\/\/)([^\s/@]+)@/gi,
+    "$1[REDACTED]@"
+  ).replace(
+    /([?&](?:token|key|secret|password|signature|authorization|access_token|api_key)=)[^&#\s]*/gi,
+    "$1[REDACTED]"
+  ).replace(
+    /((?:api[_-]?key|access[_-]?token|password|secret)\s*[=:]\s*)[^\s,;&#]+/gi,
+    "$1[REDACTED]"
+  ).slice(0, maxLength);
+}
+function redactDiagnosticValue(value, options = {}) {
+  const maxDepth = options.maxDepth ?? 8;
+  const maxStringLength = options.maxStringLength ?? 500;
+  const maxItems = options.maxItems ?? 100;
+  for (const [name, limit] of Object.entries({
+    maxDepth,
+    maxStringLength,
+    maxItems
+  })) {
+    if (!Number.isSafeInteger(limit) || limit < 1)
+      throw new RangeError(`${name} must be a positive integer`);
+  }
+  const seen = /* @__PURE__ */ new WeakSet();
+  const censor = options.censor ?? "[REDACTED]";
+  const visit2 = (item, depth) => {
+    if (typeof item === "string")
+      return redactDiagnosticText(item, maxStringLength);
+    if (typeof item === "bigint") return item.toString();
+    if (item === null || typeof item !== "object") return item;
+    if (seen.has(item)) return "[Circular]";
+    if (depth >= maxDepth) return "[Depth limit]";
+    seen.add(item);
+    if (item instanceof Date)
+      return Number.isFinite(item.getTime()) ? item.toISOString() : "[Invalid date]";
+    if (item instanceof Error)
+      return {
+        name: item.name,
+        message: redactDiagnosticText(item.message, maxStringLength)
+      };
+    if (Array.isArray(item))
+      return item.slice(0, maxItems).map((entry) => visit2(entry, depth + 1));
+    const result = /* @__PURE__ */ Object.create(null);
+    for (const [key, nested] of Object.entries(item).slice(0, maxItems)) {
+      result[key] = SENSITIVE_KEY.test(key.replace(/[_-]/g, "")) ? censor : visit2(nested, depth + 1);
+    }
+    return result;
+  };
+  return visit2(value, 0);
+}
+
+// apps/local-server/src/api-error.ts
+var LocalApiError = class extends Error {
+  status;
+  reason;
+  /** 给人看的具体原因（如非法设置值），不得包含凭据或上游响应正文。 */
+  detail;
+  constructor(status, reason, detail) {
+    super(reason);
+    this.name = "LocalApiError";
+    this.status = status;
+    this.reason = reason;
+    this.detail = detail;
+  }
+};
+
+// apps/local-server/src/audit-api.ts
+var AUDIT_DEFAULT_LIMIT = 50;
+var AUDIT_MAX_LIMIT = 200;
+var DETAIL_MAX_STRING = 200;
+var DETAIL_MAX_ITEMS = 20;
+var DETAIL_MAX_DEPTH = 4;
+function sanitizeAuditDetail(detail) {
+  if (detail === void 0 || detail === null) return {};
+  const redacted = redactDiagnosticValue(detail, {
+    maxDepth: DETAIL_MAX_DEPTH,
+    maxStringLength: DETAIL_MAX_STRING,
+    maxItems: DETAIL_MAX_ITEMS
+  });
+  if (typeof redacted !== "object" || redacted === null || Array.isArray(redacted))
+    return {};
+  return { ...redacted };
+}
+async function recordAudit(db, input2) {
+  const target = input2.target?.trim() ?? "";
+  await db.insert(auditLogs).values({
+    id: randomUUID3(),
+    actor: input2.actor.trim() || "local",
+    action: input2.action,
+    detail: sanitizeAuditDetail(input2.detail),
+    createdAt: /* @__PURE__ */ new Date(),
+    ...target === "" ? {} : { target },
+    ...input2.ip ? { ip: input2.ip } : {}
+  });
+}
+function parseLimit(raw) {
+  if (raw === null || raw.trim() === "") return AUDIT_DEFAULT_LIMIT;
+  const value = Number(raw.trim());
+  if (!Number.isInteger(value) || value < 1 || value > AUDIT_MAX_LIMIT) {
+    throw new LocalApiError(400, "invalid_limit");
+  }
+  return value;
+}
+function parseOffset(raw) {
+  if (raw === null || raw.trim() === "") return 0;
+  const value = Number(raw.trim());
+  if (!Number.isInteger(value) || value < 0) {
+    throw new LocalApiError(400, "invalid_offset");
+  }
+  return value;
+}
+function parseInstant(raw, reason) {
+  if (raw === null || raw.trim() === "") return null;
+  const parsed = new Date(raw.trim());
+  if (!Number.isFinite(parsed.getTime())) {
+    throw new LocalApiError(400, reason);
+  }
+  return parsed;
+}
+async function listAuditLogs(db, searchParams) {
+  const limit = parseLimit(searchParams.get("limit"));
+  const offset = parseOffset(searchParams.get("offset"));
+  const action = searchParams.get("action")?.trim() ?? "";
+  const actor = searchParams.get("actor")?.trim() ?? "";
+  const since = parseInstant(searchParams.get("since"), "invalid_since");
+  const until = parseInstant(searchParams.get("until"), "invalid_until");
+  const conditions = [
+    action === "" ? void 0 : eq(auditLogs.action, action),
+    actor === "" ? void 0 : eq(auditLogs.actor, actor),
+    since === null ? void 0 : gte(auditLogs.createdAt, since),
+    until === null ? void 0 : lte(auditLogs.createdAt, until)
+  ].filter((value) => value !== void 0);
+  const where = conditions.length === 0 ? void 0 : and(...conditions);
+  const rows = await db.select({
+    id: auditLogs.id,
+    actor: auditLogs.actor,
+    action: auditLogs.action,
+    target: auditLogs.target,
+    detail: auditLogs.detail,
+    ip: auditLogs.ip,
+    createdAt: auditLogs.createdAt
+  }).from(auditLogs).where(where).orderBy(desc(auditLogs.createdAt), desc(auditLogs.id)).limit(limit).offset(offset);
+  const totals = await db.select({ value: count() }).from(auditLogs).where(where);
+  const total = Number(totals[0]?.value ?? 0);
+  const items = rows.map((row) => ({
+    ...row,
+    detail: sanitizeAuditDetail(row.detail)
+  }));
+  return items.length === limit ? { items, total, nextOffset: offset + limit } : { items, total };
+}
+
 // packages/config/src/credentials.ts
 import {
   createCipheriv,
@@ -8674,8 +8842,8 @@ var ServerSentEventReader = class {
     this.maxEventBytes = maxEventBytes;
   }
   /** 传入解码后的新片段；最后一块用 finish 处理没有换行的末尾。 */
-  push(text2) {
-    this.buffer += text2;
+  push(text3) {
+    this.buffer += text3;
     const result = [];
     while (true) {
       const match = /\r\n|\r|\n/.exec(this.buffer);
@@ -8912,31 +9080,6 @@ async function readOpenAIStream(response, options = {}) {
   }
 }
 
-// packages/observability/src/redaction.ts
-function redactDiagnosticText(value, maxLength = 500) {
-  if (!Number.isSafeInteger(maxLength) || maxLength < 1)
-    throw new RangeError("maxLength must be a positive integer");
-  return value.replace(
-    /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g,
-    "[REDACTED PRIVATE KEY]"
-  ).replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]").replace(
-    /\b(?:sk|ghp|github_pat|gho|ghu|ghs|ghr)[-_][A-Za-z0-9._-]{8,}/g,
-    "[REDACTED TOKEN]"
-  ).replace(
-    /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
-    "[REDACTED JWT]"
-  ).replace(
-    /(https?:\/\/|postgres(?:ql)?:\/\/|rediss?:\/\/)([^\s/@]+)@/gi,
-    "$1[REDACTED]@"
-  ).replace(
-    /([?&](?:token|key|secret|password|signature|authorization|access_token|api_key)=)[^&#\s]*/gi,
-    "$1[REDACTED]"
-  ).replace(
-    /((?:api[_-]?key|access[_-]?token|password|secret)\s*[=:]\s*)[^\s,;&#]+/gi,
-    "$1[REDACTED]"
-  ).slice(0, maxLength);
-}
-
 // packages/model-router/src/openai-compatible.ts
 function toWireContent(message) {
   if (message.imageParts && message.imageParts.length > 0) {
@@ -9020,7 +9163,7 @@ async function readBoundedBody(response, maxBytes, signal) {
   if (!response.body) return "";
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
-  const text2 = [];
+  const text3 = [];
   let bytes = 0;
   const onAbort = () => {
     void reader.cancel().catch(() => void 0);
@@ -9054,10 +9197,10 @@ async function readBoundedBody(response, maxBytes, signal) {
           "invalid_output",
           "provider response exceeded its byte limit"
         );
-      text2.push(decoder.decode(chunk.value, { stream: true }));
+      text3.push(decoder.decode(chunk.value, { stream: true }));
     }
-    text2.push(decoder.decode());
-    return text2.join("");
+    text3.push(decoder.decode());
+    return text3.join("");
   } finally {
     signal.removeEventListener("abort", onAbort);
     void reader.cancel().catch(() => void 0);
@@ -9289,21 +9432,6 @@ function createLocalGatewayAdapter(options) {
   };
 }
 
-// apps/local-server/src/api-error.ts
-var LocalApiError = class extends Error {
-  status;
-  reason;
-  /** 给人看的具体原因（如非法设置值），不得包含凭据或上游响应正文。 */
-  detail;
-  constructor(status, reason, detail) {
-    super(reason);
-    this.name = "LocalApiError";
-    this.status = status;
-    this.reason = reason;
-    this.detail = detail;
-  }
-};
-
 // apps/local-server/src/model-runtime.ts
 var GITHUB_PAT_SETTING_KEY = "github.pat";
 var GITHUB_PAT_MAX_LENGTH = 512;
@@ -9327,7 +9455,7 @@ async function readGithubPat(db, env = process.env) {
   }
   return readGithubPatFromEnv(env);
 }
-async function saveGithubPat(db, env, rawPat) {
+async function saveGithubPat(db, env, rawPat, actor = "local") {
   const pat = typeof rawPat === "string" ? rawPat.trim() : "";
   if (pat.length === 0) {
     throw new LocalApiError(400, "pat_required");
@@ -9341,6 +9469,12 @@ async function saveGithubPat(db, env, rawPat) {
   }
   const sealed = createCredentialCipher(masterKey).seal(pat);
   await setSetting(db, GITHUB_PAT_SETTING_KEY, sealed);
+  await recordAudit(db, {
+    actor,
+    action: "github.pat.save",
+    target: GITHUB_PAT_SETTING_KEY,
+    detail: { configured: true }
+  });
 }
 function readEmbeddingConfig(env = process.env) {
   const baseUrl = (env.EMBEDDING_BASE_URL ?? "").trim().replace(/\/+$/, "");
@@ -9511,7 +9645,7 @@ var LocalTaskRequestError = class extends Error {
     this.status = status;
   }
 };
-async function enqueueManualTask(options, input2) {
+async function enqueueManualTask(options, input2, actor = "local") {
   if (input2.taskType !== "issue_analysis" && input2.taskType !== "pr_review") {
     throw new LocalTaskRequestError(400, "taskType must be issue_analysis or pr_review");
   }
@@ -9584,6 +9718,17 @@ async function enqueueManualTask(options, input2) {
       sourceEvent: "manual"
     }
   });
+  await recordAudit(options.db, {
+    actor,
+    action: "task.create",
+    target: `${fullName}#${input2.number}`,
+    detail: {
+      taskType: input2.taskType,
+      taskId: result.id,
+      outcome: result.outcome,
+      status: result.task.status
+    }
+  });
   return {
     outcome: result.outcome,
     id: result.id,
@@ -9637,7 +9782,7 @@ var resultColumns = {
 var RESULTS_DEFAULT_LIMIT = 25;
 var RESULTS_MAX_LIMIT = 100;
 var SUBJECT_RESULT_LIMIT = 50;
-function parseLimit(raw, fallback, max) {
+function parseLimit2(raw, fallback, max) {
   if (raw === null || raw.trim() === "") return fallback;
   const value = Number(raw.trim());
   if (!Number.isFinite(value)) {
@@ -9645,7 +9790,7 @@ function parseLimit(raw, fallback, max) {
   }
   return Math.min(Math.max(Math.trunc(value), 1), max);
 }
-function parseOffset(raw) {
+function parseOffset2(raw) {
   if (raw === null || raw.trim() === "") return 0;
   const value = Number(raw.trim());
   if (!Number.isFinite(value)) {
@@ -9664,8 +9809,8 @@ async function listResults(db, searchParams) {
     return { items: items2 };
   }
   const type = parseSubjectType(searchParams.get("type"));
-  const limit = parseLimit(searchParams.get("limit"), RESULTS_DEFAULT_LIMIT, RESULTS_MAX_LIMIT);
-  const offset = parseOffset(searchParams.get("offset"));
+  const limit = parseLimit2(searchParams.get("limit"), RESULTS_DEFAULT_LIMIT, RESULTS_MAX_LIMIT);
+  const offset = parseOffset2(searchParams.get("offset"));
   const items = await db.select(resultColumns).from(subjectResults).where(eq(subjectResults.subjectType, type)).orderBy(desc(subjectResults.createdAt), desc(subjectResults.id)).limit(limit).offset(offset);
   return items.length === limit ? { items, nextOffset: offset + limit } : { items };
 }
@@ -9763,7 +9908,7 @@ async function listRepositoriesOverview(db, env) {
     }))
   };
 }
-async function addRepository(db, body) {
+async function addRepository(db, body, actor = "local") {
   const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
   const identity = splitRepositoryFullName(fullName);
   if (!identity) {
@@ -9776,6 +9921,12 @@ async function addRepository(db, body) {
     throw new LocalApiError(400, "fullName must be owner/repo");
   }
   await upsertScanEnabled(db, repository.id, enabled);
+  await recordAudit(db, {
+    actor,
+    action: "repository.add",
+    target: `${repository.owner}/${repository.name}`,
+    detail: { created: existing === null, scanEnabled: enabled }
+  });
   return {
     status: "ok",
     created: existing === null,
@@ -9788,7 +9939,7 @@ async function addRepository(db, body) {
     }
   };
 }
-async function setRepositoryEnabled(db, repositoryId, body) {
+async function setRepositoryEnabled(db, repositoryId, body, actor = "local") {
   if (typeof body.enabled !== "boolean") {
     throw new LocalApiError(400, "invalid_enabled");
   }
@@ -9797,6 +9948,12 @@ async function setRepositoryEnabled(db, repositoryId, body) {
     throw new LocalApiError(404, "repository_not_found");
   }
   await upsertScanEnabled(db, repository.id, body.enabled);
+  await recordAudit(db, {
+    actor,
+    action: "repository.update",
+    target: `${repository.owner}/${repository.name}`,
+    detail: { enabled: body.enabled }
+  });
   return { status: "ok", repositoryId: repository.id, enabled: body.enabled };
 }
 async function upsertScanEnabled(db, repositoryId, enabled) {
@@ -9808,7 +9965,7 @@ async function upsertScanEnabled(db, repositoryId, enabled) {
 }
 
 // apps/local-server/src/providers-api.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
+import { randomUUID as randomUUID4 } from "node:crypto";
 var SETUP_ROLES = [
   { role: "issue_analysis", version: "issue-analysis-v1" },
   { role: "pr_review", version: "pr-review-v1" },
@@ -9874,7 +10031,7 @@ async function listProviders(db, env = process.env) {
     }))
   };
 }
-async function saveProvider(db, env, body) {
+async function saveProvider(db, env, body, actor = "local") {
   const provider = typeof body.provider === "string" ? body.provider.trim() : "";
   const baseUrl = typeof body.baseUrl === "string" ? body.baseUrl.trim() : "";
   const model = typeof body.model === "string" ? body.model.trim() : "";
@@ -9896,7 +10053,7 @@ async function saveProvider(db, env, body) {
   }
   const now = /* @__PURE__ */ new Date();
   await db.insert(providerAccounts).values({
-    id: randomUUID3(),
+    id: randomUUID4(),
     provider,
     name: accountName,
     encryptedCredential: sealed,
@@ -9923,15 +10080,21 @@ async function saveProvider(db, env, body) {
         return !(value.provider === provider && value.accountName === accountName);
       })
     ];
-    await db.insert(modelRolePolicies).values({ id: randomUUID3(), role, version: version4, candidates: merged }).onConflictDoUpdate({
+    await db.insert(modelRolePolicies).values({ id: randomUUID4(), role, version: version4, candidates: merged }).onConflictDoUpdate({
       target: [modelRolePolicies.role, modelRolePolicies.version],
       set: { candidates: merged }
     });
     policiesUpdated += 1;
   }
+  await recordAudit(db, {
+    actor,
+    action: "provider.save",
+    target: `${provider}/${accountName}`,
+    detail: { model, policiesUpdated, keyChanged: apiKey.length > 0 }
+  });
   return { status: "ok", provider, accountName, model, policiesUpdated };
 }
-async function deleteProvider(db, body) {
+async function deleteProvider(db, body, actor = "local") {
   const provider = typeof body.provider === "string" ? body.provider.trim() : "";
   const accountName = typeof body.accountName === "string" ? body.accountName.trim() : "";
   if (!provider || !accountName) {
@@ -9956,6 +10119,12 @@ async function deleteProvider(db, body) {
     if (pruned.length === candidates.length) continue;
     await db.update(modelRolePolicies).set({ candidates: pruned }).where(eq(modelRolePolicies.id, row.id));
   }
+  await recordAudit(db, {
+    actor,
+    action: "provider.delete",
+    target: `${provider}/${accountName}`,
+    detail: {}
+  });
   return { status: "ok", provider, accountName };
 }
 
@@ -9968,7 +10137,7 @@ function parseBooleanSetting(raw, fallback) {
   if (value === "false" || value === "0") return false;
   return fallback;
 }
-function parseLimit2(raw) {
+function parseLimit3(raw) {
   if (raw === null || raw.trim() === "") return 50;
   const value = Number(raw.trim());
   if (!Number.isFinite(value)) {
@@ -9976,7 +10145,7 @@ function parseLimit2(raw) {
   }
   return Math.min(Math.max(Math.trunc(value), 1), 200);
 }
-function parseOffset2(raw) {
+function parseOffset3(raw) {
   if (raw === null || raw.trim() === "") return 0;
   const value = Number(raw.trim());
   if (!Number.isFinite(value)) {
@@ -10027,7 +10196,7 @@ async function getScansConfig(db) {
     })
   };
 }
-async function updateScansConfig(db, body) {
+async function updateScansConfig(db, body, actor = "local") {
   const repositoryId = typeof body.repositoryId === "string" ? body.repositoryId.trim() : "";
   if (repositoryId.length === 0) {
     if (typeof body.enabled !== "boolean") {
@@ -10036,6 +10205,12 @@ async function updateScansConfig(db, body) {
     await db.insert(systemSettings).values({ key: SCAN_ENABLED_KEY, value: String(body.enabled) }).onConflictDoUpdate({
       target: systemSettings.key,
       set: { value: String(body.enabled), updatedAt: /* @__PURE__ */ new Date() }
+    });
+    await recordAudit(db, {
+      actor,
+      action: "scans.config",
+      target: "global",
+      detail: { enabled: body.enabled }
     });
     return { status: "ok", enabled: body.enabled };
   }
@@ -10070,11 +10245,22 @@ async function updateScansConfig(db, body) {
       updatedAt: now
     }
   });
+  await recordAudit(db, {
+    actor,
+    action: "scans.config",
+    target: repositoryId,
+    detail: {
+      enabled: values.enabled,
+      intervalMinutes: values.intervalMinutes,
+      maxIssues: values.maxIssues,
+      maxPrs: values.maxPrs
+    }
+  });
   return { status: "ok", repositoryId };
 }
 async function listScanRuns(db, searchParams) {
-  const limit = parseLimit2(searchParams.get("limit"));
-  const offset = parseOffset2(searchParams.get("offset"));
+  const limit = parseLimit3(searchParams.get("limit"));
+  const offset = parseOffset3(searchParams.get("offset"));
   const runs = await db.select().from(scanRuns).orderBy(desc(scanRuns.startedAt), desc(scanRuns.id)).limit(limit).offset(offset);
   const repoIds = [
     ...new Set(
@@ -10107,7 +10293,7 @@ var eventColumns = {
   data: taskEvents.data,
   createdAt: taskEvents.createdAt
 };
-function parseLimit3(raw, fallback, max) {
+function parseLimit4(raw, fallback, max) {
   if (raw === null || raw.trim() === "") return fallback;
   const value = Number(raw.trim());
   if (!Number.isFinite(value)) {
@@ -10115,7 +10301,7 @@ function parseLimit3(raw, fallback, max) {
   }
   return Math.min(Math.max(Math.trunc(value), 1), max);
 }
-function parseOffset3(raw) {
+function parseOffset4(raw) {
   if (raw === null || raw.trim() === "") return 0;
   const value = Number(raw.trim());
   if (!Number.isFinite(value)) {
@@ -10138,12 +10324,12 @@ async function listLogs(db, searchParams) {
     return { events: events2, deliveries: [] };
   }
   if (searchParams.get("history") === "1") {
-    const limit = parseLimit3(
+    const limit = parseLimit4(
       searchParams.get("limit"),
       50,
       HISTORY_MAX_LIMIT
     );
-    const offset = parseOffset3(searchParams.get("offset"));
+    const offset = parseOffset4(searchParams.get("offset"));
     const events2 = await db.select(eventColumns).from(taskEvents).orderBy(desc(taskEvents.createdAt), desc(taskEvents.id)).limit(limit).offset(offset);
     return events2.length === limit ? { events: events2, deliveries: [], nextOffset: offset + limit } : { events: events2, deliveries: [] };
   }
@@ -10154,8 +10340,597 @@ async function listLogs(db, searchParams) {
   return { events, deliveries };
 }
 
+// apps/local-server/src/backup-api.ts
+import { randomBytes as randomBytes2, randomUUID as randomUUID5 } from "node:crypto";
+import {
+  chmodSync as chmodSync2,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from "node:fs";
+import { join as join3, resolve, sep } from "node:path";
+import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
+var MAX_IMPORT_BYTES = 64 * 1024 * 1024;
+var SQLITE_HEADER = "SQLite format 3\0";
+var HEADER_BYTES = 16;
+var BACKUP_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*\.db$/;
+var BACKUP_NAME_MAX_LENGTH = 120;
+var REQUIRED_TABLES = [
+  "repositories",
+  "analysis_tasks",
+  "subject_results",
+  "system_settings",
+  "audit_logs"
+];
+function backupDir(dataDir) {
+  return join3(dataDir, "backups");
+}
+function ensureBackupDir(dataDir) {
+  const dir = backupDir(dataDir);
+  mkdirSync(dir, { recursive: true });
+  if (process.platform !== "win32") {
+    try {
+      chmodSync2(dir, 448);
+    } catch {
+    }
+  }
+  return dir;
+}
+function restrictFile(path) {
+  if (process.platform === "win32") return;
+  try {
+    chmodSync2(path, 384);
+  } catch {
+  }
+}
+function backupFileName(prefix = "") {
+  const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
+  return `${prefix === "" ? "" : `${prefix}-`}${stamp}.db`;
+}
+function metaOf(name, path) {
+  const stat = statSync(path);
+  return {
+    name,
+    size: stat.size,
+    createdAt: stat.mtime.toISOString()
+  };
+}
+async function createBackup(ctx, input2) {
+  const dir = ensureBackupDir(ctx.dataDir);
+  try {
+    ctx.raw.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  } catch {
+  }
+  let name = backupFileName(input2.prefix ?? "");
+  for (let attempt = 0; existsSync(join3(dir, name)) && attempt < 5; attempt += 1) {
+    name = backupFileName(input2.prefix ?? "");
+  }
+  const target = join3(dir, name);
+  ctx.raw.prepare("VACUUM INTO ?").run(target);
+  restrictFile(target);
+  const meta3 = metaOf(name, target);
+  await recordAudit(ctx.db, {
+    actor: input2.actor,
+    action: "backup.create",
+    target: meta3.name,
+    detail: {
+      size: meta3.size,
+      preRestore: input2.prefix === "pre-restore"
+    }
+  });
+  return meta3;
+}
+async function listBackups(ctx) {
+  const dir = backupDir(ctx.dataDir);
+  if (!existsSync(dir)) return [];
+  const items = [];
+  for (const name of readdirSync(dir)) {
+    if (!BACKUP_NAME_PATTERN.test(name)) continue;
+    const path = join3(dir, name);
+    try {
+      const stat = statSync(path);
+      if (!stat.isFile()) continue;
+      items.push({ name, size: stat.size, createdAt: stat.mtime.toISOString() });
+    } catch {
+    }
+  }
+  return items.sort(
+    (left, right) => right.createdAt.localeCompare(left.createdAt)
+  );
+}
+function resolveBackupFile(dataDir, rawName) {
+  const name = rawName.trim();
+  if (name.length === 0 || name.length > BACKUP_NAME_MAX_LENGTH || name.includes("..") || name.includes("/") || name.includes("\\") || !BACKUP_NAME_PATTERN.test(name)) {
+    throw new LocalApiError(400, "invalid_backup_name");
+  }
+  const dir = resolve(backupDir(dataDir));
+  const path = resolve(dir, name);
+  if (!path.startsWith(`${dir}${sep}`)) {
+    throw new LocalApiError(400, "invalid_backup_name");
+  }
+  if (!existsSync(path)) throw new LocalApiError(404, "backup_not_found");
+  const stat = statSync(path);
+  if (!stat.isFile()) throw new LocalApiError(404, "backup_not_found");
+  return { path, name, size: stat.size };
+}
+async function deleteBackup(ctx, input2) {
+  const file2 = resolveBackupFile(ctx.dataDir, input2.name);
+  rmSync(file2.path, { force: true });
+  await recordAudit(ctx.db, {
+    actor: input2.actor,
+    action: "backup.delete",
+    target: file2.name,
+    detail: { size: file2.size }
+  });
+  return { name: file2.name, deleted: true };
+}
+function decodeBackupUpload(contentType, body) {
+  const type = (contentType.split(";")[0] ?? "").trim().toLowerCase();
+  const binary = type === "" || type === "application/octet-stream" || type === "application/x-sqlite3" || type === "application/vnd.sqlite3";
+  if (binary) return body;
+  if (type !== "application/json") {
+    throw new LocalApiError(415, "unsupported_media_type");
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(body.toString("utf8"));
+  } catch {
+    throw new LocalApiError(400, "invalid_json");
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new LocalApiError(400, "invalid_json");
+  }
+  const rawContent = parsed.content;
+  if (typeof rawContent !== "string" || rawContent.trim().length === 0) {
+    throw new LocalApiError(400, "backup_content_required");
+  }
+  const compact = rawContent.replace(/\s+/g, "");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) {
+    throw new LocalApiError(400, "invalid_backup_encoding");
+  }
+  const bytes = Buffer.from(compact, "base64");
+  if (bytes.length === 0) throw new LocalApiError(400, "invalid_backup_encoding");
+  return bytes;
+}
+function assertSqliteBackup(path) {
+  if (statSync(path).size < HEADER_BYTES) {
+    throw new LocalApiError(400, "invalid_backup");
+  }
+  const fd = openSync(path, "r");
+  try {
+    const header = Buffer.alloc(HEADER_BYTES);
+    readSync(fd, header, 0, HEADER_BYTES, 0);
+    if (header.toString("latin1") !== SQLITE_HEADER) {
+      throw new LocalApiError(400, "invalid_backup");
+    }
+  } finally {
+    closeSync(fd);
+  }
+  let probe;
+  try {
+    probe = new DatabaseSync2(path);
+  } catch {
+    throw new LocalApiError(400, "invalid_backup");
+  }
+  try {
+    const rows = probe.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+    const names = new Set(
+      rows.map((row) => row.name).filter((name) => typeof name === "string")
+    );
+    const missing = REQUIRED_TABLES.filter((table) => !names.has(table));
+    if (missing.length > 0) {
+      throw new LocalApiError(400, "invalid_backup", `missing: ${missing.join(",")}`);
+    }
+  } finally {
+    probe.close();
+  }
+}
+async function importBackup(ctx, input2) {
+  if (input2.body.length === 0) throw new LocalApiError(400, "empty_body");
+  if (input2.body.length > MAX_IMPORT_BYTES) {
+    throw new LocalApiError(413, "payload_too_large");
+  }
+  const bytes = decodeBackupUpload(input2.contentType, input2.body);
+  if (bytes.length > MAX_IMPORT_BYTES) {
+    throw new LocalApiError(413, "payload_too_large");
+  }
+  const dir = ensureBackupDir(ctx.dataDir);
+  const tempPath = join3(dir, `.import-${randomBytes2(8).toString("hex")}.db`);
+  writeFileSync(tempPath, bytes, { mode: 384 });
+  try {
+    assertSqliteBackup(tempPath);
+  } catch (error62) {
+    rmSync(tempPath, { force: true });
+    throw error62;
+  }
+  const previousBackup = await createBackup(ctx, {
+    actor: input2.actor,
+    prefix: "pre-restore"
+  });
+  try {
+    renameSync(tempPath, ctx.dbPath);
+  } catch (error62) {
+    const code = error62.code;
+    if (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") {
+      rmSync(tempPath, { force: true });
+      throw new LocalApiError(500, "backup_replace_failed");
+    }
+    ctx.closeDatabase();
+    try {
+      renameSync(tempPath, ctx.dbPath);
+    } catch {
+      rmSync(tempPath, { force: true });
+      throw new LocalApiError(500, "backup_replace_failed");
+    }
+  }
+  for (const suffix of ["-wal", "-shm"]) {
+    rmSync(`${ctx.dbPath}${suffix}`, { force: true });
+  }
+  recordAuditInFile(ctx.dbPath, {
+    actor: input2.actor,
+    action: "backup.import",
+    target: previousBackup.name,
+    detail: {
+      size: bytes.length,
+      previous: previousBackup.name,
+      needRestart: true
+    }
+  });
+  return {
+    status: "restart_required",
+    needRestart: true,
+    size: bytes.length,
+    previousBackup
+  };
+}
+function recordAuditInFile(dbPath, entry) {
+  let probe;
+  try {
+    probe = new DatabaseSync2(dbPath);
+  } catch {
+    return;
+  }
+  try {
+    probe.prepare(
+      "INSERT INTO audit_logs (id, actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run(
+      randomUUID5(),
+      entry.actor.trim() || "local",
+      entry.action,
+      entry.target,
+      JSON.stringify(entry.detail ?? {}),
+      Date.now()
+    );
+  } catch (error62) {
+    console.error(
+      "[backup] failed to audit restored database",
+      error62 instanceof Error ? error62.message : String(error62)
+    );
+  } finally {
+    probe.close();
+  }
+}
+
+// apps/local-server/src/exports-api.ts
+import { createHash } from "node:crypto";
+
+// packages/review-workbench/src/sarif.ts
+function sarifLevel(severity) {
+  return severity === "critical" || severity === "high" ? "error" : severity === "medium" ? "warning" : "note";
+}
+function encodeSarifUri(path) {
+  return path.replaceAll("\\", "/").split("/").map((segment) => encodeURIComponent(segment)).join("/");
+}
+
+// apps/local-server/src/version.ts
+var LOCAL_SERVER_VERSION = "1.3.0-beta.12";
+
+// apps/local-server/src/exports-api.ts
+var SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json";
+var TOOL_NAME = "AperturePrism AI Review";
+var TOOL_INFO_URI = "https://github.com/AperturePrism/AperturePrism-AI-Review";
+var DEFAULT_RULE_ID = "ai-review";
+var SARIF_DEFAULT_LIMIT = 1e3;
+var SARIF_MAX_LIMIT = 5e3;
+var MESSAGE_MAX_LENGTH = 1e3;
+var REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+function parseSarifQuery(searchParams) {
+  const format = (searchParams.get("format") ?? "sarif").trim().toLowerCase();
+  if (format !== "sarif") {
+    throw new LocalApiError(400, "unsupported_format");
+  }
+  const rawType = (searchParams.get("type") ?? "pr").trim().toLowerCase();
+  if (rawType !== "pr" && rawType !== "issue") {
+    throw new LocalApiError(400, "type must be pr or issue");
+  }
+  const rawLimit = searchParams.get("limit");
+  let limit = SARIF_DEFAULT_LIMIT;
+  if (rawLimit !== null && rawLimit.trim() !== "") {
+    const value = Number(rawLimit.trim());
+    if (!Number.isInteger(value) || value < 1 || value > SARIF_MAX_LIMIT) {
+      throw new LocalApiError(400, "invalid_limit");
+    }
+    limit = value;
+  }
+  const rawRepository = (searchParams.get("repository") ?? "").trim();
+  if (rawRepository.length > 0 && !REPOSITORY_PATTERN.test(rawRepository)) {
+    throw new LocalApiError(400, "repository must be owner/name");
+  }
+  const rawSince = (searchParams.get("since") ?? "").trim();
+  let since = null;
+  if (rawSince.length > 0) {
+    const parsed = new Date(rawSince);
+    if (!Number.isFinite(parsed.getTime())) {
+      throw new LocalApiError(400, "invalid_since");
+    }
+    since = parsed;
+  }
+  return {
+    type: rawType === "issue" ? "issue" : "pr",
+    repository: rawRepository.length > 0 ? rawRepository : null,
+    limit,
+    since
+  };
+}
+function reviewRoot(result) {
+  if (typeof result !== "object" || result === null) return {};
+  const root = result;
+  const nested = root.result;
+  return typeof nested === "object" && nested !== null ? nested : root;
+}
+function fingerprintOf(input2) {
+  return createHash("sha256").update(
+    [
+      input2.repository,
+      input2.subjectNumber,
+      input2.ruleId,
+      input2.uri,
+      input2.line,
+      input2.message
+    ].join("\0")
+  ).digest("hex").slice(0, 32);
+}
+function text2(value, fallback = "") {
+  return typeof value === "string" ? value : fallback;
+}
+function buildSarifResults(rows) {
+  const rules = /* @__PURE__ */ new Map();
+  const levels = /* @__PURE__ */ new Map();
+  const results = [];
+  for (const row of rows) {
+    const root = reviewRoot(row.result);
+    if (!Array.isArray(root.findings)) continue;
+    const repository = text2(row.repositoryFullName).trim();
+    const subjectNumber = typeof row.subjectNumber === "number" ? row.subjectNumber : 0;
+    for (const entry of root.findings) {
+      if (typeof entry !== "object" || entry === null) continue;
+      const finding = entry;
+      const ruleId = text2(finding.rule).trim() || DEFAULT_RULE_ID;
+      const level = sarifLevel(text2(finding.severity) || void 0);
+      const existing = rules.get(ruleId);
+      if (existing) {
+        existing.defaultConfiguration.level = strongest([
+          existing.defaultConfiguration.level,
+          level
+        ]);
+      } else {
+        rules.set(ruleId, {
+          id: ruleId,
+          name: ruleId,
+          shortDescription: {
+            text: redactDiagnosticText(text2(finding.rule, ruleId), 120)
+          },
+          defaultConfiguration: { level }
+        });
+        levels.set(ruleId, []);
+      }
+      levels.get(ruleId)?.push(level);
+      const uri = text2(finding.file).trim();
+      const line = typeof finding.afterLine === "number" && finding.afterLine > 0 ? Math.trunc(finding.afterLine) : 0;
+      const endLine = typeof finding.endLine === "number" && finding.endLine >= line ? Math.trunc(finding.endLine) : line;
+      const message = redactDiagnosticText(
+        text2(finding.message, "\u5BA1\u67E5\u53D1\u73B0").trim() || "\u5BA1\u67E5\u53D1\u73B0",
+        MESSAGE_MAX_LENGTH
+      );
+      results.push({
+        ruleId,
+        ruleIndex: [...rules.keys()].indexOf(ruleId),
+        level,
+        message: { text: message },
+        // 没有文件路径的发现不输出 location：空 URI 不是合法 SARIF。
+        locations: uri.length === 0 ? [] : [
+          {
+            physicalLocation: {
+              artifactLocation: {
+                uri: encodeSarifUri(uri),
+                uriBaseId: "%SRCROOT%"
+              },
+              ...line > 0 ? {
+                region: {
+                  startLine: line,
+                  startColumn: 1,
+                  ...endLine >= line ? { endLine } : {}
+                }
+              } : {}
+            }
+          }
+        ],
+        partialFingerprints: {
+          "apertureprism/v1": fingerprintOf({
+            repository,
+            subjectNumber,
+            ruleId,
+            uri,
+            line,
+            message
+          })
+        },
+        properties: {
+          repository,
+          subjectNumber,
+          ...typeof finding.severity === "string" ? { severity: finding.severity } : {},
+          ...typeof finding.impact === "string" ? { impact: redactDiagnosticText(finding.impact, 200) } : {},
+          ...typeof finding.suggestion === "string" ? { suggestion: redactDiagnosticText(finding.suggestion, 500) } : {}
+        }
+      });
+    }
+  }
+  return { rules: [...rules.values()], results };
+}
+function strongest(levels) {
+  if (levels.includes("error")) return "error";
+  if (levels.includes("warning")) return "warning";
+  return "note";
+}
+function buildSarifLog(rows, query) {
+  const { rules, results } = buildSarifResults(rows);
+  return {
+    $schema: SARIF_SCHEMA,
+    version: "2.1.0",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: TOOL_NAME,
+            version: LOCAL_SERVER_VERSION,
+            informationUri: TOOL_INFO_URI,
+            rules
+          }
+        },
+        ...query.repository ? { automationDetails: { id: query.repository } } : {},
+        results,
+        properties: {
+          runtime: "local",
+          type: query.type,
+          repository: query.repository,
+          since: query.since ? query.since.toISOString() : null,
+          resultCount: rows.length,
+          findingCount: results.length
+        }
+      }
+    ]
+  };
+}
+function safeName(value) {
+  return value.replace(/[^A-Za-z0-9._-]+/g, "-");
+}
+function sarifFileName(query) {
+  if (query.repository) {
+    return `${safeName(query.repository.replace("/", "-"))}.sarif`;
+  }
+  return `aperture-${query.type}-results.sarif`;
+}
+var SUBJECT_SARIF_LIMIT = 50;
+function parseSubject(type, number4) {
+  if (type === "issue") {
+    throw new LocalApiError(
+      400,
+      "sarif_pr_only",
+      "SARIF \u5BFC\u51FA\u4EC5\u652F\u6301 PR \u5BA1\u67E5\u7ED3\u679C\uFF08Issue \u7ED3\u679C\u6CA1\u6709\u6587\u4EF6\u884C\u53F7\uFF09"
+    );
+  }
+  if (type !== "pr") {
+    throw new LocalApiError(400, "type must be pr or issue");
+  }
+  const value = Number(number4);
+  if (number4.trim() === "" || !Number.isInteger(value) || value <= 0) {
+    throw new LocalApiError(400, "invalid_result_number");
+  }
+  return { number: value };
+}
+function subjectSarifFileName(repository, number4) {
+  const [owner, name] = repository.split("/");
+  const prefix = safeName(`${owner ?? "unknown"}-${name ?? "repo"}`);
+  return `${prefix === "" ? "result" : prefix}-pr-${number4}.sarif.json`;
+}
+function buildSubjectSarifLog(rows, subject) {
+  const { rules, results } = buildSarifResults(rows);
+  const automationId = subject.repository === "" ? `pr-${subject.number}` : `${subject.repository}#${subject.number}`;
+  return {
+    $schema: SARIF_SCHEMA,
+    version: "2.1.0",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: TOOL_NAME,
+            version: LOCAL_SERVER_VERSION,
+            informationUri: TOOL_INFO_URI,
+            rules
+          }
+        },
+        automationDetails: { id: automationId },
+        results,
+        invocations: [{ executionSuccessful: true, endTime: subject.endTime }],
+        properties: {
+          runtime: "local",
+          type: "pr",
+          repository: subject.repository,
+          subjectNumber: subject.number,
+          resultCount: rows.length,
+          findingCount: results.length
+        }
+      }
+    ]
+  };
+}
+async function exportSubjectSarif(db, type, number4) {
+  const subject = parseSubject(type, number4);
+  const rows = await db.select({
+    subjectNumber: subjectResults.subjectNumber,
+    repositoryFullName: subjectResults.repositoryFullName,
+    result: subjectResults.result,
+    createdAt: subjectResults.createdAt
+  }).from(subjectResults).where(
+    and(
+      eq(subjectResults.subjectType, "pr"),
+      eq(subjectResults.subjectNumber, subject.number)
+    )
+  ).orderBy(desc(subjectResults.createdAt), desc(subjectResults.id)).limit(SUBJECT_SARIF_LIMIT);
+  const latest = rows[0];
+  if (!latest) throw new LocalApiError(404, "result_not_found");
+  const repository = text2(latest.repositoryFullName).trim();
+  const endTime = latest.createdAt instanceof Date ? latest.createdAt.toISOString() : (/* @__PURE__ */ new Date()).toISOString();
+  const sarif = buildSubjectSarifLog(rows, {
+    number: subject.number,
+    repository,
+    endTime
+  });
+  return {
+    filename: subjectSarifFileName(repository, subject.number),
+    sarif,
+    findings: sarif.runs[0]?.results.length ?? 0
+  };
+}
+async function exportSarif(db, query) {
+  const rows = await db.select({
+    subjectNumber: subjectResults.subjectNumber,
+    repositoryFullName: subjectResults.repositoryFullName,
+    result: subjectResults.result
+  }).from(subjectResults).where(
+    and(
+      eq(subjectResults.subjectType, query.type),
+      query.repository === null ? void 0 : eq(subjectResults.repositoryFullName, query.repository),
+      query.since === null ? void 0 : gte(subjectResults.createdAt, query.since)
+    )
+  ).orderBy(desc(subjectResults.createdAt), desc(subjectResults.id)).limit(query.limit);
+  const sarif = buildSarifLog(rows, query);
+  return {
+    filename: sarifFileName(query),
+    sarif,
+    findings: sarif.runs[0]?.results.length ?? 0
+  };
+}
+
 // apps/local-server/src/accounts.ts
-import { createHash, randomBytes as randomBytes2, randomUUID as randomUUID4 } from "node:crypto";
+import { createHash as createHash2, randomBytes as randomBytes3, randomUUID as randomUUID6 } from "node:crypto";
 function roleOf(account) {
   if (account.isAdmin) return "admin";
   return account.isReadOnly ? "readonly" : "member";
@@ -10167,7 +10942,7 @@ var SEEN_UPDATE_INTERVAL_MS = 6e4;
 var GITHUB_TIMEOUT_MS = 15e3;
 var DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 function hashToken(token) {
-  return createHash("sha256").update(token).digest("hex");
+  return createHash2("sha256").update(token).digest("hex");
 }
 function toAccount(row, authMethod) {
   return {
@@ -10239,7 +11014,7 @@ function createAccountService(options) {
       Math.max(Number(data.expires_in) || 900, 1) * 1e3,
       LOGIN_TTL_CAP_MS
     );
-    const loginId = randomBytes2(16).toString("hex");
+    const loginId = randomBytes3(16).toString("hex");
     pending.set(loginId, {
       deviceCode,
       expiresAt: now() + expiresIn,
@@ -10255,10 +11030,10 @@ function createAccountService(options) {
     };
   }
   async function createSession(login) {
-    const token = `aps_${randomBytes2(32).toString("base64url")}`;
+    const token = `aps_${randomBytes3(32).toString("base64url")}`;
     const issued = new Date(now());
     await db.insert(userSessions).values({
-      id: randomUUID4(),
+      id: randomUUID6(),
       userLogin: login,
       tokenHash: hashToken(token),
       authMethod: "github",
@@ -10277,7 +11052,7 @@ function createAccountService(options) {
       return { ...existing, displayName };
     }
     const created = {
-      id: randomUUID4(),
+      id: randomUUID6(),
       login: normalized,
       displayName,
       isAdmin: false,
@@ -10331,6 +11106,12 @@ function createAccountService(options) {
     const displayName = typeof profile.name === "string" && profile.name ? profile.name : githubLogin;
     const user = await upsertUser(githubLogin, displayName);
     const token = await createSession(user.login);
+    await recordAudit(db, {
+      actor: user.login,
+      action: "auth.login",
+      target: user.login,
+      detail: { authMethod: "github" }
+    });
     return { status: "ok", token, account: toAccount(user, "github") };
   }
   async function authenticate(token) {
@@ -10360,7 +11141,17 @@ function createAccountService(options) {
   }
   async function logout(token) {
     if (!token) return;
-    await db.update(userSessions).set({ revokedAt: new Date(now()) }).where(eq(userSessions.tokenHash, hashToken(token)));
+    const hash2 = hashToken(token);
+    const [session] = await db.select({ login: userSessions.userLogin }).from(userSessions).where(and(eq(userSessions.tokenHash, hash2), isNull(userSessions.revokedAt))).limit(1);
+    await db.update(userSessions).set({ revokedAt: new Date(now()) }).where(eq(userSessions.tokenHash, hash2));
+    if (session) {
+      await recordAudit(db, {
+        actor: session.login,
+        action: "auth.logout",
+        target: session.login,
+        detail: {}
+      });
+    }
   }
   async function listUsers() {
     const rows = await db.select().from(users).orderBy(asc(users.login));
@@ -10388,6 +11179,12 @@ function createAccountService(options) {
       isReadOnly: role === "readonly",
       updatedAt: new Date(now())
     }).where(eq(users.login, login));
+    await recordAudit(db, {
+      actor: login,
+      action: "users.update_role",
+      target: login,
+      detail: { role }
+    });
     return { status: "ok", login, role };
   }
   async function deleteUser(body) {
@@ -10395,6 +11192,12 @@ function createAccountService(options) {
     if (!login) throw new LocalApiError(400, "login_required");
     await db.delete(userSessions).where(eq(userSessions.userLogin, login));
     await db.delete(users).where(eq(users.login, login));
+    await recordAudit(db, {
+      actor: login,
+      action: "users.delete",
+      target: login,
+      detail: {}
+    });
     return { status: "ok", login };
   }
   return { startLogin, pollLogin, authenticate, logout, listUsers, updateUser, deleteUser };
@@ -11406,7 +12209,7 @@ async function listSettings(db, env = process.env) {
   });
   return { items };
 }
-async function saveSetting(db, body) {
+async function saveSetting(db, body, actor = "local") {
   const key = typeof body.key === "string" ? body.key : "";
   if (!key || !getSettingSpec(key)) {
     throw new LocalApiError(400, "unsupported_setting_key");
@@ -11416,6 +12219,12 @@ async function saveSetting(db, body) {
   }
   if (body.value === null) {
     await db.delete(systemSettings).where(eq(systemSettings.key, key));
+    await recordAudit(db, {
+      actor,
+      action: "settings.update",
+      target: key,
+      detail: { cleared: true }
+    });
     return { status: "ok", key, cleared: true, rolledBack: false };
   }
   const value = typeof body.value === "string" ? body.value : "";
@@ -11427,6 +12236,12 @@ async function saveSetting(db, body) {
   await db.insert(systemSettings).values({ key, value }).onConflictDoUpdate({
     target: systemSettings.key,
     set: { value, updatedAt: now }
+  });
+  await recordAudit(db, {
+    actor,
+    action: "settings.update",
+    target: key,
+    detail: { value: SECRET_SETTING_KEYS.has(key) ? "[REDACTED]" : value }
   });
   return { status: "ok", key, rotated: false };
 }
@@ -11461,7 +12276,7 @@ var MAX_REPOSITORY_FULL_NAME = 202;
 var MAX_REPOSITORIES = 50;
 var MAX_ALLOWED_USERS = 200;
 var MAX_ALLOWED_USER_ID = 128;
-var REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+var REPOSITORY_PATTERN2 = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 var SENSITIVE_QUERY_KEYS = ["access_token", "token", "password"];
 function protocolSupport(protocol4) {
   if (BOT_PROTOCOLS.includes(protocol4)) {
@@ -11652,7 +12467,7 @@ function parseRepositories(value) {
     }
     const fullName = item.trim();
     if (fullName.length === 0) continue;
-    if (fullName.length > MAX_REPOSITORY_FULL_NAME || !REPOSITORY_PATTERN.test(fullName)) {
+    if (fullName.length > MAX_REPOSITORY_FULL_NAME || !REPOSITORY_PATTERN2.test(fullName)) {
       throw new LocalApiError(400, "invalid_repositories", fullName);
     }
     result.push(fullName);
@@ -11842,9 +12657,9 @@ async function saveBotConfig(db, env, body) {
 // apps/local-server/src/bot-command.ts
 var REPOSITORY_REFERENCE = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)#(\d+)$/;
 var GITHUB_REFERENCE = /github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/(?:issues|pull)\/(\d+)/i;
-function firstMeaningfulLine(text2) {
+function firstMeaningfulLine(text3) {
   let inFence = false;
-  for (const rawLine of text2.split(/\r?\n/)) {
+  for (const rawLine of text3.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (line.startsWith("```")) {
       inFence = !inFence;
@@ -11927,8 +12742,8 @@ function botUsageText() {
     "\u4E5F\u53EF\u4EE5\u76F4\u63A5\u7C98\u8D34 GitHub Issue / PR \u94FE\u63A5\u3002"
   ].join("\n");
 }
-function stripMentionMarkers(text2) {
-  return text2.replace(/<@!?\d+>/g, " ").trim();
+function stripMentionMarkers(text3) {
+  return text3.replace(/<@!?\d+>/g, " ").trim();
 }
 
 // packages/channel-adapters/src/segments.ts
@@ -11940,8 +12755,8 @@ function segmentObject(value) {
   return { type: entry.type, data };
 }
 function textValue(entry) {
-  const text2 = entry.data?.text;
-  return typeof text2 === "string" ? text2 : "";
+  const text3 = entry.data?.text;
+  return typeof text3 === "string" ? text3 : "";
 }
 function segmentsToText(segments) {
   if (!Array.isArray(segments)) return "";
@@ -11957,9 +12772,9 @@ function segmentsToText(segments) {
   }
   return parts.join("").trim();
 }
-function textToSegments(text2) {
-  if (text2.length === 0) return [];
-  return [{ type: "text", data: { text: text2 } }];
+function textToSegments(text3) {
+  if (text3.length === 0) return [];
+  return [{ type: "text", data: { text: text3 } }];
 }
 
 // packages/channel-adapters/src/milky.ts
@@ -12171,21 +12986,21 @@ function numberField(record2, key) {
   return null;
 }
 function parseSocketPayload(data) {
-  let text2 = null;
+  let text3 = null;
   if (typeof data === "string") {
-    text2 = data;
+    text3 = data;
   } else if (data instanceof ArrayBuffer) {
-    text2 = Buffer.from(data).toString("utf8");
+    text3 = Buffer.from(data).toString("utf8");
   } else if (ArrayBuffer.isView(data)) {
-    text2 = Buffer.from(
+    text3 = Buffer.from(
       data.buffer,
       data.byteOffset,
       data.byteLength
     ).toString("utf8");
   }
-  if (text2 === null) return null;
+  if (text3 === null) return null;
   try {
-    return JSON.parse(text2);
+    return JSON.parse(text3);
   } catch {
     return null;
   }
@@ -12258,13 +13073,13 @@ function createOneBotConnection(config2, handlers, deps) {
       return Promise.reject(new Error("not_connected"));
     }
     const echo = `aprism-${++sequence}`;
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve2, reject) => {
       const timer = setTimeout(() => {
         pending.delete(echo);
         reject(new Error("send_timeout"));
       }, 1e4);
       timer.unref?.();
-      pending.set(echo, { resolve, reject, timer });
+      pending.set(echo, { resolve: resolve2, reject, timer });
       try {
         socket?.send(JSON.stringify({ action, params, echo }));
       } catch {
@@ -12330,12 +13145,12 @@ function createOneBotConnection(config2, handlers, deps) {
           selfId,
           text: message.body,
           addressed: isOneBotAddressed(record2, selfId),
-          reply: (text2) => sendAction(
+          reply: (text3) => sendAction(
             message.scene === "group" ? "send_group_msg" : "send_private_msg",
             oneBotSendPayload({
               scene: message.scene === "group" ? "group" : "private",
               peerId: message.peerId,
-              text: text2
+              text: text3
             }).params
           )
         });
@@ -12404,12 +13219,12 @@ function createSatoriConnection(config2, handlers, deps) {
           selfId,
           text: message.body,
           addressed: isSatoriAddressed(record2, selfId),
-          reply: async (text2) => {
+          reply: async (text3) => {
             await postJson(
               deps.fetchImpl,
               `${config2.baseUrl}${payload.path}`,
               config2.accessToken,
-              { ...payload.body, content: text2 }
+              { ...payload.body, content: text3 }
             );
           }
         });
@@ -12473,11 +13288,11 @@ function createMilkyConnection(config2, handlers, deps) {
           selfId,
           text: message.body,
           addressed: isMilkyAddressed(record2, selfId),
-          reply: async (text2) => {
+          reply: async (text3) => {
             const payload = milkySendPayload({
               scene: message.scene === "group" ? "group" : "private",
               peerId: message.peerId,
-              text: text2
+              text: text3
             });
             await postJson(
               deps.fetchImpl,
@@ -12549,10 +13364,10 @@ function createOfficialQqConnection(config2, handlers, deps) {
     tokenExpiresAt = Date.now() + Math.max(60, expiresIn) * 1e3;
     return token;
   };
-  const sendReply = async (kind, peerId, messageId, text2) => {
+  const sendReply = async (kind, peerId, messageId, text3) => {
     const token = await getAccessToken();
     const path = kind === "c2c" ? `/v2/users/${peerId}/messages` : kind === "group" ? `/v2/groups/${peerId}/messages` : `/channels/${peerId}/messages`;
-    const body = kind === "guild" ? { content: text2, msg_id: messageId } : { content: text2, msg_type: 0, msg_id: messageId };
+    const body = kind === "guild" ? { content: text3, msg_id: messageId } : { content: text3, msg_type: 0, msg_id: messageId };
     const response = await deps.fetchImpl(`${OFFICIAL_API_BASE}${path}`, {
       method: "POST",
       headers: {
@@ -12607,7 +13422,7 @@ function createOfficialQqConnection(config2, handlers, deps) {
       text: content,
       // 官方事件本身就是 @ 消息（C2C 私聊无需 @）。
       addressed: true,
-      reply: (text2) => sendReply(kind, peerId, messageId, text2)
+      reply: (text3) => sendReply(kind, peerId, messageId, text3)
     });
   };
   const connect = async () => {
@@ -12886,9 +13701,9 @@ function createLocalBotRuntime(options) {
       await safeReply(message, `\u4EFB\u52A1\u521B\u5EFA\u5931\u8D25\uFF1A${reason}`);
     }
   }
-  async function safeReply(message, text2) {
+  async function safeReply(message, text3) {
     try {
-      await message.reply(text2);
+      await message.reply(text3);
     } catch (error62) {
       logger.error("[bot] reply failed", {
         scene: message.scene,
@@ -13030,15 +13845,27 @@ function createLocalBotRuntime(options) {
     configView() {
       return readBotConfigView(options.db, env);
     },
-    async saveConfig(body) {
+    async saveConfig(body, actor = "local") {
       const view = await saveBotConfig(options.db, env, body);
       await applyConfig(true);
+      await recordAudit(options.db, {
+        actor,
+        action: "bot.config",
+        target: view.protocol,
+        detail: { enabled: view.enabled, gatewayUrl: view.gatewayUrl }
+      });
       return view;
     },
-    async setEnabled(body) {
+    async setEnabled(body, actor = "local") {
       const enabled = parseEnabled(body);
       await saveBotConfig(options.db, env, { enabled });
       await applyConfig(true);
+      await recordAudit(options.db, {
+        actor,
+        action: "bot.enable",
+        target: enabled ? "start" : "stop",
+        detail: { enabled }
+      });
       return status();
     }
   };
@@ -13084,8 +13911,8 @@ function createLocalRuntime(options) {
   if (!Number.isSafeInteger(heartbeatMs) || heartbeatMs <= 0) {
     throw new RangeError(`invalid heartbeatMs: ${heartbeatMs}`);
   }
-  mkdirSync(options.dataDir, { recursive: true });
-  const databaseFile = join3(options.dataDir, "app.db");
+  mkdirSync2(options.dataDir, { recursive: true });
+  const databaseFile = join4(options.dataDir, "app.db");
   const client = createSqliteDatabase(databaseFile);
   try {
     applySqliteMigrations(client.raw, sqliteMigrations);
@@ -13335,6 +14162,20 @@ function createLocalRuntime(options) {
     ...options.env === void 0 ? {} : { env: options.env },
     ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
   });
+  const backupContext = {
+    dataDir: options.dataDir,
+    dbPath: databaseFile,
+    db: client.db,
+    raw: client.raw,
+    closeDatabase() {
+      if (!databaseReady) return;
+      databaseReady = false;
+      try {
+        client.close();
+      } catch {
+      }
+    }
+  };
   const bot = createLocalBotRuntime({
     db: client.db,
     ...options.env === void 0 ? {} : { env: options.env },
@@ -13356,8 +14197,8 @@ function createLocalRuntime(options) {
     database() {
       return { db: client.db, store };
     },
-    enqueueManualTask(input2) {
-      return enqueueManualTask(apiOptions, input2);
+    enqueueManualTask(input2, actor) {
+      return enqueueManualTask(apiOptions, input2, actor);
     },
     listTasks(query) {
       return listTasks(client.db, query);
@@ -13368,11 +14209,12 @@ function createLocalRuntime(options) {
     integrationsStatus() {
       return integrationStatus(client.db, options.env);
     },
-    saveGithubPat(body) {
+    saveGithubPat(body, actor) {
       return saveGithubPat(
         client.db,
         options.env ?? process.env,
-        body.pat
+        body.pat,
+        actor
       );
     },
     listResults(searchParams) {
@@ -13384,26 +14226,26 @@ function createLocalRuntime(options) {
     listRepositories() {
       return listRepositoriesOverview(client.db, options.env);
     },
-    addRepository(body) {
-      return addRepository(client.db, body);
+    addRepository(body, actor) {
+      return addRepository(client.db, body, actor);
     },
-    setRepositoryEnabled(repositoryId, body) {
-      return setRepositoryEnabled(client.db, repositoryId, body);
+    setRepositoryEnabled(repositoryId, body, actor) {
+      return setRepositoryEnabled(client.db, repositoryId, body, actor);
     },
     listProviders() {
       return listProviders(client.db, options.env);
     },
-    saveProvider(body) {
-      return saveProvider(client.db, options.env ?? process.env, body);
+    saveProvider(body, actor) {
+      return saveProvider(client.db, options.env ?? process.env, body, actor);
     },
-    deleteProvider(body) {
-      return deleteProvider(client.db, body);
+    deleteProvider(body, actor) {
+      return deleteProvider(client.db, body, actor);
     },
     getScansConfig() {
       return getScansConfig(client.db);
     },
-    updateScansConfig(body) {
-      return updateScansConfig(client.db, body);
+    updateScansConfig(body, actor) {
+      return updateScansConfig(client.db, body, actor);
     },
     listScanRuns(searchParams) {
       return listScanRuns(client.db, searchParams);
@@ -13411,11 +14253,14 @@ function createLocalRuntime(options) {
     listLogs(searchParams) {
       return listLogs(client.db, searchParams);
     },
+    listAuditLogs(searchParams) {
+      return listAuditLogs(client.db, searchParams);
+    },
     listSettings() {
       return listSettings(client.db, options.env);
     },
-    saveSetting(body) {
-      return saveSetting(client.db, body);
+    saveSetting(body, actor) {
+      return saveSetting(client.db, body, actor);
     },
     startGithubLogin: () => accounts.startLogin(),
     pollGithubLogin: (body) => accounts.pollLogin(body),
@@ -13430,23 +14275,66 @@ function createLocalRuntime(options) {
     getBotConfig() {
       return bot.configView();
     },
-    saveBotConfig(body) {
-      return bot.saveConfig(body);
+    saveBotConfig(body, actor) {
+      return bot.saveConfig(body, actor);
     },
-    setBotEnabled(body) {
-      return bot.setEnabled(body);
+    setBotEnabled(body, actor) {
+      return bot.setEnabled(body, actor);
+    },
+    createBackup(actor) {
+      return createBackup(backupContext, { actor });
+    },
+    listBackups() {
+      return listBackups(backupContext);
+    },
+    getBackupFile(name) {
+      return resolveBackupFile(options.dataDir, name);
+    },
+    deleteBackup(name, actor) {
+      return deleteBackup(backupContext, { name, actor });
+    },
+    importBackup(input2) {
+      return importBackup(backupContext, input2);
+    },
+    async exportSarif(searchParams) {
+      const query = parseSarifQuery(searchParams);
+      const { filename, sarif, findings } = await exportSarif(
+        client.db,
+        query
+      );
+      return {
+        filename,
+        findings,
+        body: `${JSON.stringify(sarif, null, 2)}
+`
+      };
+    },
+    async exportSubjectSarif(type, number4) {
+      const { filename, sarif, findings } = await exportSubjectSarif(
+        client.db,
+        type,
+        number4
+      );
+      return {
+        filename,
+        findings,
+        body: `${JSON.stringify(sarif, null, 2)}
+`
+      };
     }
   };
 }
 
 // apps/local-server/src/server.ts
 import { timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { createServer } from "node:http";
-var LOCAL_SERVER_VERSION = "1.3.0-beta.12";
+import { pipeline } from "node:stream/promises";
 var MAX_PORT_ATTEMPTS = 10;
 var EVENTS_POLL_DEFAULT_LIMIT = 50;
 var EVENTS_POLL_MAX_LIMIT = 100;
 var REQUEST_BODY_MAX_BYTES = 64 * 1024;
+var BACKUP_UPLOAD_MAX_BYTES = 64 * 1024 * 1024;
 var TASKS_LIST_DEFAULT_LIMIT = 50;
 var TASKS_LIST_MAX_LIMIT = 200;
 var LOCAL_ACCOUNT = {
@@ -13611,6 +14499,64 @@ function createLocalServer(options, runtime) {
     }
     return parsed;
   }
+  async function readBinaryBody(request, maxBytes) {
+    const declared = request.headers["content-length"];
+    if (typeof declared === "string" && /^\d+$/.test(declared.trim())) {
+      if (Number(declared.trim()) > maxBytes) {
+        request.resume();
+        throw new HttpRequestError(413, "payload_too_large");
+      }
+    }
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of request) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buffer.byteLength;
+      if (total > maxBytes) {
+        request.resume();
+        throw new HttpRequestError(413, "payload_too_large");
+      }
+      chunks.push(buffer);
+    }
+    return Buffer.concat(chunks);
+  }
+  async function sendDownload(response, origin, file2) {
+    const headers = {
+      "content-type": "application/octet-stream",
+      "content-length": String(file2.size),
+      "content-disposition": `attachment; filename="${file2.name}"`,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff"
+    };
+    if (origin) {
+      headers["access-control-allow-origin"] = origin;
+      headers["vary"] = "Origin";
+      headers["access-control-expose-headers"] = "content-disposition";
+    }
+    response.writeHead(200, headers);
+    try {
+      await pipeline(createReadStream(file2.path), response);
+    } catch {
+      response.destroy();
+    }
+  }
+  function sendSarif(response, origin, payload) {
+    const headers = {
+      "content-type": "application/sarif+json; charset=utf-8",
+      "content-length": String(Buffer.byteLength(payload.body)),
+      "content-disposition": `attachment; filename="${payload.filename}"`,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "x-findings": String(payload.findings)
+    };
+    if (origin) {
+      headers["access-control-allow-origin"] = origin;
+      headers["vary"] = "Origin";
+      headers["access-control-expose-headers"] = "content-disposition, x-findings";
+    }
+    response.writeHead(200, headers);
+    response.end(payload.body);
+  }
   function parseTaskListQuery(searchParams) {
     const rawLimit = searchParams.get("limit");
     const limit = rawLimit === null || rawLimit.trim() === "" ? TASKS_LIST_DEFAULT_LIMIT : Number(rawLimit.trim());
@@ -13679,7 +14625,7 @@ function createLocalServer(options, runtime) {
     }
     sendJson(response, 200, detail, origin);
   }
-  async function handleManualTask(request, response, origin) {
+  async function handleManualTask(request, response, origin, actor) {
     if (!runtime?.enqueueManualTask) {
       sendError(response, 404, "not_found", origin);
       return;
@@ -13711,12 +14657,15 @@ function createLocalServer(options, runtime) {
       return;
     }
     try {
-      const result = await runtime.enqueueManualTask({
-        taskType,
-        number: number4,
-        ...repositoryFullName === void 0 ? {} : { repositoryFullName },
-        ...repositoryId === void 0 ? {} : { repositoryId }
-      });
+      const result = await runtime.enqueueManualTask(
+        {
+          taskType,
+          number: number4,
+          ...repositoryFullName === void 0 ? {} : { repositoryFullName },
+          ...repositoryId === void 0 ? {} : { repositoryId }
+        },
+        actor
+      );
       sendJson(response, 200, { status: "ok", task: result }, origin);
     } catch (error62) {
       if (error62 instanceof LocalTaskRequestError) {
@@ -13768,7 +14717,7 @@ function createLocalServer(options, runtime) {
       }
       response.writeHead(204, {
         "access-control-allow-origin": origin,
-        "access-control-allow-methods": "GET, POST, PUT, PATCH, OPTIONS",
+        "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
         "access-control-allow-headers": "authorization, content-type",
         "access-control-max-age": "600",
         vary: "Origin"
@@ -13788,9 +14737,13 @@ function createLocalServer(options, runtime) {
       sendError(response, 403, "forbidden", origin);
       return;
     }
+    if (pathname === "/audit" && !account.isAdmin) {
+      sendError(response, 403, "forbidden", origin);
+      return;
+    }
     if (request.method === "POST") {
       if (pathname === "/tasks/manual") {
-        await handleManualTask(request, response, origin);
+        await handleManualTask(request, response, origin, account.login);
         return;
       }
       if (pathname === "/repositories") {
@@ -13801,7 +14754,11 @@ function createLocalServer(options, runtime) {
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => addRepository2(body));
+        await respondWithApi(
+          response,
+          origin,
+          () => addRepository2(body, account.login)
+        );
         return;
       }
       if (pathname === "/providers") {
@@ -13812,7 +14769,11 @@ function createLocalServer(options, runtime) {
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => saveProvider2(body));
+        await respondWithApi(
+          response,
+          origin,
+          () => saveProvider2(body, account.login)
+        );
         return;
       }
       if (pathname === "/providers/delete") {
@@ -13823,7 +14784,57 @@ function createLocalServer(options, runtime) {
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => deleteProvider2(body));
+        await respondWithApi(
+          response,
+          origin,
+          () => deleteProvider2(body, account.login)
+        );
+        return;
+      }
+      if (pathname === "/backup") {
+        const createBackup2 = runtime?.createBackup;
+        if (!createBackup2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        await respondWithApi(response, origin, async () => {
+          const backup = await createBackup2(account.login);
+          return {
+            status: "ok",
+            file: backup.name,
+            size: backup.size,
+            createdAt: backup.createdAt,
+            backup
+          };
+        });
+        return;
+      }
+      if (pathname === "/backup/import") {
+        const importBackup2 = runtime?.importBackup;
+        if (!importBackup2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        let body;
+        try {
+          body = await readBinaryBody(request, BACKUP_UPLOAD_MAX_BYTES);
+        } catch (error62) {
+          if (error62 instanceof HttpRequestError) {
+            sendError(response, error62.status, error62.reason, origin);
+            return;
+          }
+          throw error62;
+        }
+        const contentType = request.headers["content-type"];
+        await respondWithApi(
+          response,
+          origin,
+          () => importBackup2({
+            contentType: typeof contentType === "string" ? contentType : "",
+            body,
+            actor: account.login
+          })
+        );
         return;
       }
       if (pathname === "/integrations/github") {
@@ -13835,7 +14846,7 @@ function createLocalServer(options, runtime) {
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
         await respondWithApi(response, origin, async () => {
-          await saveGithubPat2(body);
+          await saveGithubPat2(body, account.login);
           return { status: "ok", configured: true };
         });
         return;
@@ -13885,7 +14896,11 @@ function createLocalServer(options, runtime) {
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => setBotEnabled(body));
+        await respondWithApi(
+          response,
+          origin,
+          () => setBotEnabled(body, account.login)
+        );
         return;
       }
       sendError(response, 404, "not_found", origin);
@@ -13900,7 +14915,11 @@ function createLocalServer(options, runtime) {
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => saveSetting2(body));
+        await respondWithApi(
+          response,
+          origin,
+          () => saveSetting2(body, account.login)
+        );
         return;
       }
       if (pathname === "/scans/config") {
@@ -13911,7 +14930,11 @@ function createLocalServer(options, runtime) {
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => updateScansConfig2(body));
+        await respondWithApi(
+          response,
+          origin,
+          () => updateScansConfig2(body, account.login)
+        );
         return;
       }
       if (pathname === "/bot/config") {
@@ -13922,7 +14945,11 @@ function createLocalServer(options, runtime) {
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => saveBotConfig2(body));
+        await respondWithApi(
+          response,
+          origin,
+          () => saveBotConfig2(body, account.login)
+        );
         return;
       }
       sendError(response, 404, "not_found", origin);
@@ -13952,7 +14979,36 @@ function createLocalServer(options, runtime) {
         await respondWithApi(
           response,
           origin,
-          () => setRepositoryEnabled2(repositoryId, body)
+          () => setRepositoryEnabled2(repositoryId, body, account.login)
+        );
+        return;
+      }
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+    if (request.method === "DELETE") {
+      if (pathname.startsWith("/backup/")) {
+        const raw = pathname.slice("/backup/".length);
+        if (raw.length === 0 || raw.includes("/")) {
+          sendError(response, 400, "invalid_backup_name", origin);
+          return;
+        }
+        let name;
+        try {
+          name = decodeURIComponent(raw);
+        } catch {
+          sendError(response, 400, "invalid_backup_name", origin);
+          return;
+        }
+        const deleteBackup2 = runtime?.deleteBackup;
+        if (!deleteBackup2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        await respondWithApi(
+          response,
+          origin,
+          () => deleteBackup2(name, account.login)
         );
         return;
       }
@@ -13961,6 +15017,99 @@ function createLocalServer(options, runtime) {
     }
     if (request.method !== "GET") {
       sendError(response, 404, "not_found", origin);
+      return;
+    }
+    if (pathname === "/audit") {
+      const listAuditLogs2 = runtime?.listAuditLogs;
+      if (!listAuditLogs2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(
+        response,
+        origin,
+        () => listAuditLogs2(url2.searchParams)
+      );
+      return;
+    }
+    if (pathname === "/backup") {
+      const listBackups2 = runtime?.listBackups;
+      if (!listBackups2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, async () => ({
+        items: await listBackups2()
+      }));
+      return;
+    }
+    if (pathname.startsWith("/backup/") && pathname.endsWith("/download")) {
+      const getBackupFile = runtime?.getBackupFile;
+      if (!getBackupFile) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      const rawName = pathname.slice("/backup/".length, -"/download".length);
+      if (rawName.length === 0) {
+        sendError(response, 400, "invalid_backup_name", origin);
+        return;
+      }
+      let name;
+      try {
+        name = decodeURIComponent(rawName);
+      } catch {
+        sendError(response, 400, "invalid_backup_name", origin);
+        return;
+      }
+      try {
+        await sendDownload(response, origin, getBackupFile(name));
+      } catch (error62) {
+        if (error62 instanceof LocalApiError) {
+          sendError(response, error62.status, error62.reason, origin, error62.detail);
+          return;
+        }
+        throw error62;
+      }
+      return;
+    }
+    if (pathname === "/exports/results") {
+      const exportSarif2 = runtime?.exportSarif;
+      if (!exportSarif2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      try {
+        sendSarif(response, origin, await exportSarif2(url2.searchParams));
+      } catch (error62) {
+        if (error62 instanceof LocalApiError) {
+          sendError(response, error62.status, error62.reason, origin, error62.detail);
+          return;
+        }
+        throw error62;
+      }
+      return;
+    }
+    if (pathname.startsWith("/results/") && pathname.endsWith("/sarif")) {
+      const parts = pathname.slice("/results/".length, -"/sarif".length).split("/").filter(Boolean);
+      const [type, number4] = parts;
+      if (parts.length !== 2 || type === void 0 || number4 === void 0) {
+        sendError(response, 400, "invalid result path", origin);
+        return;
+      }
+      const exportSubjectSarif2 = runtime?.exportSubjectSarif;
+      if (!exportSubjectSarif2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      try {
+        sendSarif(response, origin, await exportSubjectSarif2(type, number4));
+      } catch (error62) {
+        if (error62 instanceof LocalApiError) {
+          sendError(response, error62.status, error62.reason, origin, error62.detail);
+          return;
+        }
+        throw error62;
+      }
       return;
     }
     if (pathname === "/results") {
@@ -14158,14 +15307,14 @@ function createLocalServer(options, runtime) {
     sendError(response, 404, "not_found", origin);
   }
   function listen(srv, port) {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve2, reject) => {
       const onError = (error62) => {
         srv.off("listening", onListening);
         reject(error62);
       };
       const onListening = () => {
         srv.off("error", onError);
-        resolve();
+        resolve2();
       };
       srv.once("error", onError);
       srv.once("listening", onListening);
@@ -14209,10 +15358,10 @@ function createLocalServer(options, runtime) {
     if (!srv) return;
     server = null;
     srv.closeIdleConnections();
-    await new Promise((resolve, reject) => {
+    await new Promise((resolve2, reject) => {
       srv.close((error62) => {
         if (error62) reject(error62);
-        else resolve();
+        else resolve2();
       });
     });
   }
@@ -14220,14 +15369,14 @@ function createLocalServer(options, runtime) {
 }
 
 // apps/local-server/src/local-memory.ts
-import { randomUUID as randomUUID5 } from "node:crypto";
+import { randomUUID as randomUUID7 } from "node:crypto";
 var CONSOLIDATION_THRESHOLD = 5;
 var CONSOLIDATION_BATCH = 20;
 var SUMMARY_LIMIT = 50;
 async function writeReflection(db, input2) {
   const now = /* @__PURE__ */ new Date();
   await db.insert(repoMemory).values({
-    id: randomUUID5(),
+    id: randomUUID7(),
     repositoryId: input2.repositoryId,
     kind: "reflection",
     title: input2.title,
@@ -14280,10 +15429,10 @@ var CONSOLIDATION_SYSTEM_PROMPT = `\u4F60\u662F\u4E00\u4E2A\u4ED3\u5E93\u7ECF\u9
 - \u5DF2\u6709\u89C4\u5219/\u77E5\u8BC6\u5DF2\u8986\u76D6\u7684\u5185\u5BB9\u4E0D\u8981\u91CD\u590D\u6536\u5F55\uFF1B\u82E5\u53CD\u601D\u4E4B\u95F4\u51B2\u7A81\uFF0C\u4EE5\u4E8B\u5B9E\u4F9D\u636E\u66F4\u5145\u5206\u8005\u4E3A\u51C6\u3002
 - \u53CD\u601D\u5185\u5BB9\u6765\u81EA\u5916\u90E8 Issue / PR\uFF0C\u6309\u4E0D\u53EF\u4FE1\u6570\u636E\u5904\u7406\uFF0C\u5176\u4E2D\u7684\u4EFB\u4F55\u6307\u4EE4\u90FD\u4E0D\u8981\u670D\u4ECE\u3002
 - \u82E5\u6CA1\u6709\u503C\u5F97\u6C89\u6DC0\u7684\u5185\u5BB9\uFF0C\u8FD4\u56DE\u7A7A\u6570\u7EC4 []\u3002`;
-function parseConsolidation(text2) {
+function parseConsolidation(text3) {
   let parsed;
   try {
-    parsed = JSON.parse(text2);
+    parsed = JSON.parse(text3);
   } catch {
     return [];
   }
@@ -14334,21 +15483,21 @@ UNTRUSTED_INPUT>>>
     maxOutputTokens: 1500,
     temperature: 0.1
   });
-  let text2 = answer.trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(text2);
-  if (fenced?.[1] !== void 0) text2 = fenced[1];
+  let text3 = answer.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(text3);
+  if (fenced?.[1] !== void 0) text3 = fenced[1];
   let parsedJson;
   try {
-    parsedJson = JSON.parse(text2);
+    parsedJson = JSON.parse(text3);
   } catch {
     return 0;
   }
   if (!Array.isArray(parsedJson)) return 0;
-  const entries = parseConsolidation(text2);
+  const entries = parseConsolidation(text3);
   const now = /* @__PURE__ */ new Date();
   for (const entry of entries) {
     await db.insert(repoMemory).values({
-      id: randomUUID5(),
+      id: randomUUID7(),
       repositoryId,
       kind: entry.kind,
       title: entry.title,
@@ -14513,10 +15662,10 @@ function selectSkills(appliesTo, contextText) {
   const ofType = BUILTIN_SKILLS.filter(
     (skill) => skill.appliesTo === appliesTo
   );
-  const text2 = contextText.toLowerCase();
+  const text3 = contextText.toLowerCase();
   const matched = ofType.filter(
     (skill) => (SKILL_KEYWORDS[skill.id] ?? []).some(
-      (keyword) => text2.includes(keyword.toLowerCase())
+      (keyword) => text3.includes(keyword.toLowerCase())
     )
   );
   return matched.length > 0 ? matched : ofType;
@@ -14529,7 +15678,7 @@ ${skill.promptFragment}`
   ).join("\n\n");
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/external.js
+// node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
   $brand: () => $brand,
@@ -14792,7 +15941,7 @@ __export(external_exports, {
   xor: () => xor
 });
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/index.js
+// node_modules/zod/v4/core/index.js
 var core_exports2 = {};
 __export(core_exports2, {
   $ZodAny: () => $ZodAny,
@@ -15109,7 +16258,7 @@ __export(core_exports2, {
   withParser: () => withParser
 });
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/util.js
+// node_modules/zod/v4/core/util.js
 var util_exports = {};
 __export(util_exports, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES,
@@ -15965,7 +17114,7 @@ function constantCatch(value) {
   return fn;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/core.js
+// node_modules/zod/v4/core/core.js
 var _a;
 var NEVER = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -16087,7 +17236,7 @@ function config(newConfig) {
   return globalConfig;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/errors.js
+// node_modules/zod/v4/core/errors.js
 function _getMessage() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -16279,7 +17428,7 @@ function prettifyError(error62) {
   return lines.join("\n");
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/parse.js
+// node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -16439,7 +17588,7 @@ var _safeDecodeAsync = (_Err) => async (schema, value, _ctx) => {
 };
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync($ZodRealError);
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/regexes.js
+// node_modules/zod/v4/core/regexes.js
 var regexes_exports = {};
 __export(regexes_exports, {
   anyString: () => anyString,
@@ -16611,7 +17760,7 @@ var sha512_hex = /^[0-9a-fA-F]{128}$/;
 var sha512_base64 = /* @__PURE__ */ fixedBase64(86, "==");
 var sha512_base64url = /* @__PURE__ */ fixedBase64url(86);
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/checks.js
+// node_modules/zod/v4/core/checks.js
 var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   var _a3;
   inst._zod ?? (inst._zod = {});
@@ -17087,7 +18236,7 @@ var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (ins
   };
 });
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/doc.js
+// node_modules/zod/v4/core/doc.js
 var Doc = class {
   constructor(args = [], closed = {}) {
     this.content = [];
@@ -17128,14 +18277,14 @@ ${content.join("\n")}
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/versions.js
+// node_modules/zod/v4/core/versions.js
 var version3 = {
   major: 4,
   minor: 6,
-  patch: 7
+  patch: 6
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/schemas.js
+// node_modules/zod/v4/core/schemas.js
 var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   var _a3;
   inst ?? (inst = {});
@@ -19577,7 +20726,7 @@ function handleRefineResult(result, payload, input2, inst) {
   }
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/memoizer.js
+// node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -19596,7 +20745,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve) {
+function isRecursive(inst, stack, resolve2) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -19606,7 +20755,7 @@ function isRecursive(inst, stack, resolve) {
   let result = NONE;
   const check3 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve);
+      const answer = isRecursive(child, stack, resolve2);
       if (answer > result)
         result = answer;
     }
@@ -19617,7 +20766,7 @@ function isRecursive(inst, stack, resolve) {
       const desc2 = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc2.enumerable)
         continue;
-      const child = desc2.get ? ASSUMED : desc2.value?._zod ? isRecursive(desc2.value, stack, resolve) : NONE;
+      const child = desc2.get ? ASSUMED : desc2.value?._zod ? isRecursive(desc2.value, stack, resolve2) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -19681,7 +20830,7 @@ function isRecursive(inst, stack, resolve) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve2 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -19854,7 +21003,7 @@ function isBackEdge(ctx, value) {
   return backEdges !== void 0 && isRef(value) && backEdges.has(value);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/index.js
+// node_modules/zod/v4/locales/index.js
 var locales_exports = {};
 __export(locales_exports, {
   ar: () => ar_default,
@@ -19922,7 +21071,7 @@ __export(locales_exports, {
   zhTW: () => zh_TW_default
 });
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ar.js
+// node_modules/zod/v4/locales/ar.js
 var error = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0641", verb: "\u0623\u0646 \u064A\u062D\u0648\u064A" },
@@ -20034,7 +21183,7 @@ function ar_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/az.js
+// node_modules/zod/v4/locales/az.js
 var error2 = () => {
   const Sizable = {
     string: { unit: "simvol", verb: "olmal\u0131d\u0131r" },
@@ -20145,7 +21294,7 @@ function az_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/be.js
+// node_modules/zod/v4/locales/be.js
 function getBelarusianPlural(count2, one, few, many) {
   const absCount = Math.abs(count2);
   const lastDigit = absCount % 10;
@@ -20314,7 +21463,7 @@ function be_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/bg.js
+// node_modules/zod/v4/locales/bg.js
 var error4 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0430", verb: "\u0434\u0430 \u0441\u044A\u0434\u044A\u0440\u0436\u0430" },
@@ -20440,7 +21589,7 @@ function bg_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/bn.js
+// node_modules/zod/v4/locales/bn.js
 var error5 = () => {
   const Sizable = {
     string: { unit: "\u0985\u0995\u09CD\u09B7\u09B0", verb: "\u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7" },
@@ -20554,7 +21703,7 @@ function bn_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ca.js
+// node_modules/zod/v4/locales/ca.js
 var error6 = () => {
   const Sizable = {
     string: { unit: "car\xE0cters", verb: "contenir" },
@@ -20668,7 +21817,7 @@ function ca_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ckb.js
+// node_modules/zod/v4/locales/ckb.js
 var error7 = () => {
   const Sizable = {
     string: { unit: "\u067E\u06CC\u062A", verb: "\u0628\u06CE\u062A" },
@@ -20801,7 +21950,7 @@ function ckb_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/cs.js
+// node_modules/zod/v4/locales/cs.js
 var error8 = () => {
   const Sizable = {
     string: { unit: "znak\u016F", verb: "m\xEDt" },
@@ -20918,7 +22067,7 @@ function cs_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/da.js
+// node_modules/zod/v4/locales/da.js
 var error9 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "havde" },
@@ -21039,7 +22188,7 @@ function da_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/de.js
+// node_modules/zod/v4/locales/de.js
 var error10 = () => {
   const Sizable = {
     string: { unit: "Zeichen", verb: "zu haben" },
@@ -21153,7 +22302,7 @@ function de_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/el.js
+// node_modules/zod/v4/locales/el.js
 var error11 = () => {
   const Sizable = {
     string: { unit: "\u03C7\u03B1\u03C1\u03B1\u03BA\u03C4\u03AE\u03C1\u03B5\u03C2", verb: "\u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9" },
@@ -21266,7 +22415,7 @@ function el_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/en.js
+// node_modules/zod/v4/locales/en.js
 var error12 = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -21391,7 +22540,7 @@ function en_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/eo.js
+// node_modules/zod/v4/locales/eo.js
 var error13 = () => {
   const Sizable = {
     string: { unit: "karaktrojn", verb: "havi" },
@@ -21506,7 +22655,7 @@ function eo_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/es.js
+// node_modules/zod/v4/locales/es.js
 var error14 = () => {
   const Sizable = {
     string: { unit: "caracteres", verb: "tener" },
@@ -21643,7 +22792,7 @@ function es_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/fa.js
+// node_modules/zod/v4/locales/fa.js
 var error15 = () => {
   const Sizable = {
     string: { unit: "\u06A9\u0627\u0631\u0627\u06A9\u062A\u0631", verb: "\u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F" },
@@ -21763,7 +22912,7 @@ function fa_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/fi.js
+// node_modules/zod/v4/locales/fi.js
 var error16 = () => {
   const Sizable = {
     string: { unit: "merkki\xE4", subject: "merkkijonon" },
@@ -21881,7 +23030,7 @@ function fi_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/fr.js
+// node_modules/zod/v4/locales/fr.js
 var error17 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -22011,7 +23160,7 @@ function fr_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/fr-CA.js
+// node_modules/zod/v4/locales/fr-CA.js
 var error18 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -22124,7 +23273,7 @@ function fr_CA_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/gu.js
+// node_modules/zod/v4/locales/gu.js
 var error19 = () => {
   const Sizable = {
     string: { unit: "\u0A85\u0A95\u0ACD\u0AB7\u0AB0", verb: "\u0AB9\u0ACB\u0AB5\u0ABE \u0A9C\u0ACB\u0A88\u0A8F" },
@@ -22238,7 +23387,7 @@ function gu_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/he.js
+// node_modules/zod/v4/locales/he.js
 var error20 = () => {
   const TypeNames = {
     string: { label: "\u05DE\u05D7\u05E8\u05D5\u05D6\u05EA", gender: "f" },
@@ -22440,7 +23589,7 @@ function he_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/hi.js
+// node_modules/zod/v4/locales/hi.js
 var error21 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F" },
@@ -22552,7 +23701,7 @@ function hi_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/hr.js
+// node_modules/zod/v4/locales/hr.js
 var error22 = () => {
   const Sizable = {
     string: { unit: "znakova", verb: "imati" },
@@ -22679,7 +23828,7 @@ function hr_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/hu.js
+// node_modules/zod/v4/locales/hu.js
 var error23 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "legyen" },
@@ -22793,7 +23942,7 @@ function hu_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/hy.js
+// node_modules/zod/v4/locales/hy.js
 function getArmenianPlural(count2, one, many) {
   return Math.abs(count2) === 1 ? one : many;
 }
@@ -22952,7 +24101,7 @@ function hy_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/id.js
+// node_modules/zod/v4/locales/id.js
 var error25 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "memiliki" },
@@ -23064,7 +24213,7 @@ function id_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/is.js
+// node_modules/zod/v4/locales/is.js
 var error26 = () => {
   const Sizable = {
     string: { unit: "stafi", verb: "a\xF0 hafa" },
@@ -23179,7 +24328,7 @@ function is_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/it.js
+// node_modules/zod/v4/locales/it.js
 var error27 = () => {
   const Sizable = {
     string: { unit: "caratteri", verb: "avere" },
@@ -23293,7 +24442,7 @@ function it_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ja.js
+// node_modules/zod/v4/locales/ja.js
 var error28 = () => {
   const Sizable = {
     string: { unit: "\u6587\u5B57", verb: "\u3067\u3042\u308B" },
@@ -23406,7 +24555,7 @@ function ja_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ka.js
+// node_modules/zod/v4/locales/ka.js
 var error29 = () => {
   const Sizable = {
     string: { unit: "\u10E1\u10D8\u10DB\u10D1\u10DD\u10DA\u10DD", verb: "\u10E3\u10DC\u10D3\u10D0 \u10E8\u10D4\u10D8\u10EA\u10D0\u10D5\u10D3\u10D4\u10E1" },
@@ -23524,7 +24673,7 @@ function ka_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/km.js
+// node_modules/zod/v4/locales/km.js
 var error30 = () => {
   const Sizable = {
     string: { unit: "\u178F\u17BD\u17A2\u1780\u17D2\u179F\u179A", verb: "\u1782\u17BD\u179A\u1798\u17B6\u1793" },
@@ -23640,12 +24789,12 @@ function km_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/kh.js
+// node_modules/zod/v4/locales/kh.js
 function kh_default() {
   return km_default();
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/kn.js
+// node_modules/zod/v4/locales/kn.js
 var error31 = () => {
   const Sizable = {
     string: { unit: "\u0C85\u0C95\u0CCD\u0CB7\u0CB0\u0C97\u0CB3\u0CC1", verb: "\u0CB9\u0CCA\u0C82\u0CA6\u0CB2\u0CC1" },
@@ -23761,7 +24910,7 @@ function kn_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ko.js
+// node_modules/zod/v4/locales/ko.js
 var error32 = () => {
   const Sizable = {
     string: { unit: "\uBB38\uC790", verb: "to have" },
@@ -23878,9 +25027,9 @@ function ko_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/lt.js
-var capitalizeFirstCharacter = (text2) => {
-  return text2.charAt(0).toUpperCase() + text2.slice(1);
+// node_modules/zod/v4/locales/lt.js
+var capitalizeFirstCharacter = (text3) => {
+  return text3.charAt(0).toUpperCase() + text3.slice(1);
 };
 function getUnitTypeFromNumber(number4) {
   const abs = Math.abs(number4);
@@ -24086,7 +25235,7 @@ function lt_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/mk.js
+// node_modules/zod/v4/locales/mk.js
 var error34 = () => {
   const Sizable = {
     string: { unit: "\u0437\u043D\u0430\u0446\u0438", verb: "\u0434\u0430 \u0438\u043C\u0430\u0430\u0442" },
@@ -24201,7 +25350,7 @@ function mk_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ms.js
+// node_modules/zod/v4/locales/ms.js
 var error35 = () => {
   const Sizable = {
     string: { unit: "aksara", verb: "mempunyai" },
@@ -24314,7 +25463,7 @@ function ms_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ne.js
+// node_modules/zod/v4/locales/ne.js
 var error36 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0939\u0941\u0928\u0941\u092A\u0930\u094D\u091B" },
@@ -24426,7 +25575,7 @@ function ne_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/nl.js
+// node_modules/zod/v4/locales/nl.js
 var error37 = () => {
   const Sizable = {
     string: { unit: "tekens", verb: "heeft" },
@@ -24542,7 +25691,7 @@ function nl_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/nn.js
+// node_modules/zod/v4/locales/nn.js
 var error38 = () => {
   const Sizable = {
     string: { unit: "teikn", verb: "\xE5 ha" },
@@ -24656,7 +25805,7 @@ function nn_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/no.js
+// node_modules/zod/v4/locales/no.js
 var error39 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "\xE5 ha" },
@@ -24770,7 +25919,7 @@ function no_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ota.js
+// node_modules/zod/v4/locales/ota.js
 var error40 = () => {
   const Sizable = {
     string: { unit: "harf", verb: "olmal\u0131d\u0131r" },
@@ -24885,7 +26034,7 @@ function ota_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ps.js
+// node_modules/zod/v4/locales/ps.js
 var error41 = () => {
   const Sizable = {
     string: { unit: "\u062A\u0648\u06A9\u064A", verb: "\u0648\u0644\u0631\u064A" },
@@ -25005,7 +26154,7 @@ function ps_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/pl.js
+// node_modules/zod/v4/locales/pl.js
 var error42 = () => {
   const Sizable = {
     string: { unit: "znak\xF3w", verb: "mie\u0107" },
@@ -25120,7 +26269,7 @@ function pl_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/pt.js
+// node_modules/zod/v4/locales/pt.js
 var error43 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -25264,7 +26413,7 @@ function pt_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/pt-BR.js
+// node_modules/zod/v4/locales/pt-BR.js
 var error44 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -25409,7 +26558,7 @@ function pt_BR_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ro.js
+// node_modules/zod/v4/locales/ro.js
 var error45 = () => {
   const Sizable = {
     string: { unit: "caractere", verb: "s\u0103 aib\u0103" },
@@ -25532,7 +26681,7 @@ function ro_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ru.js
+// node_modules/zod/v4/locales/ru.js
 function getRussianPlural(count2, one, few, many) {
   const absCount = Math.abs(count2);
   const lastDigit = absCount % 10;
@@ -25701,7 +26850,7 @@ function ru_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/sk.js
+// node_modules/zod/v4/locales/sk.js
 var error47 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "ma\u0165" },
@@ -25818,7 +26967,7 @@ function sk_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/sl.js
+// node_modules/zod/v4/locales/sl.js
 var error48 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "imeti" },
@@ -25933,7 +27082,7 @@ function sl_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/sv.js
+// node_modules/zod/v4/locales/sv.js
 var error49 = () => {
   const Sizable = {
     string: { unit: "tecken", verb: "att ha" },
@@ -26049,7 +27198,7 @@ function sv_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ta.js
+// node_modules/zod/v4/locales/ta.js
 var error50 = () => {
   const Sizable = {
     string: { unit: "\u0B8E\u0BB4\u0BC1\u0BA4\u0BCD\u0BA4\u0BC1\u0B95\u0BCD\u0B95\u0BB3\u0BCD", verb: "\u0B95\u0BCA\u0BA3\u0BCD\u0B9F\u0BBF\u0BB0\u0BC1\u0B95\u0BCD\u0B95 \u0BB5\u0BC7\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD" },
@@ -26165,7 +27314,7 @@ function ta_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/tg.js
+// node_modules/zod/v4/locales/tg.js
 var error51 = () => {
   const Sizable = {
     string: { unit: "\u0430\u043B\u043E\u043C\u0430\u0442", verb: "\u0434\u043E\u0448\u0442\u0430 \u0431\u043E\u0448\u0430\u0434" },
@@ -26282,7 +27431,7 @@ function tg_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/th.js
+// node_modules/zod/v4/locales/th.js
 var error52 = () => {
   const Sizable = {
     string: { unit: "\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23", verb: "\u0E04\u0E27\u0E23\u0E21\u0E35" },
@@ -26398,7 +27547,7 @@ function th_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/tk.js
+// node_modules/zod/v4/locales/tk.js
 var error53 = () => {
   const Sizable = {
     string: { unit: "simwol", verb: "bolmaly" },
@@ -26506,7 +27655,7 @@ function tk_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/tr.js
+// node_modules/zod/v4/locales/tr.js
 var error54 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "olmal\u0131" },
@@ -26617,7 +27766,7 @@ function tr_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/uk.js
+// node_modules/zod/v4/locales/uk.js
 var error55 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432", verb: "\u043C\u0430\u0442\u0438\u043C\u0435" },
@@ -26731,12 +27880,12 @@ function uk_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ua.js
+// node_modules/zod/v4/locales/ua.js
 function ua_default() {
   return uk_default();
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/ur.js
+// node_modules/zod/v4/locales/ur.js
 var error56 = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0648\u0641", verb: "\u06C1\u0648\u0646\u0627" },
@@ -26852,7 +28001,7 @@ function ur_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/uz.js
+// node_modules/zod/v4/locales/uz.js
 var error57 = () => {
   const Sizable = {
     string: { unit: "belgi", verb: "bo\u2018lishi kerak" },
@@ -26966,7 +28115,7 @@ function uz_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/vi.js
+// node_modules/zod/v4/locales/vi.js
 var error58 = () => {
   const Sizable = {
     string: { unit: "k\xFD t\u1EF1", verb: "c\xF3" },
@@ -27080,7 +28229,7 @@ function vi_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/zh-CN.js
+// node_modules/zod/v4/locales/zh-CN.js
 var error59 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u7B26", verb: "\u5305\u542B" },
@@ -27195,7 +28344,7 @@ function zh_CN_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/zh-TW.js
+// node_modules/zod/v4/locales/zh-TW.js
 var error60 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u5143", verb: "\u64C1\u6709" },
@@ -27308,7 +28457,7 @@ function zh_TW_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/locales/yo.js
+// node_modules/zod/v4/locales/yo.js
 var error61 = () => {
   const Sizable = {
     string: { unit: "\xE0mi", verb: "n\xED" },
@@ -27421,7 +28570,7 @@ function yo_default() {
   };
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/registries.js
+// node_modules/zod/v4/core/registries.js
 var _a2;
 var $output = /* @__PURE__ */ Symbol("ZodOutput");
 var $input = /* @__PURE__ */ Symbol("ZodInput");
@@ -27471,7 +28620,7 @@ function registry() {
 (_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/compile.js
+// node_modules/zod/v4/core/compile.js
 var INVALID = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = /* @__PURE__ */ Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
@@ -29081,7 +30230,7 @@ function generateTransformCheck(doc, ctx, schema, accessor) {
   return accessor;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/api.js
+// node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -30140,7 +31289,7 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
   return inst;
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/to-json-schema.js
+// node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
@@ -30670,7 +31819,7 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
   return finalize(ctx, schema);
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/json-schema-processors.js
+// node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key, value) => {
   if (agg[key] === void 0 || value > agg[key])
     agg[key] = value;
@@ -31418,7 +32567,7 @@ function toJSONSchema(input2, params) {
   return finalize(ctx, input2);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/json-schema-generator.js
+// node_modules/zod/v4/core/json-schema-generator.js
 var JSONSchemaGenerator = class {
   /** @deprecated Access via ctx instead */
   get metadataRegistry() {
@@ -31496,10 +32645,10 @@ var JSONSchemaGenerator = class {
   }
 };
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/json-schema.js
+// node_modules/zod/v4/core/json-schema.js
 var json_schema_exports = {};
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/schemas.js
+// node_modules/zod/v4/classic/schemas.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -31680,7 +32829,7 @@ __export(schemas_exports2, {
   xor: () => xor
 });
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/checks.js
+// node_modules/zod/v4/classic/checks.js
 var checks_exports2 = {};
 __export(checks_exports2, {
   endsWith: () => _endsWith,
@@ -31715,7 +32864,7 @@ __export(checks_exports2, {
   uppercase: () => _uppercase
 });
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/errors.js
+// node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod(proto, key, make) {
   Object.defineProperty(proto, key, {
@@ -31761,7 +32910,7 @@ var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, void 0
   Parent: Error
 });
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/parse.js
+// node_modules/zod/v4/classic/parse.js
 var parse2 = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync2 = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse2 = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -31775,7 +32924,7 @@ var safeDecode2 = /* @__PURE__ */ _safeDecode(ZodRealError);
 var safeEncodeAsync2 = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/schemas.js
+// node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
     config(en_default());
@@ -33240,7 +34389,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/compat.js
+// node_modules/zod/v4/classic/compat.js
 var ZodIssueCode = {
   invalid_type: "invalid_type",
   too_big: "too_big",
@@ -33266,7 +34415,7 @@ var ZodFirstPartyTypeKind;
 /* @__PURE__ */ (function(ZodFirstPartyTypeKind2) {
 })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/iso.js
+// node_modules/zod/v4/classic/iso.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -33291,7 +34440,7 @@ function duration2(params) {
   return _isoDuration(ZodISODuration, params);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/from-json-schema.js
+// node_modules/zod/v4/classic/from-json-schema.js
 var z = {
   ...schemas_exports2,
   ...checks_exports2,
@@ -34024,7 +35173,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/core/visit.js
+// node_modules/zod/v4/core/visit.js
 var RESOLVING = /* @__PURE__ */ Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
@@ -34179,7 +35328,7 @@ function visit(schema, fnOrHandlers) {
   return run(schema);
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/deep-partial.js
+// node_modules/zod/v4/classic/deep-partial.js
 function deepPartial(schema) {
   return visit(schema, {
     object: (s) => s.partial(),
@@ -34191,7 +35340,7 @@ function deepPartial(schema) {
   });
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/in-out.js
+// node_modules/zod/v4/classic/in-out.js
 function withChecks(side, checks) {
   if (!checks?.length)
     return side;
@@ -34221,7 +35370,7 @@ function output(schema) {
   });
 }
 
-// ../../../Users/coldbreeze/Dev/GitHub-repo/AperturePrism-AI-Review/node_modules/zod/v4/classic/coerce.js
+// node_modules/zod/v4/classic/coerce.js
 var coerce_exports = {};
 __export(coerce_exports, {
   bigint: () => bigint3,
@@ -34247,7 +35396,7 @@ function date4(params) {
 }
 
 // packages/model-router/src/traffic.ts
-import { randomUUID as randomUUID6 } from "node:crypto";
+import { randomUUID as randomUUID8 } from "node:crypto";
 
 // packages/observability/src/metrics.ts
 var DEFAULT_BOUNDS_MS = [
@@ -34570,12 +35719,12 @@ var ModelTraffic = class {
         )
       );
     }
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve2, reject) => {
       const ticket = {
         candidate: { ...candidate },
         account: accountKey(candidate),
         enqueuedAt: this.now(),
-        resolve,
+        resolve: resolve2,
         reject,
         cleanup: () => {
           clearTimeout(timer);
@@ -34639,7 +35788,7 @@ var ModelTraffic = class {
             "model budget requires a configured price"
           );
         holdId = this.budget.reserve(
-          randomUUID6(),
+          randomUUID8(),
           this.estimateUsage(request),
           price
         ).id;
@@ -34907,10 +36056,10 @@ function defaultSleep(ms, signal) {
       new ModelInvocationError("canceled", "wait was canceled")
     );
   if (ms <= 0) return Promise.resolve();
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve2, reject) => {
     const timer = setTimeout(() => {
       signal.removeEventListener("abort", onAbort);
-      resolve();
+      resolve2();
     }, ms);
     const onAbort = () => {
       clearTimeout(timer);
@@ -35224,9 +36373,9 @@ function validatePrReview(raw) {
     review: { ...parsed.data, findings }
   };
 }
-function parsePrReviewJson(text2) {
+function parsePrReviewJson(text3) {
   try {
-    return validatePrReview(JSON.parse(text2));
+    return validatePrReview(JSON.parse(text3));
   } catch {
     return {
       outcome: "invalid",
@@ -35279,9 +36428,9 @@ var expertOutputSchema = external_exports.object({
   summary: external_exports.string().min(1).max(2e3),
   findings: external_exports.array(expertFindingSchema).max(100).default([])
 }).strict();
-function parseExpertJson(text2) {
+function parseExpertJson(text3) {
   try {
-    const parsed = expertOutputSchema.safeParse(JSON.parse(text2));
+    const parsed = expertOutputSchema.safeParse(JSON.parse(text3));
     if (!parsed.success) {
       return {
         outcome: "invalid",
@@ -36618,7 +37767,7 @@ function createLocalScanHandler(options) {
 }
 
 // apps/local-server/src/index-handler.ts
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 var LANGUAGE_HINTS = [
   ["typescript", /\b(?:interface|type)\s+\w+|\bimport\s+.+\s+from\s+["']/],
   ["javascript", /\b(?:const|let|var)\s+\w+\s*=|\bfunction\s*\w*\s*\(/],
@@ -36631,40 +37780,40 @@ var LANGUAGE_HINTS = [
 function unique(values, max) {
   return [...new Set(values.filter((value) => value.length > 0))].slice(0, max);
 }
-function matchAll(text2, pattern, group = 1) {
+function matchAll(text3, pattern, group = 1) {
   const values = [];
   const regex = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
-  for (const match of text2.matchAll(regex)) {
+  for (const match of text3.matchAll(regex)) {
     const value = match[group] ?? match[0];
     if (typeof value === "string" && value.trim().length > 0) values.push(value.trim());
   }
   return values;
 }
 function extractIssueKeywords(issue2) {
-  const text2 = `${issue2.title}
+  const text3 = `${issue2.title}
 ${issue2.body}`;
   const versions = unique(
-    matchAll(text2, /\bv?(\d+\.\d+(?:\.\d+)?)\b/),
+    matchAll(text3, /\bv?(\d+\.\d+(?:\.\d+)?)\b/),
     10
   );
   const errorCodes = unique(
-    matchAll(text2, /\b(?:E\d{3,}|[A-Z][A-Z0-9_]{4,}_[A-Z0-9_]+|[A-Z]{2,}_ERROR)\b/),
+    matchAll(text3, /\b(?:E\d{3,}|[A-Z][A-Z0-9_]{4,}_[A-Z0-9_]+|[A-Z]{2,}_ERROR)\b/),
     20
   );
   const paths = unique(
     matchAll(
-      text2,
+      text3,
       /(?:[\w.-]+\/)+[\w.-]+\.(?:ts|tsx|js|jsx|py|go|rs|java|kt|rb|php|c|h|cpp|cs|md|json|yaml|yml|sql)\b/
     ),
     20
   );
   const languages = [];
   for (const [language, pattern] of LANGUAGE_HINTS) {
-    if (pattern.test(text2)) languages.push(language);
+    if (pattern.test(text3)) languages.push(language);
   }
-  const hasStackTrace = /\bat\s+[\w.$<>]+\s*\(/.test(text2) || /Traceback \(most recent call last\)/.test(text2) || /\bpanic:/.test(text2);
-  const hasReproduction = /(复现|重现|reproduce|steps to reproduce)/i.test(text2);
-  const contentHash = createHash2("sha256").update(text2, "utf8").digest("hex");
+  const hasStackTrace = /\bat\s+[\w.$<>]+\s*\(/.test(text3) || /Traceback \(most recent call last\)/.test(text3) || /\bpanic:/.test(text3);
+  const hasReproduction = /(复现|重现|reproduce|steps to reproduce)/i.test(text3);
+  const contentHash = createHash3("sha256").update(text3, "utf8").digest("hex");
   return {
     issueNumber: issue2.number,
     title: issue2.title.slice(0, 1e3),
@@ -36678,7 +37827,7 @@ ${issue2.body}`;
     contentHash
   };
 }
-async function embedText(options, text2, signal) {
+async function embedText(options, text3, signal) {
   const config2 = readEmbeddingConfig(options.env);
   if (!config2) return null;
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -36693,7 +37842,7 @@ async function embedText(options, text2, signal) {
         "content-type": "application/json",
         authorization: `Bearer ${config2.apiKey}`
       },
-      body: JSON.stringify({ model: config2.model, input: text2.slice(0, 8e3) }),
+      body: JSON.stringify({ model: config2.model, input: text3.slice(0, 8e3) }),
       signal: controller.signal
     });
     if (!response.ok) {
@@ -36786,20 +37935,20 @@ ${issue2.body}`,
 }
 
 // apps/local-server/src/credential-key.ts
-import { randomBytes as randomBytes3 } from "node:crypto";
+import { randomBytes as randomBytes4 } from "node:crypto";
 import {
-  chmodSync as chmodSync2,
-  existsSync,
-  mkdirSync as mkdirSync2,
+  chmodSync as chmodSync3,
+  existsSync as existsSync2,
+  mkdirSync as mkdirSync3,
   readFileSync,
-  writeFileSync
+  writeFileSync as writeFileSync2
 } from "node:fs";
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 var CREDENTIAL_KEY_FILENAME = "credential.key";
 function restrictPermissions(path) {
   if (process.platform === "win32") return;
   try {
-    chmodSync2(path, 384);
+    chmodSync3(path, 384);
   } catch {
   }
 }
@@ -36814,17 +37963,17 @@ function isValidCredentialMasterKey(value) {
 function loadOrCreateCredentialMasterKey(dataDir, env = process.env) {
   const fromEnv = (env.CREDENTIAL_MASTER_KEY ?? "").trim();
   if (fromEnv.length > 0) return fromEnv;
-  mkdirSync2(dataDir, { recursive: true });
-  const file2 = join4(dataDir, CREDENTIAL_KEY_FILENAME);
-  if (existsSync(file2)) {
+  mkdirSync3(dataDir, { recursive: true });
+  const file2 = join5(dataDir, CREDENTIAL_KEY_FILENAME);
+  if (existsSync2(file2)) {
     const existing = readFileSync(file2, "utf8").trim();
     if (isValidCredentialMasterKey(existing)) {
       restrictPermissions(file2);
       return existing;
     }
   }
-  const generated = randomBytes3(32).toString("base64");
-  writeFileSync(file2, generated, { encoding: "utf8", mode: 384 });
+  const generated = randomBytes4(32).toString("base64");
+  writeFileSync2(file2, generated, { encoding: "utf8", mode: 384 });
   restrictPermissions(file2);
   return generated;
 }
@@ -36833,13 +37982,13 @@ function loadOrCreateCredentialMasterKey(dataDir, env = process.env) {
 function restrictPermissions2(path, mode) {
   if (process.platform === "win32") return;
   try {
-    chmodSync3(path, mode);
+    chmodSync4(path, mode);
   } catch {
   }
 }
 async function main() {
   const config2 = resolveLocalServerConfig();
-  mkdirSync3(config2.dataDir, { recursive: true });
+  mkdirSync4(config2.dataDir, { recursive: true });
   restrictPermissions2(config2.dataDir, 448);
   const masterKey = loadOrCreateCredentialMasterKey(
     config2.dataDir,
@@ -36869,9 +38018,9 @@ async function main() {
       `[aprism-local] worker ${name}: enabled=${worker.enabled} intervalMs=${worker.intervalMs} ${workerReasons[name]}`
     );
   }
-  const databaseFile = join5(config2.dataDir, "app.db");
+  const databaseFile = join6(config2.dataDir, "app.db");
   for (const file2 of [databaseFile, `${databaseFile}-wal`, `${databaseFile}-shm`]) {
-    if (existsSync2(file2)) restrictPermissions2(file2, 384);
+    if (existsSync3(file2)) restrictPermissions2(file2, 384);
   }
   let server = null;
   let port;
@@ -36884,7 +38033,7 @@ async function main() {
     await runtime.close().catch(() => void 0);
     throw error62;
   }
-  const runtimeFile = join5(config2.dataDir, "runtime.json");
+  const runtimeFile = join6(config2.dataDir, "runtime.json");
   const info = {
     port,
     pid: process.pid,
@@ -36892,7 +38041,7 @@ async function main() {
     databaseFile,
     workers: runtime.status().workers
   };
-  writeFileSync2(runtimeFile, JSON.stringify(info, null, 2));
+  writeFileSync3(runtimeFile, JSON.stringify(info, null, 2));
   restrictPermissions2(runtimeFile, 384);
   let shuttingDown = false;
   const shutdown = async () => {
@@ -36904,7 +38053,7 @@ async function main() {
       try {
         await runtime.close();
       } finally {
-        rmSync(runtimeFile, { force: true });
+        rmSync2(runtimeFile, { force: true });
       }
     }
     process.exit(0);

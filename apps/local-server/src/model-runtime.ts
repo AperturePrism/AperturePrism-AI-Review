@@ -16,6 +16,7 @@ import {
   setSetting,
 } from "./local-store.js";
 import { LocalApiError } from "./api-error.js";
+import { recordAudit } from "./audit-api.js";
 
 export type ModelRuntime = {
   configured: boolean;
@@ -69,6 +70,7 @@ export async function saveGithubPat(
   db: SqliteDatabase,
   env: NodeJS.ProcessEnv,
   rawPat: unknown,
+  actor = "local",
 ): Promise<void> {
   const pat = typeof rawPat === "string" ? rawPat.trim() : "";
   if (pat.length === 0) {
@@ -83,6 +85,13 @@ export async function saveGithubPat(
   }
   const sealed = createCredentialCipher(masterKey).seal(pat);
   await setSetting(db, GITHUB_PAT_SETTING_KEY, sealed);
+  // 只留「PAT 已更新」，明文/密文都不进审计。
+  await recordAudit(db, {
+    actor,
+    action: "github.pat.save",
+    target: GITHUB_PAT_SETTING_KEY,
+    detail: { configured: true },
+  });
 }
 
 export type EmbeddingConfig = {

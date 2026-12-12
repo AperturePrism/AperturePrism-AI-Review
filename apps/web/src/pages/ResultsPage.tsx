@@ -16,7 +16,7 @@ import {
   type ResultList,
   type SubjectResult,
 } from "../lib/api";
-import { ChevronDownIcon, ChevronRightIcon, RefreshIcon, SearchIcon, XCircleIcon } from "../components/icons";
+import { ChevronDownIcon, ChevronRightIcon, DownloadIcon, RefreshIcon, SearchIcon, XCircleIcon } from "../components/icons";
 import { Empty, ErrorPanel, JsonBlock, LoadingRows, fmtTime, shortText } from "../components/ui";
 import { explainUnknown } from "../lib/errors";
 import {
@@ -25,6 +25,9 @@ import {
 } from "../lib/labels";
 import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
 import { useToast } from "../components/Toast";
+import { isLocalRuntime } from "../lib/api-base";
+import { authHeaders, notifyUnauthorized } from "../lib/auth";
+import { attachmentFileName, saveBlob } from "../lib/api/download";
 
 type NormResult = {
   root: Record<string, unknown>;
@@ -350,7 +353,41 @@ function ResultCard({
   const norm = normalizeResult(item.result);
   const [open, setOpen] = useState(false);
   const [revoking, setRevoking] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const toast = useToast();
+  const localMode = isLocalRuntime();
+
+  // 本地模式才有按主体导出：/results/pr/<number>/sarif（文件名 owner-repo-pr-number）。
+  const exportSarif = async () => {
+    setExporting(true);
+    try {
+      const response = await fetch(
+        `/results/${item.subjectType}/${item.subjectNumber}/sarif`,
+        { headers: { accept: "application/sarif+json", ...authHeaders() } },
+      );
+      if (response.status === 401) {
+        notifyUnauthorized();
+        throw new Error("unauthorized");
+      }
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as {
+          reason?: string;
+          detail?: string;
+        };
+        throw new Error(body.detail ?? body.reason ?? `导出失败（${response.status}）`);
+      }
+      const fallback = `${item.repositoryFullName.replace("/", "-")}-pr-${item.subjectNumber}.sarif.json`;
+      saveBlob(
+        await response.blob(),
+        attachmentFileName(response.headers.get("content-disposition"), fallback),
+      );
+      toast.success(`已导出 SARIF：${fallback}`);
+    } catch (err) {
+      toast.error(`导出 SARIF 失败：${err instanceof Error ? err.message : err}`);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const revoke = async () => {
     const what = item.subjectType === "pr" ? "该 PR 的 AI 审查" : "该 Issue 的分析结果";
@@ -401,6 +438,18 @@ function ResultCard({
         >
           GitHub ↗
         </a>
+        {localMode && item.subjectType === "pr" ? (
+          <button
+            className="btn btn-ghost"
+            style={{ padding: "4px 10px" }}
+            onClick={() => void exportSarif()}
+            disabled={exporting}
+            aria-label="导出该 PR 的 SARIF"
+          >
+            <DownloadIcon size={14} />
+            {exporting ? "导出中…" : "SARIF"}
+          </button>
+        ) : null}
         <button
           className="btn btn-ghost"
           style={{ padding: "4px 10px" }}

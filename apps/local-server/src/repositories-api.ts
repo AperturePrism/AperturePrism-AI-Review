@@ -19,6 +19,7 @@ import {
   subjectResults,
 } from "@apertureprism/database/sqlite/schema";
 import { LocalApiError } from "./api-error.js";
+import { recordAudit } from "./audit-api.js";
 import {
   ensureRepository,
   findRepositoryById,
@@ -163,6 +164,7 @@ export async function listRepositoriesOverview(
 export async function addRepository(
   db: SqliteDatabase,
   body: Record<string, unknown>,
+  actor = "local",
 ): Promise<{
   status: "ok";
   created: boolean;
@@ -189,6 +191,12 @@ export async function addRepository(
     throw new LocalApiError(400, "fullName must be owner/repo");
   }
   await upsertScanEnabled(db, repository.id, enabled);
+  await recordAudit(db, {
+    actor,
+    action: "repository.add",
+    target: `${repository.owner}/${repository.name}`,
+    detail: { created: existing === null, scanEnabled: enabled },
+  });
 
   return {
     status: "ok",
@@ -208,6 +216,7 @@ export async function setRepositoryEnabled(
   db: SqliteDatabase,
   repositoryId: string,
   body: Record<string, unknown>,
+  actor = "local",
 ): Promise<{ status: "ok"; repositoryId: string; enabled: boolean }> {
   if (typeof body.enabled !== "boolean") {
     throw new LocalApiError(400, "invalid_enabled");
@@ -217,6 +226,12 @@ export async function setRepositoryEnabled(
     throw new LocalApiError(404, "repository_not_found");
   }
   await upsertScanEnabled(db, repository.id, body.enabled);
+  await recordAudit(db, {
+    actor,
+    action: "repository.update",
+    target: `${repository.owner}/${repository.name}`,
+    detail: { enabled: body.enabled },
+  });
   return { status: "ok", repositoryId: repository.id, enabled: body.enabled };
 }
 

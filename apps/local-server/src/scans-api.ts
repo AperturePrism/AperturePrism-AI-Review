@@ -17,6 +17,7 @@ import {
   systemSettings,
 } from "@apertureprism/database/sqlite/schema";
 import { LocalApiError } from "./api-error.js";
+import { recordAudit } from "./audit-api.js";
 import { getSetting } from "./local-store.js";
 
 const SCAN_ENABLED_KEY = "scan_enabled";
@@ -121,6 +122,7 @@ export async function getScansConfig(db: SqliteDatabase): Promise<{
 export async function updateScansConfig(
   db: SqliteDatabase,
   body: Record<string, unknown>,
+  actor = "local",
 ): Promise<{ status: "ok"; enabled: boolean } | { status: "ok"; repositoryId: string }> {
   const repositoryId =
     typeof body.repositoryId === "string" ? body.repositoryId.trim() : "";
@@ -136,6 +138,12 @@ export async function updateScansConfig(
         target: systemSettings.key,
         set: { value: String(body.enabled), updatedAt: new Date() },
       });
+    await recordAudit(db, {
+      actor,
+      action: "scans.config",
+      target: "global",
+      detail: { enabled: body.enabled },
+    });
     return { status: "ok", enabled: body.enabled };
   }
 
@@ -183,6 +191,17 @@ export async function updateScansConfig(
         updatedAt: now,
       },
     });
+  await recordAudit(db, {
+    actor,
+    action: "scans.config",
+    target: repositoryId,
+    detail: {
+      enabled: values.enabled,
+      intervalMinutes: values.intervalMinutes,
+      maxIssues: values.maxIssues,
+      maxPrs: values.maxPrs,
+    },
+  });
   return { status: "ok", repositoryId };
 }
 

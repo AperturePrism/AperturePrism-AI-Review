@@ -55,6 +55,20 @@ import {
   updateScansConfig,
 } from "./scans-api.js";
 import { listLogs } from "./logs-api.js";
+import { listAuditLogs } from "./audit-api.js";
+import {
+  createBackup,
+  deleteBackup,
+  importBackup,
+  listBackups,
+  resolveBackupFile,
+  type BackupContext,
+} from "./backup-api.js";
+import {
+  exportSarif,
+  exportSubjectSarif,
+  parseSarifQuery,
+} from "./exports-api.js";
 import { createAccountService, type AccountService, type LocalAccount } from "./accounts.js";
 import {
   listSettings,
@@ -143,30 +157,35 @@ export interface LocalRuntime {
   runWorkerOnce(name: WorkerName): Promise<boolean>;
   /** HTTP 接口使用的任务读写能力。 */
   database(): RuntimeHandlerDeps;
-  enqueueManualTask(input: ManualTaskInput): Promise<ManualTaskResult>;
+  enqueueManualTask(input: ManualTaskInput, actor?: string): Promise<ManualTaskResult>;
   listTasks(
     query: TaskListQuery,
   ): Promise<{ items: unknown[]; nextOffset?: number }>;
   getTaskDetail(taskId: string): Promise<unknown>;
   integrationsStatus(): Promise<IntegrationStatus>;
-  saveGithubPat(body: Record<string, unknown>): Promise<unknown>;
+  saveGithubPat(
+    body: Record<string, unknown>,
+    actor?: string,
+  ): Promise<unknown>;
   listResults(searchParams: URLSearchParams): Promise<unknown>;
   listSubjectResults(type: string, number: string): Promise<unknown>;
   listRepositories(): Promise<unknown>;
-  addRepository(body: Record<string, unknown>): Promise<unknown>;
+  addRepository(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   setRepositoryEnabled(
     repositoryId: string,
     body: Record<string, unknown>,
+    actor?: string,
   ): Promise<unknown>;
   listProviders(): Promise<unknown>;
-  saveProvider(body: Record<string, unknown>): Promise<unknown>;
-  deleteProvider(body: Record<string, unknown>): Promise<unknown>;
+  saveProvider(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  deleteProvider(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   getScansConfig(): Promise<unknown>;
-  updateScansConfig(body: Record<string, unknown>): Promise<unknown>;
+  updateScansConfig(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   listScanRuns(searchParams: URLSearchParams): Promise<unknown>;
   listLogs(searchParams: URLSearchParams): Promise<unknown>;
+  listAuditLogs(searchParams: URLSearchParams): Promise<unknown>;
   listSettings(): Promise<unknown>;
-  saveSetting(body: Record<string, unknown>): Promise<unknown>;
+  saveSetting(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   startGithubLogin(): Promise<unknown>;
   pollGithubLogin(body: Record<string, unknown>): Promise<unknown>;
   authenticateSession(token: string): Promise<LocalAccount | null>;
@@ -176,8 +195,30 @@ export interface LocalRuntime {
   deleteUser(body: Record<string, unknown>): Promise<unknown>;
   getBotStatus(): Promise<unknown>;
   getBotConfig(): Promise<unknown>;
-  saveBotConfig(body: Record<string, unknown>): Promise<unknown>;
-  setBotEnabled(body: Record<string, unknown>): Promise<unknown>;
+  saveBotConfig(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  setBotEnabled(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  /** 数据库快照与恢复（<AP_DATA_DIR>/backups）。 */
+  createBackup(actor: string): Promise<unknown>;
+  listBackups(): Promise<unknown>;
+  getBackupFile(name: string): { path: string; name: string; size: number };
+  deleteBackup(name: string, actor: string): Promise<unknown>;
+  importBackup(input: {
+    contentType: string;
+    body: Buffer;
+    actor: string;
+  }): Promise<unknown>;
+  /** SARIF 导出：返回序列化正文与建议文件名。 */
+  exportSarif(searchParams: URLSearchParams): Promise<{
+    filename: string;
+    findings: number;
+    body: string;
+  }>;
+  /** 按主体（PR）导出 SARIF；Issue 结果没有行号，返回 400。 */
+  exportSubjectSarif(type: string, number: string): Promise<{
+    filename: string;
+    findings: number;
+    body: string;
+  }>;
 }
 
 interface WorkerState {
@@ -514,6 +555,23 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
   });
 
+  /** 备份需要的路径与句柄；Windows 恢复时要先释放连接才能替换 app.db。 */
+  const backupContext: BackupContext = {
+    dataDir: options.dataDir,
+    dbPath: databaseFile,
+    db: client.db,
+    raw: client.raw,
+    closeDatabase() {
+      if (!databaseReady) return;
+      databaseReady = false;
+      try {
+        client.close();
+      } catch {
+        // 已关闭：保持幂等，后续由 close() 跳过。
+      }
+    },
+  };
+
   const bot: LocalBotRuntime = createLocalBotRuntime({
     db: client.db,
     ...(options.env === undefined ? {} : { env: options.env }),
@@ -542,8 +600,8 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     database() {
       return { db: client.db, store };
     },
-    enqueueManualTask(input) {
-      return enqueueManualTask(apiOptions, input);
+    enqueueManualTask(input, actor) {
+      return enqueueManualTask(apiOptions, input, actor);
     },
     listTasks(query) {
       return listTasks(client.db, query);
@@ -554,11 +612,12 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     integrationsStatus() {
       return integrationStatus(client.db, options.env);
     },
-    saveGithubPat(body) {
+    saveGithubPat(body, actor) {
       return writeGithubPat(
         client.db,
         options.env ?? process.env,
         body.pat,
+        actor,
       );
     },
     listResults(searchParams) {
@@ -570,26 +629,26 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     listRepositories() {
       return listRepositoriesOverview(client.db, options.env);
     },
-    addRepository(body) {
-      return addRepository(client.db, body);
+    addRepository(body, actor) {
+      return addRepository(client.db, body, actor);
     },
-    setRepositoryEnabled(repositoryId, body) {
-      return setRepositoryEnabled(client.db, repositoryId, body);
+    setRepositoryEnabled(repositoryId, body, actor) {
+      return setRepositoryEnabled(client.db, repositoryId, body, actor);
     },
     listProviders() {
       return listProviders(client.db, options.env);
     },
-    saveProvider(body) {
-      return saveProvider(client.db, options.env ?? process.env, body);
+    saveProvider(body, actor) {
+      return saveProvider(client.db, options.env ?? process.env, body, actor);
     },
-    deleteProvider(body) {
-      return deleteProvider(client.db, body);
+    deleteProvider(body, actor) {
+      return deleteProvider(client.db, body, actor);
     },
     getScansConfig() {
       return getScansConfig(client.db);
     },
-    updateScansConfig(body) {
-      return updateScansConfig(client.db, body);
+    updateScansConfig(body, actor) {
+      return updateScansConfig(client.db, body, actor);
     },
     listScanRuns(searchParams) {
       return listScanRuns(client.db, searchParams);
@@ -597,11 +656,14 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     listLogs(searchParams) {
       return listLogs(client.db, searchParams);
     },
+    listAuditLogs(searchParams) {
+      return listAuditLogs(client.db, searchParams);
+    },
     listSettings() {
       return listSettings(client.db, options.env);
     },
-    saveSetting(body) {
-      return writeSetting(client.db, body);
+    saveSetting(body, actor) {
+      return writeSetting(client.db, body, actor);
     },
     startGithubLogin: () => accounts.startLogin(),
     pollGithubLogin: (body) => accounts.pollLogin(body),
@@ -616,11 +678,50 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     getBotConfig() {
       return bot.configView();
     },
-    saveBotConfig(body) {
-      return bot.saveConfig(body);
+    saveBotConfig(body, actor) {
+      return bot.saveConfig(body, actor);
     },
-    setBotEnabled(body) {
-      return bot.setEnabled(body);
+    setBotEnabled(body, actor) {
+      return bot.setEnabled(body, actor);
+    },
+    createBackup(actor) {
+      return createBackup(backupContext, { actor });
+    },
+    listBackups() {
+      return listBackups(backupContext);
+    },
+    getBackupFile(name) {
+      return resolveBackupFile(options.dataDir, name);
+    },
+    deleteBackup(name, actor) {
+      return deleteBackup(backupContext, { name, actor });
+    },
+    importBackup(input) {
+      return importBackup(backupContext, input);
+    },
+    async exportSarif(searchParams) {
+      const query = parseSarifQuery(searchParams);
+      const { filename, sarif, findings } = await exportSarif(
+        client.db,
+        query,
+      );
+      return {
+        filename,
+        findings,
+        body: `${JSON.stringify(sarif, null, 2)}\n`,
+      };
+    },
+    async exportSubjectSarif(type, number) {
+      const { filename, sarif, findings } = await exportSubjectSarif(
+        client.db,
+        type,
+        number,
+      );
+      return {
+        filename,
+        findings,
+        body: `${JSON.stringify(sarif, null, 2)}\n`,
+      };
     },
   };
 }

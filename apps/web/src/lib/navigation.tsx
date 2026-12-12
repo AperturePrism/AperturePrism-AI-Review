@@ -50,7 +50,7 @@ export const NAV: NavGroup[] = GROUPS.map(({ key, title }) => ({
 })).filter((group) => group.items.length > 0);
 
 /**
- * 本地单机模式已实现的页面。未列出的路由（系统配置、备份、记忆等）
+ * 本地单机模式已实现的页面。未列出的路由（系统配置、记忆等）
  * 依赖服务器端能力，导航中隐藏并渲染统一占位页。
  * 概览依赖 /summary 与 PostgreSQL/Redis 健康检查，本地模式暂不提供。
  */
@@ -65,6 +65,9 @@ export const LOCAL_MODE_PATHS: readonly string[] = [
   "/logs",
   "/local-settings",
   "/bot",
+  "/backup",
+  "/audit",
+  "/exports",
 ];
 
 /** 当前路由是否由本地服务实现（/tasks/:id 复用任务页）。 */
@@ -74,8 +77,16 @@ export function isLocalModePath(active: string): boolean {
   );
 }
 
-/** 仅本地模式可见、服务器模式必须隐藏的页面。 */
-const LOCAL_ONLY_PATHS = new Set(["/local-settings"]);
+/**
+ * 仅本地模式可见、服务器模式必须隐藏的页面。
+ * 备份/审计/导出在服务器模式分别由系统配置、安全、工作台承担。
+ */
+const LOCAL_ONLY_PATHS = new Set([
+  "/local-settings",
+  "/backup",
+  "/audit",
+  "/exports",
+]);
 
 /** 按运行模式过滤导航；服务器模式返回除本地专属页外的完整 NAV。 */
 export function navForMode(localMode: boolean): NavGroup[] {
