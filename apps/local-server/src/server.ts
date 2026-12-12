@@ -107,6 +107,14 @@ export interface LocalServerOptions {
 
 /** 只暴露本地服务需要的运行时能力，便于测试注入 stub。 */
 export interface LocalServerRuntime {
+  checkAppUpdate?: (
+    current: string,
+    includePrerelease: boolean,
+  ) => Promise<unknown>;
+  downloadAppUpdate?: (
+    version: string,
+    includePrerelease: boolean,
+  ) => Promise<unknown>;
   status(): RuntimeStatus;
   listEvents(input?: ListEventsInput): Promise<ListEventsResult>;
   enqueueManualTask?: (
@@ -803,6 +811,20 @@ export function createLocalServer(
         await handleManualTask(request, response, origin, account.login);
         return;
       }
+      if (pathname === "/app-update/download") {
+        const download = runtime?.downloadAppUpdate;
+        if (!download) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        const version = typeof body.version === "string" ? body.version : "";
+        await respondWithApi(response, origin, () =>
+          download(version, body.prerelease === true),
+        );
+        return;
+      }
       if (pathname === "/repositories") {
         const addRepository = runtime?.addRepository;
         if (!addRepository) {
@@ -1267,6 +1289,21 @@ export function createLocalServer(
         return;
       }
       await respondWithApi(response, origin, () => getBotConfig());
+      return;
+    }
+
+    if (pathname === "/app-update/check") {
+      const check = runtime?.checkAppUpdate;
+      if (!check) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () =>
+        check(
+          url.searchParams.get("current") ?? "",
+          url.searchParams.get("prerelease") === "true",
+        ),
+      );
       return;
     }
 

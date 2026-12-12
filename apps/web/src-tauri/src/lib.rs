@@ -6,6 +6,7 @@
 
 use tauri::Manager;
 
+mod apk_install;
 mod local_server;
 
 /// 前端通过 invoke 获取本地后端地址；端口取自实际启动的本地服务。
@@ -48,6 +49,22 @@ fn local_api_token(
     }
 }
 
+/// 把已下载的更新包交给系统安装器（覆盖安装）；仅 Android 可用。
+#[tauri::command]
+fn android_install_apk(app: tauri::AppHandle, file: String) -> Result<(), String> {
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let apk = apk_install::validate_apk_path(&data_dir, &file)?;
+    #[cfg(target_os = "android")]
+    {
+        apk_install::install(&apk)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = apk;
+        Err("apk install is only available on Android".to_string())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Android 上没有单实例插件，builder 无需可变。
@@ -62,7 +79,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .manage(local_server::LocalServerState::default())
-        .invoke_handler(tauri::generate_handler![local_api_base, local_api_token])
+        .invoke_handler(tauri::generate_handler![local_api_base, local_api_token, android_install_apk])
         .setup(|app| {
             // 开发环境（未经过安装包）需要运行时注册协议；安装包由打包器写入注册表。
             #[cfg(any(windows, target_os = "linux"))]

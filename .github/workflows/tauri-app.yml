@@ -189,7 +189,29 @@ jobs:
         working-directory: apps/web
         run: npm run app:android:init
 
-      # 注入 libnode.so、legacy jniLibs 打包与明文回环流量配置。
+      # 固定签名密钥（仓库 secrets：ANDROID_KEYSTORE_BASE64、ANDROID_KEYSTORE_PASSWORD、
+      # ANDROID_KEY_ALIAS，可选 ANDROID_KEY_PASSWORD）。没有它，每个版本的 APK 签名都不同，
+      # APP 内更新无法覆盖安装。
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::warning::未配置 ANDROID_KEYSTORE_* secrets，APK 使用临时 debug 密钥，APP 内更新无法覆盖安装"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/aprism.jks"
+          {
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/aprism.jks"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          } >> "$GITHUB_ENV"
+
+      # 注入 libnode.so、legacy jniLibs 打包、明文回环流量配置与应用内更新所需的权限。
       - name: Stage Node runtime into Android project
         run: node scripts/android-spike.mjs
 

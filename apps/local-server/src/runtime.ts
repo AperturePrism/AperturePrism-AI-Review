@@ -56,6 +56,11 @@ import {
   updateScansConfig,
 } from "./scans-api.js";
 import { listLogs } from "./logs-api.js";
+import {
+  checkAppUpdate,
+  downloadAppUpdate,
+  type AppUpdateCheck,
+} from "./app-update.js";
 import { listAuditLogs } from "./audit-api.js";
 import {
   createBackup,
@@ -155,6 +160,12 @@ export interface RuntimeStatus {
 }
 
 export interface LocalRuntime {
+  /** APP 自身更新：检查 GitHub Release 与下载 APK（Android）。 */
+  checkAppUpdate(current: string, includePrerelease: boolean): Promise<AppUpdateCheck>;
+  downloadAppUpdate(
+    version: string,
+    includePrerelease: boolean,
+  ): Promise<{ file: string; size: number; sha256: string; version: string }>;
   start(): void;
   close(): Promise<void>;
   status(): RuntimeStatus;
@@ -610,6 +621,10 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       : { reconnectMaxMs: options.bot.reconnectMaxMs }),
   });
 
+  const appFetch = (options.fetchImpl ?? fetch) as (
+    input: string,
+    init?: RequestInit,
+  ) => Promise<Response>;
   /** 自动化与工作台惰性初始化：没访问过就不会建立数据目录。 */
   let automationServices: LocalAutomationServices | null = null;
   const getAutomationServices = (): LocalAutomationServices =>
@@ -628,6 +643,12 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     }));
 
   return {
+    checkAppUpdate(current, includePrerelease) {
+      return checkAppUpdate(appFetch, current, includePrerelease);
+    },
+    downloadAppUpdate(version, includePrerelease) {
+      return downloadAppUpdate(appFetch, options.dataDir, version, includePrerelease);
+    },
     start,
     close,
     status,
