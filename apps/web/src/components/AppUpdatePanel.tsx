@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { fetchMe } from "../lib/api";
 import { checkAppUpdate, downloadAndInstall, type AppUpdateCheck } from "../lib/api/app-update";
 import { useToast } from "./Toast";
 import { RefreshIcon } from "./icons";
@@ -13,6 +14,13 @@ export function AppUpdatePanel() {
   const [prerelease, setPrerelease] = useState(() => __APP_VERSION__.includes("-"));
   const [busy, setBusy] = useState<"check" | "install" | null>(null);
   const [error, setError] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    fetchMe()
+      .then((me) => setIsAdmin(me ? me.isAdmin || me.authMethod === "bearer" : false))
+      .catch(() => setIsAdmin(false));
+  }, []);
 
   const check = async () => {
     setBusy("check");
@@ -42,6 +50,7 @@ export function AppUpdatePanel() {
   };
 
   const latest = result?.latest ?? null;
+  const shownVersion = latest ? latest.version.replace(/^app-/, "").replace(/^v/, "") : "";
   return (
     <section className="panel">
       <div className="panel-title">
@@ -54,7 +63,7 @@ export function AppUpdatePanel() {
       {result ? (
         <p className="state" style={{ margin: "0 0 8px" }}>
           {result.updateAvailable && latest
-            ? `发现新版本 ${latest.version}`
+            ? `发现新版本 ${shownVersion}`
             : latest
               ? "已是最新版本"
               : "没有找到可用的安装包"}
@@ -66,6 +75,7 @@ export function AppUpdatePanel() {
           <pre className="jsonbox" style={{ maxHeight: 200, marginTop: 8, whiteSpace: "pre-wrap" }}>{latest.notes}</pre>
         </details>
       ) : null}
+      {result?.updateAvailable && !isAdmin ? <p className="state">安装新版需要管理员权限。</p> : null}
       {error ? <p className="state state-error" role="alert">{error}</p> : null}
       <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, margin: "0 0 10px" }}>
         <input
@@ -81,7 +91,7 @@ export function AppUpdatePanel() {
           <RefreshIcon size={14} />
           {busy === "check" ? "检查中…" : "检查更新"}
         </button>
-        {result?.updateAvailable && latest ? (
+        {result?.updateAvailable && latest && isAdmin ? (
           <button className="btn btn-primary" onClick={() => void install()} disabled={busy !== null}>
             {busy === "install" ? "下载中…" : "下载并安装"}
           </button>
