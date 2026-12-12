@@ -1,6 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { pipeline } from "node:stream/promises";
 import type {
   ListEventsInput,
   ListEventsResult,
@@ -15,9 +17,10 @@ import type {
 } from "./tasks-api.js";
 import type { IntegrationStatus } from "./model-runtime.js";
 import type { LocalAccount } from "./accounts.js";
+import { LOCAL_SERVER_VERSION } from "./version.js";
 
 /** 健康检查里暴露的本地服务版本，与 APP 版本保持一致。 */
-const LOCAL_SERVER_VERSION = "1.3.0-beta.12";
+export { LOCAL_SERVER_VERSION };
 
 /** 配置端口被占用时最多向后尝试的端口数量。 */
 const MAX_PORT_ATTEMPTS = 10;
@@ -28,6 +31,8 @@ const EVENTS_POLL_MAX_LIMIT = 100;
 
 /** 新增写接口的请求体上限。 */
 const REQUEST_BODY_MAX_BYTES = 64 * 1024;
+/** 备份导入的请求体上限（数据库快照远大于普通 JSON）。 */
+const BACKUP_UPLOAD_MAX_BYTES = 64 * 1024 * 1024;
 const TASKS_LIST_DEFAULT_LIMIT = 50;
 const TASKS_LIST_MAX_LIMIT = 200;
 
@@ -48,9 +53,20 @@ const LOCAL_ACCOUNT: LocalAccount = {
 /** 登录前就要能访问的接口（仍受 Host 校验保护）。 */
 const PUBLIC_LOGIN_PATHS = new Set(["/auth/github/device", "/auth/github/poll"]);
 
+/** 自动化与工作台的写动作也走 POST，动作级权限由包内统一判断。 */
+function isDelegatedPath(pathname: string): boolean {
+  return (
+    pathname === "/api/automation" ||
+    pathname.startsWith("/api/automation/") ||
+    pathname === "/api/workbench" ||
+    pathname.startsWith("/api/workbench/")
+  );
+}
+
 /**
  * 角色权限：管理员不受限；成员可读取并手动触发任务；只读用户只能读取。
- * 用户管理只对管理员开放。
+ * 用户管理只对管理员开放。自动化/工作台把权限判断交给包内的动作表
+ * （读动作放行、写与审批仅管理员），这里只放行请求本身。
  */
 function roleAllows(
   account: LocalAccount,
@@ -61,6 +77,7 @@ function roleAllows(
   if (account.isAdmin) return true;
   if (pathname === "/users" || pathname.startsWith("/users/")) return false;
   if (method === "GET") return true;
+  if (method === "POST" && isDelegatedPath(pathname)) return true;
   return (
     !account.isReadOnly && method === "POST" && pathname === "/tasks/manual"
   );
@@ -92,30 +109,52 @@ export interface LocalServerOptions {
 export interface LocalServerRuntime {
   status(): RuntimeStatus;
   listEvents(input?: ListEventsInput): Promise<ListEventsResult>;
-  enqueueManualTask?: (input: ManualTaskInput) => Promise<ManualTaskResult>;
+  enqueueManualTask?: (
+    input: ManualTaskInput,
+    actor?: string,
+  ) => Promise<ManualTaskResult>;
   listTasks?: (
     query: TaskListQuery,
   ) => Promise<{ items: unknown[]; nextOffset?: number }>;
   getTaskDetail?: (taskId: string) => Promise<unknown>;
   integrationsStatus?: () => Promise<IntegrationStatus>;
-  saveGithubPat?: (body: Record<string, unknown>) => Promise<unknown>;
+  saveGithubPat?: (
+    body: Record<string, unknown>,
+    actor?: string,
+  ) => Promise<unknown>;
   listResults?: (searchParams: URLSearchParams) => Promise<unknown>;
   listSubjectResults?: (type: string, number: string) => Promise<unknown>;
   listRepositories?: () => Promise<unknown>;
-  addRepository?: (body: Record<string, unknown>) => Promise<unknown>;
+  addRepository?: (
+    body: Record<string, unknown>,
+    actor?: string,
+  ) => Promise<unknown>;
   setRepositoryEnabled?: (
     repositoryId: string,
     body: Record<string, unknown>,
+    actor?: string,
   ) => Promise<unknown>;
   listProviders?: () => Promise<unknown>;
-  saveProvider?: (body: Record<string, unknown>) => Promise<unknown>;
-  deleteProvider?: (body: Record<string, unknown>) => Promise<unknown>;
+  saveProvider?: (
+    body: Record<string, unknown>,
+    actor?: string,
+  ) => Promise<unknown>;
+  deleteProvider?: (
+    body: Record<string, unknown>,
+    actor?: string,
+  ) => Promise<unknown>;
   getScansConfig?: () => Promise<unknown>;
-  updateScansConfig?: (body: Record<string, unknown>) => Promise<unknown>;
+  updateScansConfig?: (
+    body: Record<string, unknown>,
+    actor?: string,
+  ) => Promise<unknown>;
   listScanRuns?: (searchParams: URLSearchParams) => Promise<unknown>;
   listLogs?: (searchParams: URLSearchParams) => Promise<unknown>;
   listSettings?: () => Promise<unknown>;
-  saveSetting?: (body: Record<string, unknown>) => Promise<unknown>;
+  saveSetting?: (
+    body: Record<string, unknown>,
+    actor?: string,
+  ) => Promise<unknown>;
   startGithubLogin?: () => Promise<unknown>;
   pollGithubLogin?: (body: Record<string, unknown>) => Promise<unknown>;
   authenticateSession?: (token: string) => Promise<LocalAccount | null>;
@@ -125,8 +164,54 @@ export interface LocalServerRuntime {
   deleteUser?: (body: Record<string, unknown>) => Promise<unknown>;
   getBotStatus?: () => Promise<unknown>;
   getBotConfig?: () => Promise<unknown>;
-  saveBotConfig?: (body: Record<string, unknown>) => Promise<unknown>;
-  setBotEnabled?: (body: Record<string, unknown>) => Promise<unknown>;
+  saveBotConfig?: (
+    body: Record<string, unknown>,
+    actor?: string,
+  ) => Promise<unknown>;
+  setBotEnabled?: (
+    body: Record<string, unknown>,
+    actor?: string,
+  ) => Promise<unknown>;
+  listAuditLogs?: (searchParams: URLSearchParams) => Promise<unknown>;
+  createBackup?: (actor: string) => Promise<unknown>;
+  listBackups?: () => Promise<unknown>;
+  getBackupFile?: (name: string) => {
+    path: string;
+    name: string;
+    size: number;
+  };
+  deleteBackup?: (name: string, actor: string) => Promise<unknown>;
+  importBackup?: (input: {
+    contentType: string;
+    body: Buffer;
+    actor: string;
+  }) => Promise<unknown>;
+  exportSarif?: (searchParams: URLSearchParams) => Promise<{
+    filename: string;
+    findings: number;
+    body: string;
+  }>;
+  exportSubjectSarif?: (
+    type: string,
+    number: string,
+    scope?: { repository?: string | null; revision?: string | null },
+  ) => Promise<{
+    filename: string;
+    findings: number;
+    body: string;
+  }>;
+  /** 审查自动化（/api/automation）：与服务器模式共用同一套 HTTP 与前端调用。 */
+  handleAutomation?: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    account: LocalAccount,
+  ) => Promise<boolean>;
+  /** 审查工作台（/api/workbench）：策略/基线/发现/报告。 */
+  handleWorkbench?: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    account: LocalAccount,
+  ) => Promise<boolean>;
 }
 
 class HttpRequestError extends Error {
@@ -349,6 +434,85 @@ export function createLocalServer(
     return parsed as Record<string, unknown>;
   }
 
+  /**
+   * 读取二进制请求体（备份导入）。先按 Content-Length 快速拒绝，
+   * 再逐块累计，避免超大上传把进程内存打满。
+   */
+  async function readBinaryBody(
+    request: IncomingMessage,
+    maxBytes: number,
+  ): Promise<Buffer> {
+    const declared = request.headers["content-length"];
+    if (typeof declared === "string" && /^\d+$/.test(declared.trim())) {
+      if (Number(declared.trim()) > maxBytes) {
+        request.resume();
+        throw new HttpRequestError(413, "payload_too_large");
+      }
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of request) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buffer.byteLength;
+      if (total > maxBytes) {
+        request.resume();
+        throw new HttpRequestError(413, "payload_too_large");
+      }
+      chunks.push(buffer);
+    }
+    return Buffer.concat(chunks);
+  }
+
+  /** 流式发送备份文件：不把整份数据库读进内存。 */
+  async function sendDownload(
+    response: ServerResponse,
+    origin: string | undefined,
+    file: { path: string; name: string; size: number },
+  ): Promise<void> {
+    const headers: Record<string, string> = {
+      "content-type": "application/octet-stream",
+      "content-length": String(file.size),
+      "content-disposition": `attachment; filename="${file.name}"`,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    };
+    if (origin) {
+      headers["access-control-allow-origin"] = origin;
+      headers["vary"] = "Origin";
+      // 跨源下载需要显式暴露文件名，WebUI 才能拿到 Content-Disposition。
+      headers["access-control-expose-headers"] = "content-disposition";
+    }
+    response.writeHead(200, headers);
+    try {
+      await pipeline(createReadStream(file.path), response);
+    } catch {
+      response.destroy();
+    }
+  }
+
+  /** 输出 SARIF 文档：下载名与发现数通过响应头暴露给 WebUI。 */
+  function sendSarif(
+    response: ServerResponse,
+    origin: string | undefined,
+    payload: { filename: string; findings: number; body: string },
+  ): void {
+    const headers: Record<string, string> = {
+      "content-type": "application/sarif+json; charset=utf-8",
+      "content-length": String(Buffer.byteLength(payload.body)),
+      "content-disposition": `attachment; filename="${payload.filename}"`,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "x-findings": String(payload.findings),
+    };
+    if (origin) {
+      headers["access-control-allow-origin"] = origin;
+      headers["vary"] = "Origin";
+      headers["access-control-expose-headers"] = "content-disposition, x-findings";
+    }
+    response.writeHead(200, headers);
+    response.end(payload.body);
+  }
+
   function parseTaskListQuery(
     searchParams: URLSearchParams,
   ): TaskListQuery {
@@ -450,6 +614,7 @@ export function createLocalServer(
     request: IncomingMessage,
     response: ServerResponse,
     origin: string | undefined,
+    actor: string,
   ): Promise<void> {
     if (!runtime?.enqueueManualTask) {
       sendError(response, 404, "not_found", origin);
@@ -492,12 +657,15 @@ export function createLocalServer(
     }
 
     try {
-      const result = await runtime.enqueueManualTask({
-        taskType,
-        number,
-        ...(repositoryFullName === undefined ? {} : { repositoryFullName }),
-        ...(repositoryId === undefined ? {} : { repositoryId }),
-      });
+      const result = await runtime.enqueueManualTask(
+        {
+          taskType,
+          number,
+          ...(repositoryFullName === undefined ? {} : { repositoryFullName }),
+          ...(repositoryId === undefined ? {} : { repositoryId }),
+        },
+        actor,
+      );
       sendJson(response, 200, { status: "ok", task: result }, origin);
     } catch (error) {
       if (error instanceof LocalTaskRequestError) {
@@ -572,7 +740,7 @@ export function createLocalServer(
       }
       response.writeHead(204, {
         "access-control-allow-origin": origin,
-        "access-control-allow-methods": "GET, POST, PUT, PATCH, OPTIONS",
+        "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
         "access-control-allow-headers": "authorization, content-type",
         "access-control-max-age": "600",
         vary: "Origin",
@@ -598,10 +766,41 @@ export function createLocalServer(
       sendError(response, 403, "forbidden", origin);
       return;
     }
+    // 备份含账号凭据哈希与审计日志，列表与下载同样仅管理员可用。
+    if (
+      (pathname === "/backup" || pathname.startsWith("/backup/")) &&
+      !account.isAdmin
+    ) {
+      sendError(response, 403, "forbidden", origin);
+      return;
+    }
+    // 审计日志只对管理员开放（与服务器端 GET /audit 一致）。
+    if (pathname === "/audit" && !account.isAdmin) {
+      sendError(response, 403, "forbidden", origin);
+      return;
+    }
+
+    // 自动化与工作台由 packages 里的 HTTP 处理器接管；身份只来自上面的登录结果。
+    if (isDelegatedPath(pathname)) {
+      const handler = pathname.startsWith("/api/automation")
+        ? runtime?.handleAutomation
+        : runtime?.handleWorkbench;
+      if (!handler) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      if (origin) {
+        response.setHeader("access-control-allow-origin", origin);
+        response.setHeader("vary", "Origin");
+      }
+      if (!(await handler(request, response, account)))
+        sendError(response, 404, "not_found", origin);
+      return;
+    }
 
     if (request.method === "POST") {
       if (pathname === "/tasks/manual") {
-        await handleManualTask(request, response, origin);
+        await handleManualTask(request, response, origin, account.login);
         return;
       }
       if (pathname === "/repositories") {
@@ -612,7 +811,9 @@ export function createLocalServer(
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => addRepository(body));
+        await respondWithApi(response, origin, () =>
+          addRepository(body, account.login),
+        );
         return;
       }
       if (pathname === "/providers") {
@@ -623,7 +824,9 @@ export function createLocalServer(
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => saveProvider(body));
+        await respondWithApi(response, origin, () =>
+          saveProvider(body, account.login),
+        );
         return;
       }
       if (pathname === "/providers/delete") {
@@ -634,7 +837,58 @@ export function createLocalServer(
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => deleteProvider(body));
+        await respondWithApi(response, origin, () =>
+          deleteProvider(body, account.login),
+        );
+        return;
+      }
+      if (pathname === "/backup") {
+        const createBackup = runtime?.createBackup;
+        if (!createBackup) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        await respondWithApi(response, origin, async () => {
+          const backup = (await createBackup(account.login)) as {
+            name?: string;
+            size?: number;
+            createdAt?: string;
+          };
+          // 平铺 file/size/createdAt 便于脚本消费，backup 保留给 WebUI。
+          return {
+            status: "ok",
+            file: backup.name,
+            size: backup.size,
+            createdAt: backup.createdAt,
+            backup,
+          };
+        });
+        return;
+      }
+      if (pathname === "/backup/import") {
+        const importBackup = runtime?.importBackup;
+        if (!importBackup) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        let body: Buffer;
+        try {
+          body = await readBinaryBody(request, BACKUP_UPLOAD_MAX_BYTES);
+        } catch (error) {
+          if (error instanceof HttpRequestError) {
+            sendError(response, error.status, error.reason, origin);
+            return;
+          }
+          throw error;
+        }
+        const contentType = request.headers["content-type"];
+        await respondWithApi(response, origin, () =>
+          importBackup({
+            contentType: typeof contentType === "string" ? contentType : "",
+            body,
+            actor: account.login,
+          }),
+        );
         return;
       }
       if (pathname === "/integrations/github") {
@@ -646,7 +900,7 @@ export function createLocalServer(
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
         await respondWithApi(response, origin, async () => {
-          await saveGithubPat(body);
+          await saveGithubPat(body, account.login);
           return { status: "ok", configured: true };
         });
         return;
@@ -697,7 +951,9 @@ export function createLocalServer(
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => setBotEnabled(body));
+        await respondWithApi(response, origin, () =>
+          setBotEnabled(body, account.login),
+        );
         return;
       }
       sendError(response, 404, "not_found", origin);
@@ -713,7 +969,9 @@ export function createLocalServer(
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => saveSetting(body));
+        await respondWithApi(response, origin, () =>
+          saveSetting(body, account.login),
+        );
         return;
       }
       if (pathname === "/scans/config") {
@@ -724,7 +982,9 @@ export function createLocalServer(
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => updateScansConfig(body));
+        await respondWithApi(response, origin, () =>
+          updateScansConfig(body, account.login),
+        );
         return;
       }
       if (pathname === "/bot/config") {
@@ -735,7 +995,9 @@ export function createLocalServer(
         }
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
-        await respondWithApi(response, origin, () => saveBotConfig(body));
+        await respondWithApi(response, origin, () =>
+          saveBotConfig(body, account.login),
+        );
         return;
       }
       sendError(response, 404, "not_found", origin);
@@ -764,7 +1026,36 @@ export function createLocalServer(
         const body = await readBodyOrRespond(request, response, origin);
         if (!body) return;
         await respondWithApi(response, origin, () =>
-          setRepositoryEnabled(repositoryId, body),
+          setRepositoryEnabled(repositoryId, body, account.login),
+        );
+        return;
+      }
+      sendError(response, 404, "not_found", origin);
+      return;
+    }
+
+    if (request.method === "DELETE") {
+      // 删除本机备份：DELETE /backup/<name>。
+      if (pathname.startsWith("/backup/")) {
+        const raw = pathname.slice("/backup/".length);
+        if (raw.length === 0 || raw.includes("/")) {
+          sendError(response, 400, "invalid_backup_name", origin);
+          return;
+        }
+        let name: string;
+        try {
+          name = decodeURIComponent(raw);
+        } catch {
+          sendError(response, 400, "invalid_backup_name", origin);
+          return;
+        }
+        const deleteBackup = runtime?.deleteBackup;
+        if (!deleteBackup) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        await respondWithApi(response, origin, () =>
+          deleteBackup(name, account.login),
         );
         return;
       }
@@ -774,6 +1065,113 @@ export function createLocalServer(
 
     if (request.method !== "GET") {
       sendError(response, 404, "not_found", origin);
+      return;
+    }
+
+    if (pathname === "/audit") {
+      const listAuditLogs = runtime?.listAuditLogs;
+      if (!listAuditLogs) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () =>
+        listAuditLogs(url.searchParams),
+      );
+      return;
+    }
+
+    if (pathname === "/backup") {
+      const listBackups = runtime?.listBackups;
+      if (!listBackups) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, async () => ({
+        items: await listBackups(),
+      }));
+      return;
+    }
+
+    if (pathname.startsWith("/backup/") && pathname.endsWith("/download")) {
+      const getBackupFile = runtime?.getBackupFile;
+      if (!getBackupFile) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      const rawName = pathname.slice("/backup/".length, -"/download".length);
+      if (rawName.length === 0) {
+        sendError(response, 400, "invalid_backup_name", origin);
+        return;
+      }
+      let name: string;
+      try {
+        name = decodeURIComponent(rawName);
+      } catch {
+        sendError(response, 400, "invalid_backup_name", origin);
+        return;
+      }
+      try {
+        await sendDownload(response, origin, getBackupFile(name));
+      } catch (error) {
+        if (error instanceof LocalApiError) {
+          sendError(response, error.status, error.reason, origin, error.detail);
+          return;
+        }
+        throw error;
+      }
+      return;
+    }
+
+    if (pathname === "/exports/results") {
+      const exportSarif = runtime?.exportSarif;
+      if (!exportSarif) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      try {
+        sendSarif(response, origin, await exportSarif(url.searchParams));
+      } catch (error) {
+        if (error instanceof LocalApiError) {
+          sendError(response, error.status, error.reason, origin, error.detail);
+          return;
+        }
+        throw error;
+      }
+      return;
+    }
+
+    // 按主体导出：/results/pr/12/sarif（必须排在通用 /results/ 之前）。
+    if (pathname.startsWith("/results/") && pathname.endsWith("/sarif")) {
+      const parts = pathname
+        .slice("/results/".length, -"/sarif".length)
+        .split("/")
+        .filter(Boolean);
+      const [type, number] = parts;
+      if (parts.length !== 2 || type === undefined || number === undefined) {
+        sendError(response, 400, "invalid result path", origin);
+        return;
+      }
+      const exportSubjectSarif = runtime?.exportSubjectSarif;
+      if (!exportSubjectSarif) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      try {
+        sendSarif(
+          response,
+          origin,
+          await exportSubjectSarif(type, number, {
+            repository: url.searchParams.get("repository"),
+            revision: url.searchParams.get("revision"),
+          }),
+        );
+      } catch (error) {
+        if (error instanceof LocalApiError) {
+          sendError(response, error.status, error.reason, origin, error.detail);
+          return;
+        }
+        throw error;
+      }
       return;
     }
 

@@ -4,7 +4,8 @@
  */
 import { useEffect, useState } from "react";
 import { ShieldIcon } from "../components/icons";
-import { fetchRepositories } from "../lib/api";
+import { fetchMe, fetchRepositories } from "../lib/api";
+import { isLocalRuntime } from "../lib/api-base";
 import type { ConsolePage } from "../lib/navigation";
 import { normalizeRepository } from "../lib/workbench";
 import { WORKBENCH_TABS } from "../lib/workbench-tabs";
@@ -38,6 +39,11 @@ export function WorkbenchPage() {
   const [draft, setDraft] = useState(repository);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * 本地单机模式：写操作与审批只有管理员可以执行，非管理员进入只读态。
+   * 服务器模式保持原来的角色判断（由服务端逐次鉴权），这里不改行为。
+   */
+  const [localReadOnly, setLocalReadOnly] = useState(false);
   const tabId = (route.split("?")[0] ?? "").split("/")[2] ?? "summary";
   const selected =
     WORKBENCH_TABS.find((tab) => tab.id === tabId) ?? WORKBENCH_TABS[0];
@@ -50,6 +56,22 @@ export function WorkbenchPage() {
       })
       .catch(() => {
         // 仓库列表可能暂时不可用；用户仍可显式输入已有授权仓库，不伪造选项。
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // 本地模式只有管理员能写：按 /auth/me 的真实角色决定是否只读。
+  useEffect(() => {
+    if (!isLocalRuntime()) return;
+    let active = true;
+    fetchMe()
+      .then((me) => {
+        if (active) setLocalReadOnly(!me.isAdmin);
+      })
+      .catch(() => {
+        // 读不到身份时保持默认（可写），由服务端 403 兜底。
       });
     return () => {
       active = false;
@@ -169,7 +191,18 @@ export function WorkbenchPage() {
             <h2>{selected.label}</h2>
             <p>{selected.description}</p>
           </div>
-          {selected.render({ repository })}
+          {localReadOnly ? (
+            <p className="wb-notice" role="status">
+              当前账号不是管理员：本地单机模式下可以查看工作台记录，写操作与审批已禁用。
+            </p>
+          ) : null}
+          {localReadOnly ? (
+            <fieldset className="wb-readonly" disabled>
+              {selected.render({ repository })}
+            </fieldset>
+          ) : (
+            selected.render({ repository })
+          )}
         </div>
       ) : null}
     </div>

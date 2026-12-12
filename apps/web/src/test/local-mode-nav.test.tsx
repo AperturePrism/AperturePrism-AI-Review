@@ -28,10 +28,8 @@ describe("本地模式导航过滤", () => {
     expect(paths.sort()).toEqual([...LOCAL_MODE_PATHS].sort());
     for (const hidden of [
       "/config",
-      "/backup",
       "/memory",
       "/users",
-      "/audit",
       "/label-rules",
       "/repo-rules",
       "/update",
@@ -39,24 +37,31 @@ describe("本地模式导航过滤", () => {
       "/alerts",
       "/index",
       "/vector",
-      "/exports",
     ]) {
       expect(paths).not.toContain(hidden);
     }
+    // 本地新增的数据页在本地模式可用，服务器模式由各自的原页面承担。
+    expect(paths).toContain("/backup");
+    expect(paths).toContain("/audit");
+    expect(paths).toContain("/exports");
     expect(paths).toContain("/local-settings");
     expect(paths).toContain("/analysis");
     expect(paths).toContain("/bot");
+    // 自动化与工作台在本地模式同样开放（规则/运行/审批/报告/发现）。
+    expect(paths).toContain("/automation");
+    expect(paths).toContain("/workbench");
   });
 
   it("服务器模式隐藏本地专属设置页，其余导航保持不变", () => {
     const paths = navForMode(false).flatMap((group) =>
       group.items.map((item) => item.path),
     );
+    const localOnly = ["/local-settings", "/backup", "/audit", "/exports"];
     const serverNavPaths = NAV.flatMap((group) =>
       group.items.map((item) => item.path),
-    ).filter((path) => path !== "/local-settings");
+    ).filter((path) => !localOnly.includes(path));
     expect(paths.sort()).toEqual(serverNavPaths.sort());
-    expect(paths).not.toContain("/local-settings");
+    for (const path of localOnly) expect(paths).not.toContain(path);
   });
 
   it("任务详情等子路由仍属于本地能力", () => {
@@ -64,6 +69,10 @@ describe("本地模式导航过滤", () => {
     expect(isLocalModePath("/tasks")).toBe(true);
     expect(isLocalModePath("/analysis")).toBe(true);
     expect(isLocalModePath("/config")).toBe(false);
+    // 自动化/工作台的页签是子路由，本地模式不能落到占位页。
+    expect(isLocalModePath("/workbench/findings")).toBe(true);
+    expect(isLocalModePath("/automation/approvals")).toBe(true);
+    expect(isLocalModePath("/metrics")).toBe(false);
   });
 
   it("直接输入未实现 URL 命中统一占位页", () => {

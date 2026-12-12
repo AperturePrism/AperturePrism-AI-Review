@@ -20,6 +20,7 @@ import {
   type TaskSummary,
 } from "./local-store.js";
 import { ISSUE_POLICY_VERSION, PR_REVIEW_POLICY_VERSION } from "./analysis-contract.js";
+import { recordAudit } from "./audit-api.js";
 import { readGithubPat, readIntegrationStatus, type IntegrationStatus } from "./model-runtime.js";
 
 export class LocalTaskRequestError extends Error {
@@ -60,6 +61,7 @@ export type TasksApiOptions = {
 export async function enqueueManualTask(
   options: TasksApiOptions,
   input: ManualTaskInput,
+  actor = "local",
 ): Promise<ManualTaskResult> {
   if (input.taskType !== "issue_analysis" && input.taskType !== "pr_review") {
     throw new LocalTaskRequestError(400, "taskType must be issue_analysis or pr_review");
@@ -142,6 +144,19 @@ export async function enqueueManualTask(
     },
   });
 
+  // 手动任务创建属于写操作：留痕后再返回，保证「入队了但没记录」不会发生。
+  await recordAudit(options.db, {
+    actor,
+    action: "task.create",
+    target: `${fullName}#${input.number}`,
+    detail: {
+      taskType: input.taskType,
+      taskId: result.id,
+      outcome: result.outcome,
+      status: result.task.status,
+    },
+  });
+
   return {
     outcome: result.outcome,
     id: result.id,
@@ -153,7 +168,6 @@ export async function enqueueManualTask(
     status: result.task.status,
   };
 }
-
 export type TaskListQuery = {
   statuses?: readonly string[] | undefined;
   limit: number;

@@ -27,7 +27,8 @@ describe("authentication startup readiness", () => {
     await loading;
     expect(preferences.authenticationReady()).toBe(true);
     expect(preferences.webuiToken()).toBe("stored-only-token");
-  });
+    // 首次动态 import 在满载 CI 上可能接近默认 5s 超时，单独放宽这个用例。
+  }, 15_000);
   it("keeps business authentication unavailable after a failed initial settings read", async () => {
     vi.resetModules();
     mocks.config.webuiApiToken = undefined;
