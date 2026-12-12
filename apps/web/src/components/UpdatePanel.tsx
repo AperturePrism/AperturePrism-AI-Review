@@ -10,6 +10,7 @@ import {
 import { ArrowPathIcon, RefreshIcon } from "./icons";
 import { fmtTime } from "./ui";
 import { useToast } from "./Toast";
+import { ReleasePicker } from "./ReleasePicker";
 
 type LogLine = { level: string; message: string };
 type UpdatePhase = "idle" | "applying" | "verifying" | "success" | "failed" | "timeout";
@@ -275,9 +276,11 @@ export function UpdatePanel() {
   const updating = phase === "applying" || phase === "verifying";
   const inProgress = serverBusy ?? status?.inProgress ?? false;
 
-  const update = async () => {
-    const target = status?.latest.version;
-    if (!authoritative || !target || !status.updateAvailable || attemptRef.current || updating || inProgress) return;
+  /** explicit 为用户在版本列表中指定的版本；缺省则更新到已确认的最新版。 */
+  const update = async (explicit?: string) => {
+    const target = explicit ?? status?.latest.version;
+    if (!target || attemptRef.current || updating || inProgress || !progressReady || phase === "timeout") return;
+    if (!explicit && (!authoritative || !status?.updateAvailable)) return;
     const attempt: UpdateAttempt = {
       target,
       startedAt: Date.now(),
@@ -439,6 +442,12 @@ export function UpdatePanel() {
       {message ? (
         <p className="faint" role="status" style={{ margin: "8px 0 0", fontSize: 12 }}>{message}</p>
       ) : null}
+      <ReleasePicker
+        current={runtimeVersion}
+        includePrerelease={includePrerelease}
+        busy={updating || inProgress || phase === "timeout" || !progressReady}
+        onSwitch={(version) => void update(version)}
+      />
       {updating || logs.length > 0 ? (
         <div className="section" style={{ marginTop: 12 }}>
           {phase === "applying" ? <>

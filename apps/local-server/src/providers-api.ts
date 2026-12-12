@@ -18,6 +18,7 @@ import {
 } from "@apertureprism/database/sqlite/schema";
 import { createCredentialCipher } from "../../../packages/config/src/credentials.js";
 import { LocalApiError } from "./api-error.js";
+import { recordAudit } from "./audit-api.js";
 import { findProviderCredential } from "./local-store.js";
 
 /** 与 server 端 SETUP_ROLES 保持一致（本地 worker 实际只读前两个）。 */
@@ -131,6 +132,7 @@ export async function saveProvider(
   db: SqliteDatabase,
   env: NodeJS.ProcessEnv,
   body: Record<string, unknown>,
+  actor = "local",
 ): Promise<{
   status: "ok";
   provider: string;
@@ -222,6 +224,13 @@ export async function saveProvider(
     policiesUpdated += 1;
   }
 
+  // 只记 provider/账户/模型；密钥（apiKey）与密文永不进入审计。
+  await recordAudit(db, {
+    actor,
+    action: "provider.save",
+    target: `${provider}/${accountName}`,
+    detail: { model, policiesUpdated, keyChanged: apiKey.length > 0 },
+  });
   return { status: "ok", provider, accountName, model, policiesUpdated };
 }
 
@@ -229,6 +238,7 @@ export async function saveProvider(
 export async function deleteProvider(
   db: SqliteDatabase,
   body: Record<string, unknown>,
+  actor = "local",
 ): Promise<{ status: "ok"; provider: string; accountName: string }> {
   const provider =
     typeof body.provider === "string" ? body.provider.trim() : "";
@@ -269,5 +279,11 @@ export async function deleteProvider(
       .where(eq(modelRolePolicies.id, row.id));
   }
 
+  await recordAudit(db, {
+    actor,
+    action: "provider.delete",
+    target: `${provider}/${accountName}`,
+    detail: {},
+  });
   return { status: "ok", provider, accountName };
 }

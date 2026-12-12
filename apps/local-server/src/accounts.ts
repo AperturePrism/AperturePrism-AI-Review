@@ -11,6 +11,7 @@ import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import type { SqliteDatabase } from "@apertureprism/database/sqlite/client";
 import { userSessions, users } from "@apertureprism/database/sqlite/schema";
 import { LocalApiError } from "./api-error.js";
+import { recordAudit } from "./audit-api.js";
 import { getSetting } from "./local-store.js";
 
 export type Role = "admin" | "member" | "readonly";
@@ -248,6 +249,12 @@ export function createAccountService(options: AccountServiceOptions) {
       typeof profile.name === "string" && profile.name ? profile.name : githubLogin;
     const user = await upsertUser(githubLogin, displayName);
     const token = await createSession(user.login);
+    await recordAudit(db, {
+      actor: user.login,
+      action: "auth.login",
+      target: user.login,
+      detail: { authMethod: "github" },
+    });
     return { status: "ok", token, account: toAccount(user, "github") };
   }
 
@@ -287,10 +294,24 @@ export function createAccountService(options: AccountServiceOptions) {
 
   async function logout(token: string): Promise<void> {
     if (!token) return;
+    const hash = hashToken(token);
+    const [session] = await db
+      .select({ login: userSessions.userLogin })
+      .from(userSessions)
+      .where(and(eq(userSessions.tokenHash, hash), isNull(userSessions.revokedAt)))
+      .limit(1);
     await db
       .update(userSessions)
       .set({ revokedAt: new Date(now()) })
-      .where(eq(userSessions.tokenHash, hashToken(token)));
+      .where(eq(userSessions.tokenHash, hash));
+    if (session) {
+      await recordAudit(db, {
+        actor: session.login,
+        action: "auth.logout",
+        target: session.login,
+        detail: {},
+      });
+    }
   }
 
   async function listUsers(): Promise<{ items: Record<string, unknown>[] }> {
@@ -329,6 +350,12 @@ export function createAccountService(options: AccountServiceOptions) {
         updatedAt: new Date(now()),
       })
       .where(eq(users.login, login));
+    await recordAudit(db, {
+      actor: login,
+      action: "users.update_role",
+      target: login,
+      detail: { role },
+    });
     return { status: "ok", login, role };
   }
 
@@ -339,6 +366,12 @@ export function createAccountService(options: AccountServiceOptions) {
     if (!login) throw new LocalApiError(400, "login_required");
     await db.delete(userSessions).where(eq(userSessions.userLogin, login));
     await db.delete(users).where(eq(users.login, login));
+    await recordAudit(db, {
+      actor: login,
+      action: "users.delete",
+      target: login,
+      detail: {},
+    });
     return { status: "ok", login };
   }
 

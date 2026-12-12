@@ -301,6 +301,84 @@ export async function handleUpdateStatus(
   }
 }
 
+/* ---------- 可选版本与更新日志 ---------- */
+
+const RELEASES_API =
+  "https://api.github.com/repos/AperturePrism/AperturePrism-AI-Review/releases?per_page=50";
+const RELEASE_NOTES_TTL_MS = 10 * 60_000;
+const RELEASE_NOTES_MAX_CHARS = 20_000;
+const RELEASE_LIST_LIMIT = 30;
+
+type ReleaseNote = { notes: string; url: string | null; publishedAt: string | null };
+let releaseNotesCache: { at: number; byTag: Map<string, ReleaseNote> } | null = null;
+
+/** 更新日志取自 GitHub Release，匿名读取并缓存；失败时沿用旧缓存，没有则为空。 */
+async function fetchReleaseNotes(): Promise<Map<string, ReleaseNote> | null> {
+  if (releaseNotesCache && Date.now() - releaseNotesCache.at < RELEASE_NOTES_TTL_MS) {
+    return releaseNotesCache.byTag;
+  }
+  try {
+    const response = await fetch(RELEASES_API, {
+      headers: { accept: "application/vnd.github+json", "user-agent": "apertureprism-updater" },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) throw new Error(`github ${response.status}`);
+    const list = (await response.json()) as Array<{
+      tag_name?: unknown; body?: unknown; html_url?: unknown; published_at?: unknown; draft?: unknown;
+    }>;
+    const byTag = new Map<string, ReleaseNote>();
+    for (const item of list) {
+      if (typeof item.tag_name !== "string" || item.draft === true) continue;
+      byTag.set(item.tag_name, {
+        notes: typeof item.body === "string" ? item.body.slice(0, RELEASE_NOTES_MAX_CHARS) : "",
+        url: typeof item.html_url === "string" ? item.html_url : null,
+        publishedAt: typeof item.published_at === "string" ? item.published_at : null,
+      });
+    }
+    releaseNotesCache = { at: Date.now(), byTag };
+    return byTag;
+  } catch {
+    return releaseNotesCache?.byTag ?? null;
+  }
+}
+
+/** Handles GET /update/releases — 可切换的版本列表及各版本更新日志。 */
+export async function handleUpdateReleases(
+  response: ServerResponse,
+  requestId: string,
+  includePrerelease = false,
+): Promise<void> {
+  try {
+    const host = await reachableHost();
+    const [tags, notes] = await Promise.all([
+      fetchLatestTags(host, includePrerelease),
+      fetchReleaseNotes(),
+    ]);
+    json(
+      response,
+      200,
+      {
+        current: currentVersion(),
+        source: host,
+        notesAvailable: notes !== null,
+        releases: tags.slice(0, RELEASE_LIST_LIMIT).map((version) => {
+          const note = notes?.get(version) ?? notes?.get(`v${version.replace(/^v/, "")}`);
+          return {
+            version,
+            prerelease: parseVersion(version).pre.length > 0,
+            publishedAt: note?.publishedAt ?? null,
+            notes: note?.notes ?? null,
+            url: note?.url ?? null,
+          };
+        }),
+      },
+      requestId,
+    );
+  } catch {
+    json(response, 503, { status: "error", reason: "registry_unreachable" }, requestId);
+  }
+}
+
 /* ---------- update execution ---------- */
 
 const UPDATE_SCRIPT_PATH = process.env.UPDATE_SCRIPT ?? "/app/scripts/update.sh";

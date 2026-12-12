@@ -17,6 +17,8 @@
 > - `scripts/update.sh` 输出 `stage` 阶段标记（backup/pull/migrate/up/health/done），后端转为独立 `stage` SSE 事件
 > - UpdatePanel 增加阶段进度条、日志折叠（默认收起）、更新完成倒计时自动刷新页面
 >
+> 增强记录：新增 `GET /update/releases`，WebUI「版本与更新」可查看各版本更新日志（取自 GitHub Release，不可达时仍可选版本），并切换或回退到指定版本；回退不会回滚数据库，页面会先提示并自动备份。
+>
 > 修复记录（#150，以下早期接口示例不代表最新确认语义）：
 > - 当前版本以 API 镜像内 `package.json` 为准，更新目标固定到具体版本，修复旧 `IMAGE_TAG` 覆盖 Compose 目标的问题。
 > - 脚本退出 0 / SSE `done.ok=true` 仅表示部署阶段完成；历史先进入 `pending`，新 API 运行版本与目标一致后才进入 `success` / `ok=true`。

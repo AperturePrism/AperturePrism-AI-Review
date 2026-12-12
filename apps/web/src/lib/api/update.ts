@@ -20,6 +20,21 @@ export type UpdateStatus = {
   degraded?: boolean;
 };
 
+export type ReleaseInfo = {
+  version: string;
+  prerelease: boolean;
+  publishedAt: string | null;
+  /** 更新日志正文；日志源不可达时为 null。 */
+  notes: string | null;
+  url: string | null;
+};
+
+export type ReleaseList = {
+  current: string;
+  notesAvailable: boolean;
+  releases: ReleaseInfo[];
+};
+
 export type UpdateHistoryEntry = {
   at: string;
   from: string;
@@ -85,6 +100,32 @@ export async function fetchUpdateStatus(
     throw new Error(`update status ${response.status}`);
   }
   return (await response.json()) as UpdateStatus;
+}
+
+/** 可切换的版本列表与各版本更新日志。 */
+export async function fetchReleases(
+  includePrerelease: boolean,
+  signal?: AbortSignal,
+): Promise<ReleaseList> {
+  const response = await fetch(
+    includePrerelease ? "/update/releases?prerelease=true" : "/update/releases",
+    {
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+      headers: { accept: "application/json", ...authHeaders() },
+    },
+  );
+  if (response.status === 401) {
+    notifyUnauthorized();
+    throw new Error("unauthorized");
+  }
+  if (!response.ok) {
+    throw new Error(
+      response.status === 503 ? "暂时无法连接镜像仓库，无法获取版本列表" : `releases ${response.status}`,
+    );
+  }
+  return (await response.json()) as ReleaseList;
 }
 
 /** Fresh runtime/attempt reconciliation; never use the short-lived GET cache. */

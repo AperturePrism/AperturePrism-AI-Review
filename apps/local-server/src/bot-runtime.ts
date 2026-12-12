@@ -6,6 +6,7 @@
  */
 import type { SqliteDatabase } from "@apertureprism/database/sqlite/client";
 import { LocalApiError } from "./api-error.js";
+import { recordAudit } from "./audit-api.js";
 import {
   type LocalBotConfig,
   type LocalBotConfigView,
@@ -72,8 +73,14 @@ export interface LocalBotRuntime {
   close(): Promise<void>;
   status(): Promise<LocalBotStatusView>;
   configView(): Promise<LocalBotConfigView>;
-  saveConfig(body: Record<string, unknown>): Promise<LocalBotConfigView>;
-  setEnabled(body: Record<string, unknown>): Promise<LocalBotStatusView>;
+  saveConfig(
+    body: Record<string, unknown>,
+    actor?: string,
+  ): Promise<LocalBotConfigView>;
+  setEnabled(
+    body: Record<string, unknown>,
+    actor?: string,
+  ): Promise<LocalBotStatusView>;
 }
 
 const DEFAULT_RECONNECT_BASE_MS = 1_000;
@@ -429,15 +436,28 @@ export function createLocalBotRuntime(
     configView() {
       return readBotConfigView(options.db, env);
     },
-    async saveConfig(body) {
+    async saveConfig(body, actor = "local") {
       const view = await saveBotConfig(options.db, env, body);
       await applyConfig(true);
+      // 只记录协议/启用状态；accessToken 与 AppSecret 不进入审计。
+      await recordAudit(options.db, {
+        actor,
+        action: "bot.config",
+        target: view.protocol,
+        detail: { enabled: view.enabled, gatewayUrl: view.gatewayUrl },
+      });
       return view;
     },
-    async setEnabled(body) {
+    async setEnabled(body, actor = "local") {
       const enabled = parseEnabled(body);
       await saveBotConfig(options.db, env, { enabled });
       await applyConfig(true);
+      await recordAudit(options.db, {
+        actor,
+        action: "bot.enable",
+        target: enabled ? "start" : "stop",
+        detail: { enabled },
+      });
       return status();
     },
   };

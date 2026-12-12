@@ -19,6 +19,7 @@ import {
 import { DEFAULT_ISSUE_RESULT_SECTIONS_VALUE } from "../../../packages/issue-analysis/src/prompt.js";
 import { DEFAULT_MIN_CHANGE_RATIO } from "../../../packages/issue-analysis/src/reanalyze.js";
 import { LocalApiError } from "./api-error.js";
+import { recordAudit } from "./audit-api.js";
 import { listSettingValues } from "./local-store.js";
 
 /** 与 server 的 GET /settings 保持一致的设置项结构。 */
@@ -150,6 +151,7 @@ export async function listSettings(
 export async function saveSetting(
   db: SqliteDatabase,
   body: Record<string, unknown>,
+  actor = "local",
 ): Promise<Record<string, unknown>> {
   const key = typeof body.key === "string" ? body.key : "";
   if (!key || !getSettingSpec(key)) {
@@ -161,6 +163,12 @@ export async function saveSetting(
 
   if (body.value === null) {
     await db.delete(systemSettings).where(eq(systemSettings.key, key));
+    await recordAudit(db, {
+      actor,
+      action: "settings.update",
+      target: key,
+      detail: { cleared: true },
+    });
     return { status: "ok", key, cleared: true, rolledBack: false };
   }
 
@@ -178,6 +186,13 @@ export async function saveSetting(
       target: systemSettings.key,
       set: { value, updatedAt: now },
     });
+  // 密钥类设置只留「改过」，值本身不落审计。
+  await recordAudit(db, {
+    actor,
+    action: "settings.update",
+    target: key,
+    detail: { value: SECRET_SETTING_KEYS.has(key) ? "[REDACTED]" : value },
+  });
   return { status: "ok", key, rotated: false };
 }
 

@@ -136,10 +136,13 @@ describe("local bot HTTP routes", () => {
       body: JSON.stringify({ protocol: "onebot11", enabled: false }),
     });
     expect(saved.status).toBe(200);
-    expect(saveBotConfig).toHaveBeenCalledWith({
-      protocol: "onebot11",
-      enabled: false,
-    });
+    expect(saveBotConfig).toHaveBeenCalledWith(
+      {
+        protocol: "onebot11",
+        enabled: false,
+      },
+      "local",
+    );
 
     const enabled = await fetch(`${base}/bot/enable`, {
       method: "POST",
@@ -147,7 +150,7 @@ describe("local bot HTTP routes", () => {
       body: JSON.stringify({ enabled: true }),
     });
     expect(enabled.status).toBe(200);
-    expect(setBotEnabled).toHaveBeenCalledWith({ enabled: true });
+    expect(setBotEnabled).toHaveBeenCalledWith({ enabled: true }, "local");
 
     const wrongType = await fetch(`${base}/bot/config`, {
       method: "PUT",
