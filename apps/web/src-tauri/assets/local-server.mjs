@@ -10354,7 +10354,7 @@ var NOTES_MAX_CHARS = 2e4;
 var UPDATES_DIR = "updates";
 function compareVersions(a, b) {
   const parse3 = (v) => {
-    const clean = v.replace(/^v/, "").replace(/\+.*$/, "");
+    const clean = normalizeTag(v).replace(/\+.*$/, "");
     const dash = clean.indexOf("-");
     const core = dash === -1 ? clean : clean.slice(0, dash);
     const pre = dash === -1 ? [] : clean.slice(dash + 1).split(".");
@@ -10382,7 +10382,8 @@ function compareVersions(a, b) {
   }
   return 0;
 }
-var VERSION_TAG = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+var VERSION_TAG = /^(?:app-)?v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+var normalizeTag = (tag) => tag.replace(/^app-/, "").replace(/^v/, "");
 function isGithubDownloadUrl(value) {
   if (typeof value !== "string") return false;
   try {
@@ -10426,7 +10427,7 @@ async function listAppReleases(fetchImpl, includePrerelease) {
   for (const item of list) {
     const tag = item.tag_name;
     if (typeof tag !== "string" || !VERSION_TAG.test(tag) || item.draft === true) continue;
-    const prerelease = item.prerelease === true || tag.includes("-");
+    const prerelease = item.prerelease === true || normalizeTag(tag).includes("-");
     if (prerelease && !includePrerelease) continue;
     const apk = pickApk(item.assets);
     if (!apk) continue;
@@ -10453,13 +10454,13 @@ async function checkAppUpdate(fetchImpl, current, includePrerelease) {
 async function downloadAppUpdate(fetchImpl, dataDir, version4, includePrerelease) {
   if (!VERSION_TAG.test(version4)) throw new LocalApiError(400, "invalid_version");
   const release = (await listAppReleases(fetchImpl, includePrerelease)).find(
-    (r) => r.version.replace(/^v/, "") === version4.replace(/^v/, "")
+    (r) => normalizeTag(r.version) === normalizeTag(version4)
   );
   if (!release?.apk) throw new LocalApiError(404, "release_not_found");
   const dir = join3(dataDir, UPDATES_DIR);
   mkdirSync(dir, { recursive: true, mode: 448 });
   for (const name of readdirSync(dir)) rmSync(join3(dir, name), { force: true });
-  const safeName2 = `AperturePrism-${release.version.replace(/[^0-9A-Za-z.-]/g, "_")}.apk`;
+  const safeName2 = `AperturePrism-${normalizeTag(release.version).replace(/[^0-9A-Za-z.-]/g, "_")}.apk`;
   const target = join3(dir, safeName2);
   const partial2 = `${target}.part`;
   let response;
