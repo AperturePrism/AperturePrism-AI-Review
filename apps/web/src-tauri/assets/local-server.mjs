@@ -10408,7 +10408,7 @@ function pickApk(assets) {
     name: String(chosen.name),
     size,
     url: chosen.browser_download_url,
-    sha256: digest2[1].toLowerCase()
+    sha256: (digest2[1] ?? "").toLowerCase()
   };
 }
 async function listAppReleases(fetchImpl, includePrerelease) {
