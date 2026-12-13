@@ -10,6 +10,7 @@ import {
   finishUpdate,
   normalizeUpdateVersion,
   normalizeVersionLabel,
+  patchUpdateEntry,
   readUpdateHistory,
   reserveUpdate,
   type UpdateHistoryEntry,
@@ -383,6 +384,26 @@ export async function handleUpdateReleases(
 
 const UPDATE_SCRIPT_PATH = process.env.UPDATE_SCRIPT ?? "/app/scripts/update.sh";
 
+/** 更新/回滚共用同一个容器内脚本入口。 */
+export function updateScriptPath(): string {
+  return process.env.UPDATE_SCRIPT ?? UPDATE_SCRIPT_PATH;
+}
+
+/** 更新与回滚互斥：同一时刻只允许一个脚本在跑。 */
+export function isUpdateRunning(): boolean {
+  return updateRunning;
+}
+
+export function claimUpdateRunning(): boolean {
+  if (updateRunning) return false;
+  updateRunning = true;
+  return true;
+}
+
+export function releaseUpdateRunning(): void {
+  updateRunning = false;
+}
+
 /** Script completion only advances the already-durable running attempt to pending. */
 async function runUpdate(
   response: ServerResponse,
@@ -505,12 +526,18 @@ async function runUpdate(
             level?: string;
             stage?: string;
             message?: string;
+            meta?: Record<string, unknown>;
           };
           if (parsed.level === "stage") {
             send("stage", {
               stage: parsed.stage ?? "unknown",
               message: parsed.message ?? "",
             });
+          } else if (parsed.level === "meta" && parsed.meta) {
+            // update.sh 回报备份文件、schema 前后等信息；写失败不影响更新本身。
+            void patchUpdateEntry(db, id, parsed.meta as never).catch(() =>
+              console.error("Failed to persist update metadata"),
+            );
           } else {
             push(parsed.level ?? "info", parsed.message ?? trimmed);
           }
@@ -593,7 +620,10 @@ export async function handleUpdateApply(
     json(response, 409, { status: "error", reason: "update_in_progress" }, requestId);
     return;
   }
-  updateRunning = true;
+  if (!claimUpdateRunning()) {
+    json(response, 409, { status: "error", reason: "update_in_progress" }, requestId);
+    return;
+  }
   try {
     let entry: (UpdateHistoryEntry & { id: string }) | null;
     try {
@@ -622,7 +652,7 @@ export async function handleUpdateApply(
     }
     await runUpdate(response, requestId, entry, backupBefore, db);
   } finally {
-    updateRunning = false;
+    releaseUpdateRunning();
   }
 }
 

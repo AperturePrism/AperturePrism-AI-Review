@@ -79,6 +79,8 @@ services:
       - ${GITHUB_APP_KEY_MOUNT:-/opt/apertureprism/github-app.pem}:/opt/apertureprism/github-app.pem:ro
       - apertureprism-workbench:/var/lib/apertureprism/workbench
       - apertureprism-automation:/var/lib/apertureprism/automation
+      # 备份必须落在命名卷里：容器重建不会丢，破坏性回滚（psql 恢复）也要能读到它。
+      - ap-backups:/app/backups
     # API 只绑定 loopback：Web 走 docker 内部网络 (http://api:30001) 反代，
     # 宿主端口仅供本机/内网运维直连，避免公网绕过 nginx 直接改配置/密钥。
     ports:
@@ -176,6 +178,9 @@ services:
     env_file: .env.production
     environment:
       DATABASE_URL: ${DATABASE_URL}
+    volumes:
+      # 迁移与备份同卷：migrate 镜像也参与备份/校验流程。
+      - ap-backups:/app/backups
     depends_on:
       postgres:
         condition: service_healthy
@@ -215,3 +220,5 @@ volumes:
   apertureprism-redis:
   apertureprism-workbench:
   apertureprism-automation:
+  # 数据库备份（scripts/backup.mjs → BACKUP_DIR=/app/backups）。
+  ap-backups:

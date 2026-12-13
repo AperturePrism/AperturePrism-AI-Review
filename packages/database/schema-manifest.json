@@ -1,0 +1,110 @@
+{
+  "schemaVersion": "f0895e61cc42",
+  "generatedAt": "2026-12-12T12:21:08.487Z",
+  "migrations": [
+    {
+      "tag": "0000_serious_cassandra_nova",
+      "when": 1786885494333
+    },
+    {
+      "tag": "0001_slimy_golden_guardian",
+      "when": 1786916125740
+    },
+    {
+      "tag": "0002_bizarre_omega_flight",
+      "when": 1786942861144
+    },
+    {
+      "tag": "0003_burly_masque",
+      "when": 1787018356465
+    },
+    {
+      "tag": "0004_pretty_nomad",
+      "when": 1787020993898
+    },
+    {
+      "tag": "0005_subject_results",
+      "when": 1787050000000
+    },
+    {
+      "tag": "0006_system_settings",
+      "when": 1787080000000
+    },
+    {
+      "tag": "0007_repositories_installation",
+      "when": 1787120000000
+    },
+    {
+      "tag": "0008_issue_documents_content_hash",
+      "when": 1787130000000
+    },
+    {
+      "tag": "0009_label_rules",
+      "when": 1787140000000
+    },
+    {
+      "tag": "0010_users",
+      "when": 1787150000000
+    },
+    {
+      "tag": "0011_users_admin",
+      "when": 1787160000000
+    },
+    {
+      "tag": "0012_audit_log",
+      "when": 1788000000000
+    },
+    {
+      "tag": "0013_repo_memory",
+      "when": 1788000001000
+    },
+    {
+      "tag": "0014_star_aid",
+      "when": 1788000002000
+    },
+    {
+      "tag": "0015_drop_star_aid",
+      "when": 1788100000000
+    },
+    {
+      "tag": "0016_scan_tables",
+      "when": 1788400000000
+    },
+    {
+      "tag": "0017_repository_settings",
+      "when": 1788700000000
+    },
+    {
+      "tag": "0018_users_readonly",
+      "when": 1788900000000
+    },
+    {
+      "tag": "0019_embedding_2048",
+      "when": 1788900001000
+    },
+    {
+      "tag": "0020_auth_local_accounts",
+      "when": 1788950000000
+    },
+    {
+      "tag": "0021_repository_grants",
+      "when": 1788950001000
+    },
+    {
+      "tag": "0022_embedding_1024",
+      "when": 1790172000000
+    },
+    {
+      "tag": "0023_check_run_completion",
+      "when": 1794528000000
+    },
+    {
+      "tag": "0024_pull_request_auto_merge",
+      "when": 1794582000000
+    },
+    {
+      "tag": "0025_issue_comment_completion",
+      "when": 1795161600000
+    }
+  ]
+}

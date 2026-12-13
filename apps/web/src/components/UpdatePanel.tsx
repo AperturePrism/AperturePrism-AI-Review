@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applyUpdate,
+  fetchRollbackPlan,
   fetchUpdateProgress,
   fetchUpdateStatus,
+  rollbackUpdate,
+  type RollbackMode,
+  type RollbackPlanState,
   type UpdateHistoryEntry,
   type UpdateProgress,
   type UpdateStatus,
@@ -50,6 +54,24 @@ const STAGE_INDEX: Record<string, number> = Object.fromEntries(
   STAGES.map((s, i) => [s, i]),
 );
 
+/** 回滚检查结果的 reason → 人话（未通过检查时必须把原因显示出来）。 */
+const ROLLBACK_REASON_LABELS: Record<string, string> = {
+  schema_compatible: "数据库 schema 与旧镜像声明的迁移一致",
+  schema_incompatible: "数据库已应用旧镜像不认识的迁移，直接切旧版本会读到不匹配的 schema",
+  target_schema_unknown: "旧镜像没有声明迁移清单，无法确认 schema 兼容",
+  target_missing: "没有可回滚的目标版本",
+  backup_restore: "可用备份恢复",
+  backup_missing: "没有可用的备份文件",
+  invalid_mode: "回滚模式无效",
+  planner_missing: "缺少回滚决策模块",
+  planner_failed: "回滚决策模块执行失败",
+};
+
+function planReason(plan: RollbackPlanState["plans"][RollbackMode] | undefined): string {
+  if (!plan) return "回滚检查结果不可用";
+  return plan.warnings[0] ?? ROLLBACK_REASON_LABELS[plan.reason] ?? plan.reason;
+}
+
 /** 在线更新：脚本完成不等于新版本已运行，必须另行读取运行版本确认。 */
 export function UpdatePanel() {
   const toast = useToast();
@@ -80,7 +102,14 @@ export function UpdatePanel() {
   const statusRequest = useRef<AbortController | null>(null);
   const checkRequest = useRef<AbortController | null>(null);
   const applyRequest = useRef<AbortController | null>(null);
+  const planRequest = useRef<AbortController | null>(null);
+  const rollbackRequest = useRef<AbortController | null>(null);
   const streamReader = useRef<ReadableStreamDefaultReader<Uint8Array> | null>(null);
+  const [rollbackPlan, setRollbackPlan] = useState<RollbackPlanState | null>(null);
+  const [rollbackPlanError, setRollbackPlanError] = useState<string | null>(null);
+  const [pendingMode, setPendingMode] = useState<RollbackMode | null>(null);
+  const [rollbackRunning, setRollbackRunning] = useState(false);
+  const [rollbackNotice, setRollbackNotice] = useState("");
 
   const observeProgress = useCallback((progress: UpdateProgress) => {
     setHistory(progress.items);
@@ -168,6 +197,8 @@ export function UpdatePanel() {
       statusRequest.current?.abort();
       checkRequest.current?.abort();
       applyRequest.current?.abort();
+      planRequest.current?.abort();
+      rollbackRequest.current?.abort();
       void streamReader.current?.cancel().catch(() => undefined);
     };
   }, [check]);
@@ -387,6 +418,144 @@ export function UpdatePanel() {
   const currentStageIdx = Math.max(stage, 0);
   const progressPct = Math.round(((currentStageIdx + 1) / STAGES.length) * 100);
 
+  /** 上一个版本来自更新历史：回滚默认切回它。 */
+  const previousVersion =
+    history.map((entry) => entry.from).find((tag) => version(tag) !== null) ?? null;
+  const compatiblePlan = rollbackPlan?.plans.compatible;
+  const restorePlan = rollbackPlan?.plans.restore;
+  const rollbackBlocked = rollbackRunning || updating || inProgress || checking;
+  const canRollbackCompatible =
+    Boolean(previousVersion) && compatiblePlan?.allowed === true && !rollbackBlocked;
+  const canRestore =
+    Boolean(previousVersion) && restorePlan?.allowed === true && !rollbackBlocked;
+
+  const loadRollbackPlan = useCallback(async () => {
+    planRequest.current?.abort();
+    const controller = new AbortController();
+    planRequest.current = controller;
+    try {
+      const next = await fetchRollbackPlan(previousVersion, controller.signal);
+      if (!mounted.current || controller.signal.aborted) return;
+      setRollbackPlan(next);
+      setRollbackPlanError(null);
+    } catch (err) {
+      if (!mounted.current || controller.signal.aborted) return;
+      setRollbackPlan(null);
+      setRollbackPlanError(err instanceof Error ? err.message : "读取回滚检查结果失败");
+    }
+  }, [previousVersion]);
+
+  useEffect(() => {
+    // 未拿到历史就没有「旧版本」，检查结果也就没有意义。
+    if (!progressReady) return;
+    void loadRollbackPlan();
+  }, [progressReady, loadRollbackPlan]);
+
+  /** 兼容回滚只切镜像；恢复备份会覆盖数据库。两者都必须二次确认。 */
+  const rollback = async (mode: RollbackMode) => {
+    if (rollbackBlocked) return;
+    const allowed = mode === "restore" ? canRestore : canRollbackCompatible;
+    if (!allowed) return;
+    planRequest.current?.abort();
+    const controller = new AbortController();
+    rollbackRequest.current = controller;
+    setPendingMode(null);
+    setRollbackRunning(true);
+    setRollbackNotice("");
+    setLogs([]);
+    setStageLabel("");
+    setLogsOpen(false);
+    let failure: string | null = null;
+    try {
+      const body = await rollbackUpdate(mode, previousVersion, controller.signal);
+      if (!mounted.current || controller.signal.aborted) {
+        void body?.cancel().catch(() => undefined);
+        return;
+      }
+      if (body) {
+        const reader = body.getReader();
+        streamReader.current = reader;
+        const decoder = new TextDecoder();
+        let buffer = "";
+        const handleEvent = (raw: string) => {
+          const lines = raw.split(/\r?\n/);
+          const event = lines.find((line) => line.startsWith("event:"))?.slice(6).trim();
+          const data = lines
+            .filter((line) => line.startsWith("data:"))
+            .map((line) => line.slice(5).trim())
+            .join("\n");
+          let parsed: Record<string, unknown>;
+          try {
+            const value: unknown = JSON.parse(data);
+            if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+            parsed = value as Record<string, unknown>;
+          } catch {
+            return false;
+          }
+          if (event === "log") {
+            setLogs((prev) => [
+              ...prev,
+              { level: String(parsed.level ?? "info"), message: String(parsed.message ?? "") },
+            ]);
+          } else if (event === "stage") {
+            setStageLabel(String(parsed.message ?? parsed.stage ?? ""));
+          } else if (event === "done") {
+            if (parsed.ok === false) failure = String(parsed.reason ?? "unknown");
+            return true;
+          }
+          return false;
+        };
+        try {
+          let terminal = false;
+          while (!terminal) {
+            const { value, done } = await reader.read();
+            if (!mounted.current || controller.signal.aborted) return;
+            buffer += decoder.decode(value, { stream: !done });
+            let boundary: RegExpExecArray | null;
+            while ((boundary = /\r?\n\r?\n/.exec(buffer))) {
+              const raw = buffer.slice(0, boundary.index);
+              buffer = buffer.slice(boundary.index + boundary[0].length);
+              if (handleEvent(raw)) {
+                terminal = true;
+                break;
+              }
+            }
+            if (done) {
+              if (buffer.trim() && !terminal) handleEvent(buffer);
+              break;
+            }
+          }
+        } finally {
+          void reader.cancel().catch(() => undefined);
+          reader.releaseLock();
+          if (streamReader.current === reader) streamReader.current = null;
+        }
+      }
+      if (failure !== null) {
+        setRollbackNotice(`回滚失败：${failure}。服务可能仍在新版本，请人工确认。`);
+        toast.error(`回滚失败：${failure}`);
+      } else if (mode === "restore") {
+        setRollbackNotice(
+          `已用备份恢复数据库并切回 ${previousVersion ?? "旧版本"}：备份之后新增的数据已丢失。`,
+        );
+        toast.success("已恢复备份并切回旧版本");
+      } else {
+        setRollbackNotice(`已切回 ${previousVersion ?? "旧版本"}，数据库保留，新数据未丢失。`);
+        toast.success("已切回旧版本（数据库保留）");
+      }
+    } catch (err) {
+      if (!mounted.current || controller.signal.aborted) return;
+      const reason = err instanceof Error ? err.message : "回滚失败";
+      setRollbackNotice(reason);
+      toast.error(reason);
+    } finally {
+      if (mounted.current) {
+        setRollbackRunning(false);
+        void check();
+      }
+    }
+  };
+
   return (
     <section className="panel">
       <div className="panel-title">
@@ -470,6 +639,103 @@ export function UpdatePanel() {
           ) : null}
         </div>
       ) : null}
+      {progressReady ? (
+        <div className="section">
+          <h4>回滚 / 切换旧版本</h4>
+          <p className="faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
+            回滚目标 <b className="mono">{previousVersion ?? "未知（暂无更新历史）"}</b>
+            {rollbackPlan?.schemaVersion ? (
+              <> · 当前 schema <span className="mono">{rollbackPlan.schemaVersion}</span></>
+            ) : null}
+            {rollbackPlan?.backupFile ? (
+              <> · 可用备份 <span className="mono">{rollbackPlan.backupFile}</span></>
+            ) : null}
+          </p>
+          {rollbackPlanError ? (
+            <p className="faint" role="status" style={{ margin: "6px 0 0", fontSize: 12 }}>
+              回滚检查失败：{rollbackPlanError}
+            </p>
+          ) : null}
+          <div className="filters" style={{ marginTop: 10 }}>
+            <button
+              className="btn"
+              data-testid="rollback-compatible"
+              onClick={() => setPendingMode("compatible")}
+              disabled={!canRollbackCompatible}
+              title={
+                canRollbackCompatible
+                  ? "只把镜像切回旧版本，数据库与新数据保持不动"
+                  : planReason(compatiblePlan)
+              }
+            >
+              兼容回滚（保留新数据）
+            </button>
+            <button
+              className="btn"
+              data-testid="rollback-restore"
+              onClick={() => setPendingMode("restore")}
+              disabled={!canRestore}
+              title={
+                canRestore
+                  ? "先用备份覆盖数据库再切回旧版本，需要二次确认"
+                  : planReason(restorePlan)
+              }
+              style={{ color: "var(--danger, #d9534f)" }}
+            >
+              恢复备份（会丢新数据）
+            </button>
+          </div>
+          {compatiblePlan && !compatiblePlan.allowed ? (
+            <p role="note" data-testid="rollback-compatible-reason" className="faint" style={{ margin: "8px 0 0", fontSize: 12, color: "var(--danger, #d9534f)" }}>
+              兼容回滚已禁用：{planReason(compatiblePlan)}
+              {compatiblePlan.blockingMigrations.length > 0
+                ? `（缺少迁移：${compatiblePlan.blockingMigrations.join(", ")}）`
+                : ""}
+            </p>
+          ) : null}
+          {compatiblePlan?.allowed ? (
+            <p className="faint" style={{ margin: "8px 0 0", fontSize: 12 }}>
+              直接切回旧版本只切换镜像，数据库保留；更新后写入的新数据不会丢失。
+            </p>
+          ) : null}
+          {restorePlan && !restorePlan.allowed ? (
+            <p data-testid="rollback-restore-reason" className="faint" style={{ margin: "4px 0 0", fontSize: 12 }}>
+              恢复备份已禁用：{planReason(restorePlan)}
+            </p>
+          ) : null}
+          {pendingMode ? (
+            <div className="section" role="alertdialog" aria-label="确认回滚" style={{ marginTop: 10 }}>
+              <p style={{ margin: 0, fontSize: 13 }}>
+                {pendingMode === "restore"
+                  ? `恢复备份会用 ${rollbackPlan?.backupFile ?? "上次更新前的备份"} 覆盖当前数据库：备份之后新增或修改的数据会全部丢失。`
+                  : `将把镜像切回 ${previousVersion ?? "旧版本"}，数据库保持不变（新数据不丢）。`}
+              </p>
+              <div className="filters" style={{ marginTop: 8 }}>
+                <button
+                  className="btn btn-primary"
+                  data-testid="rollback-confirm"
+                  onClick={() => void rollback(pendingMode)}
+                >
+                  {pendingMode === "restore" ? "确认恢复备份（会丢新数据）" : "确认兼容回滚"}
+                </button>
+                <button className="btn" data-testid="rollback-cancel" onClick={() => setPendingMode(null)}>
+                  取消
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {rollbackRunning ? (
+            <p className="faint" role="status" style={{ margin: "8px 0 0", fontSize: 12 }}>
+              回滚执行中… {stageLabel}
+            </p>
+          ) : null}
+          {rollbackNotice ? (
+            <p className="faint" role="status" style={{ margin: "8px 0 0", fontSize: 12 }}>
+              {rollbackNotice}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {history.length > 0 ? (
         <div className="section">
           <h4>更新历史</h4>
@@ -478,11 +744,19 @@ export function UpdatePanel() {
               const active = isActive(entry);
               // 旧记录的 ok 只证明脚本退出成功，不宣称已观察到运行版本。
               const label = active ? entry.status === "running" ? "执行中" : "等待确认" : entry.status === "success" ? "成功" : entry.status === "failed" || !entry.ok ? "失败" : "脚本完成（未验证）";
+              const rollbackLabel =
+                entry.kind === "rollback"
+                  ? entry.mode === "restore"
+                    ? "回滚（恢复备份）"
+                    : "回滚（保留数据）"
+                  : null;
               return (
                 <li key={entryKey(entry)}>
+                  {rollbackLabel ? <span className="pill pill-warn">{rollbackLabel}</span> : null}
                   <span className={`pill ${active || (!entry.status && entry.ok) ? "pill-warn" : entry.status === "success" ? "pill-ok" : "pill-err"}`}>{label}</span>
                   <span className="mono">{entry.from} → {entry.to}</span>
                   <span className="faint mono">{fmtTime(entry.at)}</span>
+                  {entry.backupFile ? <span className="faint mono">{entry.backupFile}</span> : null}
                   {entry.reason ? <span className="faint">（{entry.reason}）</span> : null}
                 </li>
               );

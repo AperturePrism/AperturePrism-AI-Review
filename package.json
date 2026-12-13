@@ -25,6 +25,7 @@
     "format:check": "prettier --check \"apps/**/*.{ts,json}\" \"packages/**/*.{ts,json}\" \"*.{json,mjs,yaml}\"",
     "setup": "node scripts/install.mjs",
     "migrate": "node scripts/migrate.mjs",
+    "schema:manifest": "node scripts/gen-schema-manifest.mjs",
     "lint": "eslint .",
     "test": "npm run build --workspaces --if-present && vitest run",
     "typecheck": "npm run typecheck --workspaces --if-present",
