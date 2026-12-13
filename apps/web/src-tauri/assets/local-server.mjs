@@ -10542,7 +10542,7 @@ function appliedMigrations(raw) {
   try {
     return raw.prepare("SELECT name FROM __sqlite_migrations ORDER BY name").all().map((row) => String(row.name));
   } catch {
-    return [];
+    throw new LocalApiError(500, "migrations_unreadable");
   }
 }
 function evaluate(ctx, version4, applied) {
@@ -10575,7 +10575,7 @@ function selectBundle(ctx, raw, version4) {
   if (info.status !== "compatible") {
     throw new LocalApiError(409, BLOCK_REASONS[info.status], info.missingMigrations.join(", ") || void 0);
   }
-  const busy = raw.prepare("SELECT COUNT(*) AS n FROM analysis_tasks WHERE status = 'leased'").get();
+  const busy = raw.prepare("SELECT COUNT(*) AS n FROM analysis_tasks WHERE status IN ('leased', 'running', 'publishing')").get();
   if (Number(busy?.n ?? 0) > 0) throw new LocalApiError(409, "tasks_running");
   const dir = join4(ctx.dataDir, BUNDLES_DIR);
   mkdirSync2(dir, { recursive: true });
