@@ -105,7 +105,7 @@ function pickApk(assets: unknown): AppRelease["apk"] {
     name: String(chosen.name),
     size,
     url: chosen.browser_download_url,
-    sha256: digest[1].toLowerCase(),
+    sha256: (digest[1] ?? "").toLowerCase(),
   };
 }
 
