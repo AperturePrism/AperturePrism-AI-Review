@@ -72,14 +72,19 @@ async function readAppliedMigrations(db: UpdateDatabase): Promise<SchemaMigratio
     sql`select created_at from drizzle.__drizzle_migrations order by created_at`,
   )) as unknown as { created_at?: unknown }[];
   const manifest = loadSchemaManifest();
-  const tags = new Map((manifest?.migrations ?? []).map((item) => [item.when, item.tag]));
+  const known = new Map((manifest?.migrations ?? []).map((item) => [item.when, item]));
   const migrations: SchemaMigration[] = [];
   for (const row of rows) {
     const when = Number(row.created_at);
     if (!Number.isFinite(when)) continue;
     // 数据库里只有 created_at（= journal 的 when）；映射不到本镜像清单的迁移
     // 说明是别的版本写入的，用 unknown-<when> 保留下来，让兼容检查能发现它。
-    migrations.push({ when, tag: tags.get(when) ?? `unknown-${when}` });
+    const entry = known.get(when);
+    migrations.push({
+      when,
+      tag: entry?.tag ?? `unknown-${when}`,
+      ...(entry?.compatibility ? { compatibility: entry.compatibility } : {}),
+    });
   }
   return migrations;
 }

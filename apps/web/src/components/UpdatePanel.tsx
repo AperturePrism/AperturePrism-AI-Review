@@ -56,8 +56,9 @@ const STAGE_INDEX: Record<string, number> = Object.fromEntries(
 
 /** 回滚检查结果的 reason → 人话（未通过检查时必须把原因显示出来）。 */
 const ROLLBACK_REASON_LABELS: Record<string, string> = {
-  schema_compatible: "数据库 schema 与旧镜像声明的迁移一致",
-  schema_incompatible: "数据库已应用旧镜像不认识的迁移，直接切旧版本会读到不匹配的 schema",
+  schema_compatible: "数据库可以保留：旧版本不认识的迁移都只是新增内容，旧版本会忽略",
+  schema_incompatible: "数据库里有旧版本不认识、并且改动了已有表结构的迁移，直接切旧版本会出错",
+  target_too_old: "这个版本太早，没有迁移声明，不能保留数据回滚，只能恢复备份",
   target_schema_unknown: "旧镜像没有声明迁移清单，无法确认 schema 兼容",
   target_missing: "没有可回滚的目标版本",
   backup_restore: "可用备份恢复",

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SHARED_CASES } from "./rollback-plan.cases.mjs";
 import {
   buildRollbackPlan,
   COMPATIBLE_REASONS,
@@ -72,7 +73,7 @@ describe("compatible rollback（保留数据）", () => {
 
   it("refuses when the image declares no migration set (older image without manifest)", () => {
     const plan = buildRollbackPlan({
-      targetTag: "v1.2.15",
+      targetTag: "v1.3.0-beta.14",
       currentMigrations: CURRENT,
       targetMigrations: null,
     });
@@ -139,5 +140,11 @@ describe("restore rollback（破坏性兜底）", () => {
     const plan = buildRollbackPlan({ mode: "restore", backupFile: "/app/backups/a.sql" });
     expect(plan).toMatchObject({ allowed: true, targetTag: null });
     expect(plan.steps.map((step) => step.action)).not.toContain("pin-tag");
+  });
+});
+
+describe("共享判定用例（与 apps/api 的 TS 规则同跑）", () => {
+  it.each(SHARED_CASES.map((item) => [item.name, item]))("%s", (_name, item) => {
+    expect(buildRollbackPlan(item.input)).toMatchObject(item.expected);
   });
 });

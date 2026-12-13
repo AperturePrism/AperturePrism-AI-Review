@@ -374,6 +374,21 @@ wait_healthy() {
   return 1
 }
 
+# 回滚后的冒烟：就绪之外再做一次会回滚的关键写入，确认旧版本读写得了当前库。
+smoke_test() {
+  attempt=0
+  while [ "$attempt" -lt 6 ]; do
+    attempt=$((attempt + 1))
+    code=$(curl --connect-timeout 3 --max-time 8 -s -o /dev/null -w '%{http_code}' "$API_URL/health/smoke" 2>/dev/null)
+    [ "$code" = "200" ] && { log info "smoke ok (attempt $attempt)"; return 0; }
+    # 更早的镜像没有冒烟接口：只能跳过，由 wait_healthy 的就绪检查兜底。
+    [ "$code" = "404" ] && { log warn "目标版本没有冒烟接口，已跳过"; return 0; }
+    log info "smoke pending ($code, attempt $attempt/6)"
+    sleep 4
+  done
+  return 1
+}
+
 pin_tag() {
   export IMAGE_TAG="$1"
   # 不用 sed -i：BSD sed 的 -i 需要额外空参数，GNU sed 不需要。
@@ -451,6 +466,11 @@ if [ "$ROLLBACK" = "1" ]; then
   if ! wait_healthy; then
     log error "回滚后健康检查失败：请人工检查"
     record_history "failed" "rollback_health_failed" rollback
+    exit 1
+  fi
+  if [ "$MODE" = "compatible" ] && ! smoke_test; then
+    log error "回滚后冒烟检查失败：旧版本无法正常读写当前数据库，请人工检查或改用恢复备份"
+    record_history "failed" "rollback_smoke_failed" rollback
     exit 1
   fi
   meta "{\"backupFile\":$(json_str "$BACKUP_FILE"),\"backupAt\":$(json_str "$BACKUP_AT"),\"schemaBefore\":$(json_str "$SCHEMA_BEFORE"),\"startedAt\":\"$STARTED_AT\"}"

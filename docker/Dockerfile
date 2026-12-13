@@ -21,6 +21,7 @@ COPY tsconfig.json tsconfig.package.json eslint.config.mjs ./
 RUN npm run build
 # schema 清单随镜像固定：从 migrations journal 重新生成，避免仓库里的清单过期。
 COPY scripts/gen-schema-manifest.mjs ./scripts/gen-schema-manifest.mjs
+COPY scripts/lib/migration-lint.mjs ./scripts/lib/migration-lint.mjs
 RUN node scripts/gen-schema-manifest.mjs
 
 FROM node:22-alpine AS base

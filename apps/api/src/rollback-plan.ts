@@ -19,11 +19,15 @@ export const ROLLBACK_REASONS = {
   compatible: "schema_compatible",
   incompatible: "schema_incompatible",
   targetUnknown: "target_schema_unknown",
+  targetTooOld: "target_too_old",
   targetMissing: "target_missing",
   invalidMode: "invalid_mode",
   restore: "backup_restore",
   backupMissing: "backup_missing",
 } as const;
+
+/** 第一个带 schema-manifest.json 的版本；与 scripts/lib/rollback-plan.mjs 保持一致。 */
+export const MIN_ROLLBACK_TAG = "v1.3.0-beta.13";
 
 export const KEEP_DATA_NOTICE = "数据库保留：更新后写入的新数据不会丢失";
 export const DATA_LOSS_NOTICE =
@@ -45,6 +49,7 @@ export interface RollbackPlan {
   targetTag: string | null;
   backupFile: string | null;
   blockingMigrations: string[];
+  toleratedMigrations: string[];
   currentMigrations: string[];
   targetMigrations: string[] | null;
 }
@@ -54,6 +59,7 @@ export type RollbackMigrationInput = ReadonlyArray<SchemaMigration | string> | n
 interface NormalizedMigration {
   key: string;
   label: string;
+  additive: boolean;
 }
 
 function migrationKey(migration: SchemaMigration | string): string | null {
@@ -78,9 +84,47 @@ function normalize(
     items.push({
       key,
       label: typeof migration === "string" ? migration : migration.tag,
+      additive: typeof migration === "object" && migration.compatibility === "additive",
     });
   }
   return items;
+}
+
+function parseTag(tag: string): { core: number[]; pre: string | null } | null {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(tag);
+  return match ? { core: [Number(match[1] ?? 0), Number(match[2] ?? 0), Number(match[3] ?? 0)], pre: match[4] ?? null } : null;
+}
+
+function comparePre(left: string | null, right: string | null): number {
+  if (left === right) return 0;
+  if (left === null) return 1;
+  if (right === null) return -1;
+  const l = left.split(".");
+  const r = right.split(".");
+  for (let i = 0; i < Math.max(l.length, r.length); i += 1) {
+    const a = l[i];
+    const b = r[i];
+    if (a === undefined) return -1;
+    if (b === undefined) return 1;
+    const an = /^\d+$/.test(a);
+    const bn = /^\d+$/.test(b);
+    if (an && bn && Number(a) !== Number(b)) return Number(a) < Number(b) ? -1 : 1;
+    if (!(an && bn) && a !== b) return a < b ? -1 : 1;
+  }
+  return 0;
+}
+
+/** 早于 MIN_ROLLBACK_TAG；无法解析的 tag 不在这里拦，交给清单判断。 */
+export function isOlderThanMinRollbackTag(tag: string): boolean {
+  const a = parseTag(tag);
+  const b = parseTag(MIN_ROLLBACK_TAG);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i += 1) {
+    const left = a.core[i] ?? 0;
+    const right = b.core[i] ?? 0;
+    if (left !== right) return left < right;
+  }
+  return comparePre(a.pre, b.pre) < 0;
 }
 
 function pinTagStep(targetTag: string): RollbackStep {
@@ -123,6 +167,7 @@ export function buildRollbackPlan(
     targetTag,
     backupFile,
     blockingMigrations: [] as string[],
+    toleratedMigrations: [] as string[],
     currentMigrations: current.map((item) => item.label),
     targetMigrations: target === null ? null : target.map((item) => item.label),
   };
@@ -179,6 +224,19 @@ export function buildRollbackPlan(
     };
   }
 
+  if (target === null && isOlderThanMinRollbackTag(targetTag)) {
+    return {
+      ...base,
+      allowed: false,
+      reason: ROLLBACK_REASONS.targetTooOld,
+      steps: [],
+      dataLoss: false,
+      warnings: [
+        `${targetTag} 早于 ${MIN_ROLLBACK_TAG}，这些版本没有迁移声明，无法保留数据回滚；只能使用「恢复备份」`,
+      ],
+    };
+  }
+
   if (target === null) {
     return {
       ...base,
@@ -193,19 +251,20 @@ export function buildRollbackPlan(
   }
 
   const targetKeys = new Set(target.map((item) => item.key));
-  const blocking = current
-    .filter((item) => !targetKeys.has(item.key))
-    .map((item) => item.label);
+  const extra = current.filter((item) => !targetKeys.has(item.key));
+  const blocking = extra.filter((item) => !item.additive).map((item) => item.label);
+  const tolerated = extra.filter((item) => item.additive).map((item) => item.label);
   if (blocking.length > 0) {
     return {
       ...base,
       allowed: false,
       reason: ROLLBACK_REASONS.incompatible,
       blockingMigrations: blocking,
+      toleratedMigrations: tolerated,
       steps: [],
       dataLoss: false,
       warnings: [
-        `当前数据库已应用 ${blocking.join(", ")}，${targetTag} 镜像未声明这些迁移：兼容回滚会得到 schema 不匹配的旧进程`,
+        `当前数据库已应用 ${blocking.join(", ")}，${targetTag} 镜像未声明这些迁移，且它们不是纯新增（可能删改了表结构）：兼容回滚会得到 schema 不匹配的旧进程`,
         "如需回滚，只能使用「恢复备份」（显式确认，会丢失备份后的新数据）",
       ],
     };
@@ -215,8 +274,12 @@ export function buildRollbackPlan(
     ...base,
     allowed: true,
     reason: ROLLBACK_REASONS.compatible,
+    toleratedMigrations: tolerated,
     dataLoss: false,
-    warnings: [KEEP_DATA_NOTICE],
+    warnings:
+      tolerated.length > 0
+        ? [KEEP_DATA_NOTICE, `${tolerated.join(", ")} 只新增了表 / 列 / 索引，旧版本会忽略它们`]
+        : [KEEP_DATA_NOTICE],
     steps: [
       pinTagStep(targetTag),
       RECREATE_STEP,

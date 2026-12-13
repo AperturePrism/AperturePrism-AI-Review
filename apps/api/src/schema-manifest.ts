@@ -13,6 +13,8 @@ import { resolve } from "node:path";
 export interface SchemaMigration {
   tag: string;
   when: number;
+  /** additive：只新增表 / 可空列 / 索引，旧代码照常读写；缺省视为未知（按 breaking 处理）。 */
+  compatibility?: "additive" | "breaking";
 }
 
 export interface SchemaManifest {
@@ -51,10 +53,16 @@ function parseManifest(raw: string): SchemaManifest | null {
   const migrations: SchemaMigration[] = [];
   for (const item of manifest.migrations) {
     if (!item || typeof item !== "object") return null;
-    const entry = item as { tag?: unknown; when?: unknown };
+    const entry = item as { tag?: unknown; when?: unknown; compatibility?: unknown };
     if (typeof entry.tag !== "string" || !entry.tag) return null;
     if (typeof entry.when !== "number" || !Number.isFinite(entry.when)) return null;
-    migrations.push({ tag: entry.tag, when: entry.when });
+    migrations.push({
+      tag: entry.tag,
+      when: entry.when,
+      ...(entry.compatibility === "additive" || entry.compatibility === "breaking"
+        ? { compatibility: entry.compatibility }
+        : {}),
+    });
   }
   return { schemaVersion: manifest.schemaVersion, migrations };
 }
