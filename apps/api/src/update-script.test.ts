@@ -428,6 +428,9 @@ describe(
       expect(helper).toContain("psql -v ON_ERROR_STOP=1");
       expect(helper).toContain("stop api");
       expect(helper).toContain("up -d --force-recreate --no-deps api");
+      // 失败分支不仅要恢复 api，还要把被停掉的 web/worker 一起拉回来。
+      expect(helper).toContain("restarting original stack");
+      expect(helper?.match(/up -d --force-recreate --no-deps\s+web/g)).toHaveLength(2);
       expect(helper?.indexOf(" stop api ")).toBeLessThan(helper?.indexOf(" psql ") ?? -1);
       expect(helper?.indexOf(" psql ")).toBeLessThan(helper?.lastIndexOf("up -d --force-recreate --no-deps api") ?? -1);
       expect(result.stdout).toContain("数据库恢复任务已启动");

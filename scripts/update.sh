@@ -314,8 +314,9 @@ if printf '%s' \"\$APRISM_UPDATE_ENV_B64\" | base64 -d > /app/docker/.env.produc
   && sleep 2 \
   && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production up -d --force-recreate --no-deps api; \
 else \
-  echo 'rollback restore failed; restarting original api'; \
+  echo 'rollback restore failed; restarting original stack'; \
   printf '%s' \"\$APRISM_ORIGINAL_ENV_B64\" | base64 -d > /app/docker/.env.production; \
+  docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production up -d --force-recreate --no-deps $SERVICES; \
   docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production up -d --force-recreate --no-deps api; \
   exit 1; \
 fi ) >> '$restore_log' 2>&1"
