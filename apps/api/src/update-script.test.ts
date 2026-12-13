@@ -419,7 +419,11 @@ describe(
       expect(helper).toContain("-v /var/run/docker.sock:/var/run/docker.sock:ro");
       // 备份在命名卷里：helper 复用当前 api 的卷，不能把 /app/backups 当宿主机路径挂载。
       expect(helper).toContain("--volumes-from fixture-api-container");
-      expect(helper).toContain("APRISM_ORIGINAL_ENV_B64=");
+      const originalEnvB64 = helper?.match(/APRISM_ORIGINAL_ENV_B64=([A-Za-z0-9+/=]+)/)?.[1] ?? "";
+      const targetEnvB64 = helper?.match(/APRISM_UPDATE_ENV_B64=([A-Za-z0-9+/=]+)/)?.[1] ?? "";
+      // 脚本开头已把当前 env 的 IMAGE_TAG 改成目标版本；original env 必须显式写回旧 tag。
+      expect(Buffer.from(originalEnvB64, "base64").toString("utf8")).toContain("IMAGE_TAG=v1.2.15\n");
+      expect(Buffer.from(targetEnvB64, "base64").toString("utf8")).toContain("IMAGE_TAG=v1.2.17\n");
       expect(helper).toContain("--entrypoint /bin/sh");
       expect(helper).toContain("psql -v ON_ERROR_STOP=1");
       expect(helper).toContain("stop api");
