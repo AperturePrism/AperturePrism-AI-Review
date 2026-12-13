@@ -11,6 +11,9 @@
 
 use std::sync::Mutex;
 
+#[cfg(target_os = "android")]
+use crate::bundle_store;
+
 /// 随壳发布的服务包及其清单（构建时由 scripts/build-local-server.mjs 生成）。
 #[cfg(target_os = "android")]
 const EMBEDDED_SCRIPT: &str = include_str!("../assets/local-server.mjs");
