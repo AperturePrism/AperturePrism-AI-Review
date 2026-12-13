@@ -107,6 +107,8 @@ export interface LocalServerOptions {
 
 /** 只暴露本地服务需要的运行时能力，便于测试注入 stub。 */
 export interface LocalServerRuntime {
+  listAppBundles?: () => unknown;
+  rollbackAppBundle?: (version: string) => unknown;
   checkAppUpdate?: (
     current: string,
     includePrerelease: boolean,
@@ -811,6 +813,25 @@ export function createLocalServer(
         await handleManualTask(request, response, origin, account.login);
         return;
       }
+      if (pathname === "/app-bundles/rollback") {
+        const rollback = runtime?.rollbackAppBundle;
+        if (!rollback) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        if (body.confirm !== "ROLLBACK") {
+          sendError(response, 400, "confirmation_required", origin);
+          return;
+        }
+        const version = typeof body.version === "string" ? body.version : "";
+        await respondWithApi(response, origin, async () => ({
+          bundle: await rollback(version),
+          restartRequired: true,
+        }));
+        return;
+      }
       if (pathname === "/app-update/download") {
         const download = runtime?.downloadAppUpdate;
         if (!download) {
@@ -1289,6 +1310,16 @@ export function createLocalServer(
         return;
       }
       await respondWithApi(response, origin, () => getBotConfig());
+      return;
+    }
+
+    if (pathname === "/app-bundles") {
+      const list = runtime?.listAppBundles;
+      if (!list) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, async () => list());
       return;
     }
 

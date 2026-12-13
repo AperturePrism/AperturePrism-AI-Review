@@ -1,0 +1,72 @@
+import { useEffect, useState } from "react";
+import { listAppBundles, rollbackAppBundle, type AppBundle } from "../lib/api/app-update";
+import { useToast } from "./Toast";
+
+/** 回退到旧版本的内部服务：原生壳保持不变，已有数据保留。 */
+export function AppBundleRollback() {
+  const toast = useToast();
+  const [bundles, setBundles] = useState<AppBundle[]>([]);
+  const [pending, setPending] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    listAppBundles()
+      .then((result) => setBundles(result.bundles.filter((bundle) => !bundle.current)))
+      .catch(() => setBundles([]));
+  }, []);
+
+  const rollback = async (version: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      await rollbackAppBundle(version);
+      toast.success("已回退，正在重新加载");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "回退失败");
+      setBusy(false);
+    }
+  };
+
+  if (bundles.length === 0) return null;
+  const usable = bundles.filter((bundle) => bundle.status === "compatible");
+  const blocked = bundles.filter((bundle) => bundle.status === "breaking");
+
+  return (
+    <section className="panel">
+      <div className="panel-title">
+        <h2>回退到旧版本</h2>
+      </div>
+      <p className="page-desc">
+        安卓系统不允许直接安装旧版安装包，这里只切换应用内部的服务部分，界面保持不变，现有数据全部保留。
+      </p>
+      {error ? <p className="state state-error" role="alert">{error}</p> : null}
+      {usable.length > 0 ? (
+        <ul className="events">
+          {usable.map((bundle) => (
+            <li key={bundle.version}>
+              <span>{bundle.version}</span>
+              {pending === bundle.version ? (
+                <>
+                  <span className="faint">确认回退？应用会重新加载。</span>
+                  <button className="btn btn-primary" onClick={() => void rollback(bundle.version)} disabled={busy}>
+                    {busy ? "回退中…" : "确认回退"}
+                  </button>
+                  <button className="btn" onClick={() => setPending(null)} disabled={busy}>取消</button>
+                </>
+              ) : (
+                <button className="btn" onClick={() => setPending(bundle.version)} disabled={busy}>回退到此版本</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {blocked.length > 0 ? (
+        <p className="state" role="note">
+          {blocked.map((bundle) => bundle.version).join("、")} 不认识现在的数据，不能直接回退。
+          只能在「本地备份」里恢复一份旧备份，备份之后新增的数据会丢失。
+        </p>
+      ) : null}
+    </section>
+  );
+}

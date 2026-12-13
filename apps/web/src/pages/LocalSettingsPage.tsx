@@ -11,6 +11,7 @@ import {
   saveGithubPat,
   type IntegrationStatus,
 } from "../lib/api/integrations";
+import { AppBundleRollback } from "../components/AppBundleRollback";
 import { AppUpdatePanel } from "../components/AppUpdatePanel";
 import { useToast } from "../components/Toast";
 import { GitHubIcon, RefreshIcon } from "../components/icons";
@@ -161,6 +162,7 @@ export function LocalSettingsPage() {
       </section>
 
       {isAndroidApp() ? <AppUpdatePanel /> : null}
+      {isAndroidApp() ? <AppBundleRollback /> : null}
     </div>
   );
 }

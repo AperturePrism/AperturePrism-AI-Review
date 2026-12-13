@@ -9,6 +9,7 @@
  * apps/local-server/src/migrations.generated.ts 再由 esbuild 打进 bundle；
  * 生成文件同样需要提交，保证 CI typecheck 不依赖构建顺序。
  */
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
@@ -81,3 +82,24 @@ await build({
 });
 
 console.log(`[build-local-server] wrote ${path.relative(repoRoot, outfile)}`);
+
+// 服务包清单：Rust 启动时把服务包存档到数据目录，回滚（Android 不能降级安装旧 APK）
+// 时靠它判断旧服务包是否认识当前数据库。minShellVersion 是它能运行的最低原生壳版本。
+const version = JSON.parse(
+  readFileSync(path.join(repoRoot, "apps", "web", "package.json"), "utf8"),
+).version;
+const manifestFile = path.join(path.dirname(outfile), "local-server.manifest.json");
+writeFileSync(
+  manifestFile,
+  `${JSON.stringify(
+    {
+      version,
+      migrations: migrations.map((migration) => migration.name),
+      minShellVersion: version,
+      sha256: createHash("sha256").update(readFileSync(outfile)).digest("hex"),
+    },
+    null,
+    2,
+  )}\n`,
+);
+console.log(`[build-local-server] wrote ${path.relative(repoRoot, manifestFile)}`);

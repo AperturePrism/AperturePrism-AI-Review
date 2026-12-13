@@ -3,7 +3,7 @@
  * 只在 Android APP 的本地模式可用。
  */
 import { authHeaders, notifyUnauthorized } from "../auth";
-import { invokeNative } from "../api-base";
+import { initLocalApiBase, invokeNative } from "../api-base";
 
 export type AppRelease = {
   version: string;
@@ -27,6 +27,13 @@ const REASONS: Record<string, string> = {
   download_corrupt: "安装包校验未通过，已丢弃，请重新下载",
   install_permission_required: "请在刚打开的设置页允许本应用安装应用，然后回来再点一次",
   forbidden: "只有管理员可以更新应用",
+  bundle_schema_incompatible: "这个版本不认识现在的数据，不能直接回退",
+  bundle_shell_too_old: "当前应用太旧，运行不了这个版本",
+  bundle_corrupt: "这个版本的存档已损坏，不能使用",
+  bundle_not_found: "没有找到这个版本的存档",
+  bundle_already_active: "正在使用这个版本",
+  tasks_running: "有任务正在执行，等它结束后再回退",
+  confirmation_required: "需要二次确认",
 };
 
 async function request(path: string, init?: RequestInit): Promise<unknown> {
@@ -68,4 +75,33 @@ export async function downloadAndInstall(
     const raw = err instanceof Error ? err.message : String(err);
     throw new Error(REASONS[raw] ?? "无法打开系统安装界面");
   }
+}
+
+export type AppBundle = {
+  version: string;
+  status: "compatible" | "breaking" | "shell_too_old" | "hash_mismatch" | "invalid";
+  current: boolean;
+  missingMigrations: string[];
+};
+
+export type AppBundleList = { currentVersion: string; shellVersion: string; bundles: AppBundle[] };
+
+export async function listAppBundles(): Promise<AppBundleList> {
+  return (await request("/app-bundles")) as AppBundleList;
+}
+
+/** 回退到旧版本的服务包：原生壳不变，数据保留。成功后重启本地服务并刷新页面。 */
+export async function rollbackAppBundle(version: string): Promise<void> {
+  await request("/app-bundles/rollback", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ version, confirm: "ROLLBACK" }),
+  });
+  try {
+    await invokeNative("restart_local_server");
+    await initLocalApiBase();
+  } catch {
+    throw new Error("已选定旧版本，但重启本地服务失败，请完全退出应用后重新打开");
+  }
+  window.location.reload();
 }
