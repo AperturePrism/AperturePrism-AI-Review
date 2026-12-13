@@ -10403,11 +10403,12 @@ function pickApk(assets) {
   const size = Number(chosen.size);
   if (!Number.isFinite(size) || size <= 0 || size > MAX_APK_BYTES) return null;
   const digest2 = typeof chosen.digest === "string" ? /^sha256:([0-9a-f]{64})$/i.exec(chosen.digest) : null;
+  if (!digest2) return null;
   return {
     name: String(chosen.name),
     size,
     url: chosen.browser_download_url,
-    sha256: digest2?.[1]?.toLowerCase() ?? null
+    sha256: digest2[1].toLowerCase()
   };
 }
 async function listAppReleases(fetchImpl, includePrerelease) {
@@ -10488,7 +10489,7 @@ async function downloadAppUpdate(fetchImpl, dataDir, version4, includePrerelease
     throw new LocalApiError(502, "download_failed");
   }
   const sha256 = hash2.digest("hex");
-  if (received !== release.apk.size || release.apk.sha256 && release.apk.sha256 !== sha256) {
+  if (received !== release.apk.size || release.apk.sha256 !== sha256) {
     rmSync(partial2, { force: true });
     throw new LocalApiError(502, "download_corrupt");
   }
