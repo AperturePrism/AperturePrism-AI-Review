@@ -97,10 +97,17 @@ describe("selectBundle", () => {
     expect(existsSync(join(dataDir, BUNDLES_DIR, ACTIVE_FILE))).toBe(false);
   });
 
-  it("waits for running tasks to finish", () => {
+  it.each(["leased", "running", "publishing"])("waits for %s tasks to finish", (status) => {
     addBundle("1.2.0", applied);
-    raw.exec("INSERT INTO analysis_tasks VALUES ('t1', 'leased')");
+    raw.prepare("INSERT INTO analysis_tasks VALUES ('t1', ?)").run(status);
     expect(reason(() => selectBundle(ctx(), raw, "1.2.0"))).toBe("tasks_running");
+    expect(existsSync(join(dataDir, BUNDLES_DIR, ACTIVE_FILE))).toBe(false);
+  });
+
+  it("does not treat a failed migrations read as an empty set", () => {
+    addBundle("1.2.0", applied.slice(0, 1));
+    raw.exec("DROP TABLE __sqlite_migrations");
+    expect(reason(() => selectBundle(ctx(), raw, "1.2.0"))).toBe("migrations_unreadable");
     expect(existsSync(join(dataDir, BUNDLES_DIR, ACTIVE_FILE))).toBe(false);
   });
 });

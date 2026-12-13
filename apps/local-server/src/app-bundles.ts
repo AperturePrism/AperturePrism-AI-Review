@@ -93,6 +93,7 @@ function readBundle(dataDir: string, version: string): { manifest: BundleManifes
   return { manifest, intact: sha256OfFile(filePath) === manifest.sha256 };
 }
 
+/** 数据库已应用的迁移；读取失败抛错（不能把「读不到」当成「没有迁移」）。 */
 export function appliedMigrations(raw: DatabaseSync): string[] {
   try {
     return raw
@@ -100,7 +101,7 @@ export function appliedMigrations(raw: DatabaseSync): string[] {
       .all()
       .map((row) => String(row.name));
   } catch {
-    return [];
+    throw new LocalApiError(500, "migrations_unreadable");
   }
 }
 
@@ -153,8 +154,10 @@ export function selectBundle(
   if (info.status !== "compatible") {
     throw new LocalApiError(409, BLOCK_REASONS[info.status], info.missingMigrations.join(", ") || undefined);
   }
-  // 有任务在执行时不换服务包，避免重启打断。
-  const busy = raw.prepare("SELECT COUNT(*) AS n FROM analysis_tasks WHERE status = 'leased'").get() as { n?: number };
+  // 有任务在执行或发布时不换服务包，避免重启打断（与 task-store 的 activeStatuses 一致）。
+  const busy = raw
+    .prepare("SELECT COUNT(*) AS n FROM analysis_tasks WHERE status IN ('leased', 'running', 'publishing')")
+    .get() as { n?: number };
   if (Number(busy?.n ?? 0) > 0) throw new LocalApiError(409, "tasks_running");
   const dir = join(ctx.dataDir, BUNDLES_DIR);
   mkdirSync(dir, { recursive: true });

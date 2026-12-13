@@ -2,6 +2,12 @@ import { useEffect, useState } from "react";
 import { listAppBundles, rollbackAppBundle, type AppBundle } from "../lib/api/app-update";
 import { useToast } from "./Toast";
 
+const UNUSABLE_REASONS: Record<string, string> = {
+  shell_too_old: "需要更新应用后才能使用",
+  hash_mismatch: "存档已损坏，不能使用",
+  invalid: "存档不完整，不能使用",
+};
+
 /** 回退到旧版本的内部服务：原生壳保持不变，已有数据保留。 */
 export function AppBundleRollback() {
   const toast = useToast();
@@ -31,6 +37,7 @@ export function AppBundleRollback() {
   if (bundles.length === 0) return null;
   const usable = bundles.filter((bundle) => bundle.status === "compatible");
   const blocked = bundles.filter((bundle) => bundle.status === "breaking");
+  const unusable = bundles.filter((bundle) => bundle.status !== "compatible" && bundle.status !== "breaking");
 
   return (
     <section className="panel">
@@ -66,6 +73,16 @@ export function AppBundleRollback() {
           {blocked.map((bundle) => bundle.version).join("、")} 不认识现在的数据，不能直接回退。
           只能在「本地备份」里恢复一份旧备份，备份之后新增的数据会丢失。
         </p>
+      ) : null}
+      {unusable.length > 0 ? (
+        <ul className="events">
+          {unusable.map((bundle) => (
+            <li key={bundle.version}>
+              <span>{bundle.version}</span>
+              <span className="faint">{UNUSABLE_REASONS[bundle.status] ?? "不可用"}</span>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </section>
   );

@@ -41,6 +41,17 @@ describe("AppBundleRollback", () => {
     expect(screen.getByRole("note").textContent).toContain("本地备份");
   });
 
+  it("shows why an archived version cannot be used", async () => {
+    list.mockResolvedValue({
+      currentVersion: "1.3.0",
+      shellVersion: "1.3.0",
+      bundles: [...bundles, { version: "1.0.0", status: "hash_mismatch", current: false, missingMigrations: [] }],
+    });
+    await mount();
+    expect(screen.getByText("1.0.0")).toBeInTheDocument();
+    expect(screen.getByText("存档已损坏，不能使用")).toBeInTheDocument();
+  });
+
   it("needs a second click before rolling back", async () => {
     await mount();
     await act(async () => {

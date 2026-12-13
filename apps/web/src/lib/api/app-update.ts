@@ -32,6 +32,7 @@ const REASONS: Record<string, string> = {
   bundle_corrupt: "这个版本的存档已损坏，不能使用",
   bundle_not_found: "没有找到这个版本的存档",
   bundle_already_active: "正在使用这个版本",
+  migrations_unreadable: "读取不到数据库的版本信息，暂时不能回退",
   tasks_running: "有任务正在执行，等它结束后再回退",
   confirmation_required: "需要二次确认",
 };
