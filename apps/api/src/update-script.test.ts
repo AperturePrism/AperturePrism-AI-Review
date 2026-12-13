@@ -417,6 +417,9 @@ describe(
       const helper = helperRun(result.trace);
       expect(helper).toBeDefined();
       expect(helper).toContain("-v /var/run/docker.sock:/var/run/docker.sock:ro");
+      // 备份在命名卷里：helper 复用当前 api 的卷，不能把 /app/backups 当宿主机路径挂载。
+      expect(helper).toContain("--volumes-from fixture-api-container");
+      expect(helper).toContain("APRISM_ORIGINAL_ENV_B64=");
       expect(helper).toContain("--entrypoint /bin/sh");
       expect(helper).toContain("psql -v ON_ERROR_STOP=1");
       expect(helper).toContain("stop api");

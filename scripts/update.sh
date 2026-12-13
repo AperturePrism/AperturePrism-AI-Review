@@ -291,17 +291,37 @@ schedule_restore() {
     log error "updater 镜像不可用"
     return 1
   fi
-  # 恢复后要回到旧版本：先固定 IMAGE_TAG，再让 helper 用同一份 env 重建。
+  # 恢复后要回到旧版本：先保存当前 env，再固定 IMAGE_TAG。helper 失败时用
+  # 原始 env 重启当前 api，避免把“恢复失败但目标版本已启动”误判为成功。
+  original_env="$(base64 "$ENV_FILE" | tr -d '\n')"
   pin_tag "$TARGET"
   encoded_env="$(base64 "$ENV_FILE" | tr -d '\n')"
   # 独立 updater 的输出写入备份目录，避免 api 停服后日志随容器一起消失。
   restore_log="$BACKUP_ROOT/restore-$(date +%Y%m%dT%H%M%S).log"
-  helper_script="umask 077; ( printf '%s' \"\$APRISM_UPDATE_ENV_B64\" | base64 -d > /app/docker/.env.production && unset APRISM_UPDATE_ENV_B64 && sleep 2 && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production stop api $SERVICES && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production exec -T postgres psql -v ON_ERROR_STOP=1 -U '$POSTGRES_USER_NAME' -d '$POSTGRES_DB_NAME' < '$backup_path' && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production up -d --force-recreate --no-deps $SERVICES && sleep 2 && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production up -d --force-recreate --no-deps api ) >> '$restore_log' 2>&1"
+  # helper 直接使用目标镜像内的 /app/docker（可写），不要再把宿主/当前镜像的
+  # BASE_DIR 只读挂载进去；否则写 .env.production 会失败。
+  # 备份在 ap-backups 命名卷里，用 --volumes-from 当前 api 复用同一组卷，
+  # 不能把 /app/backups 当成宿主机路径挂载。
+  helper_script="umask 077; ( \
+if printf '%s' \"\$APRISM_UPDATE_ENV_B64\" | base64 -d > /app/docker/.env.production \
+  && unset APRISM_UPDATE_ENV_B64 \
+  && sleep 2 \
+  && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production stop api $SERVICES \
+  && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production exec -T postgres psql -v ON_ERROR_STOP=1 -U '$POSTGRES_USER_NAME' -d '$POSTGRES_DB_NAME' < '$backup_path'; then \
+  docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production up -d --force-recreate --no-deps $SERVICES \
+  && sleep 2 \
+  && docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production up -d --force-recreate --no-deps api; \
+else \
+  echo 'rollback restore failed; restarting original api'; \
+  printf '%s' \"\$APRISM_ORIGINAL_ENV_B64\" | base64 -d > /app/docker/.env.production; \
+  docker compose --project-name '$PROJECT' $COMPOSE_FILES --env-file /app/docker/.env.production up -d --force-recreate --no-deps api; \
+  exit 1; \
+fi ) >> '$restore_log' 2>&1"
   docker run -d --rm --name "aprism-rollback-restore-$(date +%s)" \
     --env "APRISM_UPDATE_ENV_B64=$encoded_env" \
+    --env "APRISM_ORIGINAL_ENV_B64=$original_env" \
     -v /var/run/docker.sock:/var/run/docker.sock:ro \
-    -v "$BASE_DIR:$BASE_DIR:ro" \
-    -v "$BACKUP_ROOT:$BACKUP_ROOT" \
+    --volumes-from "$(hostname)" \
     -v "${GITHUB_APP_KEY_MOUNT:-/opt/apertureprism/github-app.pem}:/opt/apertureprism/github-app.pem:ro" \
     --entrypoint /bin/sh "$API_IMAGE" -c "$helper_script" >/dev/null 2>&1
 }
@@ -437,7 +457,7 @@ SCHEMA_BEFORE="$(manifest_part "$SCHEMA_MANIFEST" version)"
 stage backup "备份配置与数据库"
 if [ "$BACKUP" = "1" ]; then
   if [ ! -f "$BACKUP_SCRIPT" ]; then
-    log error "缺少备份脚本 $BACKUP_SCRIPT：无法在更新前备份，已中止更新"
+    log error "缺少备份脚本 ${BACKUP_SCRIPT}：无法在更新前备份，已中止更新"
     record_history "failed" "backup_script_missing"
     exit 1
   fi
@@ -476,7 +496,7 @@ if [ -n "$AVAIL_MB" ]; then
   fi
 fi
 
-log info "pulling $TARGET…"
+log info "pulling ${TARGET}…"
 if ! compose $PROFILE_ARG pull $APP_SERVICES 2>&1; then
   log error "pull failed"
   exit 1
@@ -525,7 +545,7 @@ if ! wait_healthy; then
   PLAN="$(build_plan compatible "$APPLIED_MIGRATIONS" "$OLD_MIGRATIONS" "$BACKUP_FILE")"
   plan_report "$PLAN" | while IFS= read -r line; do log info "$line"; done
   if [ "$(plan_field "$PLAN" allowed)" = "true" ]; then
-    log info "schema 兼容：只切回旧镜像 $OLD_TAG，数据库保留，新数据不丢"
+    log info "schema 兼容：只切回旧镜像 ${OLD_TAG}，数据库保留，新数据不丢"
     pin_tag "$OLD_TAG"
     if compose $PROFILE_ARG up -d --force-recreate --no-deps $SERVICES 2>&1; then
       log info "rolled back to $OLD_TAG (image only, database kept)"
