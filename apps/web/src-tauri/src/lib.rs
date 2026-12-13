@@ -7,6 +7,8 @@
 use tauri::Manager;
 
 mod apk_install;
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod bundle_store;
 mod local_server;
 
 /// 前端通过 invoke 获取本地后端地址；端口取自实际启动的本地服务。
@@ -49,6 +51,13 @@ fn local_api_token(
     }
 }
 
+/// 回滚服务包后重启本地服务；返回新端口（令牌也会重新生成，前端需重新读取）。仅 Android 可用。
+#[tauri::command]
+fn restart_local_server(app: tauri::AppHandle) -> Result<u16, String> {
+    local_server::restart(&app)?
+        .ok_or_else(|| "local backend is only available on Android".to_string())
+}
+
 /// 把已下载的更新包交给系统安装器（覆盖安装）；仅 Android 可用。
 #[tauri::command]
 fn android_install_apk(app: tauri::AppHandle, file: String) -> Result<(), String> {
@@ -79,7 +88,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .manage(local_server::LocalServerState::default())
-        .invoke_handler(tauri::generate_handler![local_api_base, local_api_token, android_install_apk])
+        .invoke_handler(tauri::generate_handler![local_api_base, local_api_token, android_install_apk, restart_local_server])
         .setup(|app| {
             // 开发环境（未经过安装包）需要运行时注册协议；安装包由打包器写入注册表。
             #[cfg(any(windows, target_os = "linux"))]

@@ -11,6 +11,15 @@
 
 use std::sync::Mutex;
 
+#[cfg(target_os = "android")]
+use crate::bundle_store;
+
+/// 随壳发布的服务包及其清单（构建时由 scripts/build-local-server.mjs 生成）。
+#[cfg(target_os = "android")]
+const EMBEDDED_SCRIPT: &str = include_str!("../assets/local-server.mjs");
+#[cfg(target_os = "android")]
+const EMBEDDED_MANIFEST: &str = include_str!("../assets/local-server.manifest.json");
+
 /// 端口协商起点（由 Node 从这里向后顺延绑定）。
 #[cfg(target_os = "android")]
 const PORT_START: u16 = 37901;
@@ -82,6 +91,17 @@ pub fn start(app: &tauri::AppHandle) -> Result<Option<u16>, String> {
     }
 }
 
+/// 停掉内嵌 Node 再按当前选择（回滚到的服务包或随壳服务包）重新启动。
+/// 启动失败时 `start_android` 会自己退回随壳服务包；仍失败才返回 Err。
+pub fn restart(app: &tauri::AppHandle) -> Result<Option<u16>, String> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        app.state::<LocalServerState>().stop();
+    }
+    start(app)
+}
+
 /// 生成 64 位十六进制的一次性令牌（不引入额外依赖）。
 #[cfg(target_os = "android")]
 fn random_token() -> String {
@@ -120,9 +140,6 @@ fn restrict_permissions(path: &std::path::Path, mode: u32) {
 
 #[cfg(target_os = "android")]
 fn start_android(app: &tauri::AppHandle) -> Result<u16, String> {
-    use std::process::{Command, Stdio};
-    use std::sync::mpsc;
-    use std::time::Duration;
     use tauri::Manager;
 
     let state = app.state::<LocalServerState>();
@@ -131,10 +148,6 @@ fn start_android(app: &tauri::AppHandle) -> Result<u16, String> {
             return Ok(handle.port);
         }
     }
-
-    let native_dir =
-        android_native_lib_dir().ok_or_else(|| "nativeLibraryDir unavailable".to_string())?;
-    let node_exe = format!("{native_dir}/libnode.so");
 
     let data_dir = app
         .path()
@@ -145,19 +158,64 @@ fn start_android(app: &tauri::AppHandle) -> Result<u16, String> {
     // 数据目录含数据库与会话信息，只允许本应用访问。
     restrict_permissions(&data_dir, 0o700);
 
+    let shell_version = env!("CARGO_PKG_VERSION");
+    let embedded_version = bundle_store::embedded_version(EMBEDDED_MANIFEST)
+        .ok_or_else(|| "embedded bundle manifest is invalid".to_string())?;
+    // 存档当前随壳发布的服务包：以后回滚时，Node 侧靠它校验并切换。存档失败不影响启动。
+    if let Err(error) =
+        bundle_store::archive_embedded(&data_dir, &embedded_version, EMBEDDED_SCRIPT, EMBEDDED_MANIFEST)
+    {
+        eprintln!("[aprism] archive bundle failed: {error}");
+    }
+
+    // 用户回滚到旧服务包时优先使用它；启动失败就清除选择，退回随壳服务包，
+    // backend.log 保留，方便排查。
+    if let Some((version, script)) = bundle_store::active_bundle(&data_dir, shell_version) {
+        match launch_node(app, &data_dir, &script, &version, shell_version) {
+            Ok(port) => return Ok(port),
+            Err(error) => {
+                eprintln!("[aprism] rolled-back bundle {version} failed to start: {error}; falling back");
+                bundle_store::clear_active(&data_dir);
+            }
+        }
+    }
+
     let script_path = data_dir.join("local-server.mjs");
-    std::fs::write(&script_path, include_str!("../assets/local-server.mjs"))
+    std::fs::write(&script_path, EMBEDDED_SCRIPT)
         .map_err(|error| format!("write local-server.mjs failed: {error}"))?;
     restrict_permissions(&script_path, 0o600);
+    launch_node(app, &data_dir, &script_path, &embedded_version, shell_version)
+}
+
+/// 用内嵌 Node 运行 `script`，等它报告端口并通过健康检查。
+#[cfg(target_os = "android")]
+fn launch_node(
+    app: &tauri::AppHandle,
+    data_dir: &std::path::Path,
+    script_path: &std::path::Path,
+    bundle_version: &str,
+    shell_version: &str,
+) -> Result<u16, String> {
+    use std::process::{Command, Stdio};
+    use std::sync::mpsc;
+    use std::time::Duration;
+    use tauri::Manager;
+
+    let state = app.state::<LocalServerState>();
+    let native_dir =
+        android_native_lib_dir().ok_or_else(|| "nativeLibraryDir unavailable".to_string())?;
+    let node_exe = format!("{native_dir}/libnode.so");
 
     let token = random_token();
     let log_path = data_dir.join("backend.log");
 
     let mut child = Command::new(&node_exe)
-        .arg(&script_path)
-        .current_dir(&data_dir)
+        .arg(script_path)
+        .current_dir(data_dir)
         .env("AP_PORT", PORT_START.to_string())
-        .env("AP_DATA_DIR", &data_dir)
+        .env("AP_DATA_DIR", data_dir)
+        .env("AP_BUNDLE_VERSION", bundle_version)
+        .env("AP_SHELL_VERSION", shell_version)
         .env("AP_AUTH_TOKEN", &token)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

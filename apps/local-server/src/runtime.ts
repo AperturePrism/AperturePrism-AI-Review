@@ -61,6 +61,13 @@ import {
   downloadAppUpdate,
   type AppUpdateCheck,
 } from "./app-update.js";
+import {
+  appliedMigrations,
+  listBundles,
+  selectBundle,
+  type BundleContext,
+  type BundleInfo,
+} from "./app-bundles.js";
 import { listAuditLogs } from "./audit-api.js";
 import {
   createBackup,
@@ -131,6 +138,9 @@ export interface LocalRuntimeOptions {
   logger?: RuntimeLogger;
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
+  /** 服务包版本与壳版本；缺省读 AP_BUNDLE_VERSION / AP_SHELL_VERSION（由 Rust 传入）。 */
+  bundleVersion?: string;
+  shellVersion?: string;
   leaseMs?: number;
   heartbeatMs?: number;
   /** 机器人连接的测试注入（真实运行使用默认 WebSocket / fetch）。 */
@@ -160,6 +170,10 @@ export interface RuntimeStatus {
 }
 
 export interface LocalRuntime {
+  /** Android 服务包回滚：已存档的服务包及其与当前数据库的兼容性。 */
+  listAppBundles(): { currentVersion: string; shellVersion: string; bundles: BundleInfo[] };
+  /** 选定要回滚到的服务包（只接受兼容的）；调用方随后让原生壳重启本地服务。 */
+  rollbackAppBundle(version: string): BundleInfo;
   /** APP 自身更新：检查 GitHub Release 与下载 APK（Android）。 */
   checkAppUpdate(current: string, includePrerelease: boolean): Promise<AppUpdateCheck>;
   downloadAppUpdate(
@@ -642,7 +656,24 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
         }),
     }));
 
+  const bundleContext = (): BundleContext => ({
+    dataDir: options.dataDir,
+    currentVersion: options.bundleVersion ?? process.env.AP_BUNDLE_VERSION ?? "",
+    shellVersion: options.shellVersion ?? process.env.AP_SHELL_VERSION ?? "0.0.0",
+  });
+
   return {
+    listAppBundles() {
+      const ctx = bundleContext();
+      return {
+        currentVersion: ctx.currentVersion,
+        shellVersion: ctx.shellVersion,
+        bundles: listBundles(ctx, appliedMigrations(client.raw)),
+      };
+    },
+    rollbackAppBundle(version) {
+      return selectBundle(bundleContext(), client.raw, version);
+    },
     checkAppUpdate(current, includePrerelease) {
       return checkAppUpdate(appFetch, current, includePrerelease);
     },
