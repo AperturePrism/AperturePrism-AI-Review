@@ -6,8 +6,8 @@ var __export = (target, all) => {
 };
 
 // apps/local-server/src/index.ts
-import { chmodSync as chmodSync4, existsSync as existsSync6, mkdirSync as mkdirSync5, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join10 } from "node:path";
+import { chmodSync as chmodSync4, existsSync as existsSync7, mkdirSync as mkdirSync6, rmSync as rmSync3, writeFileSync as writeFileSync4 } from "node:fs";
+import { join as join11 } from "node:path";
 
 // apps/local-server/src/config.ts
 import { homedir } from "node:os";
@@ -75,8 +75,8 @@ function parseInterval(name, raw, fallback) {
 }
 
 // apps/local-server/src/runtime.ts
-import { mkdirSync as mkdirSync3 } from "node:fs";
-import { join as join8 } from "node:path";
+import { mkdirSync as mkdirSync4 } from "node:fs";
+import { join as join9 } from "node:path";
 
 // packages/database/src/sqlite/client.ts
 import { chmodSync } from "node:fs";
@@ -1143,7 +1143,7 @@ function sql(strings2, ...params) {
     return new SQL([new StringChunk(str)]);
   }
   sql2.raw = raw;
-  function join11(chunks, separator) {
+  function join12(chunks, separator) {
     const result = [];
     for (const [i, chunk] of chunks.entries()) {
       if (i > 0 && separator !== void 0) {
@@ -1153,7 +1153,7 @@ function sql(strings2, ...params) {
     }
     return new SQL(result);
   }
-  sql2.join = join11;
+  sql2.join = join12;
   function identifier2(value) {
     return new Name(value);
   }
@@ -3695,7 +3695,7 @@ var SQLiteSelectQueryBuilderBase = class extends TypedQueryBuilder {
       const baseTableName = this.tableName;
       const tableName = getTableLikeName(table);
       for (const item of extractUsedTable(table)) this.usedTables.add(item);
-      if (typeof tableName === "string" && this.config.joins?.some((join11) => join11.alias === tableName)) {
+      if (typeof tableName === "string" && this.config.joins?.some((join12) => join12.alias === tableName)) {
         throw new Error(`Alias "${tableName}" is already used in this query`);
       }
       if (!this.isPartialSelect) {
@@ -4554,7 +4554,7 @@ var SQLiteUpdateBase = class extends QueryPromise {
   createJoin(joinType) {
     return (table, on) => {
       const tableName = getTableLikeName(table);
-      if (typeof tableName === "string" && this.config.joins.some((join11) => join11.alias === tableName)) {
+      if (typeof tableName === "string" && this.config.joins.some((join12) => join12.alias === tableName)) {
         throw new Error(`Alias "${tableName}" is already used in this query`);
       }
       if (typeof on === "function") {
@@ -10498,22 +10498,109 @@ async function downloadAppUpdate(fetchImpl, dataDir, version4, includePrerelease
   return { file: target, size: received, sha256, version: release.version };
 }
 
+// apps/local-server/src/app-bundles.ts
+import { createHash as createHash2 } from "node:crypto";
+import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync, readdirSync as readdirSync2, renameSync as renameSync2, writeFileSync } from "node:fs";
+import { join as join4 } from "node:path";
+var BUNDLES_DIR = "bundles";
+var BUNDLE_FILE = "local-server.mjs";
+var MANIFEST_FILE = "bundle-manifest.json";
+var ACTIVE_FILE = "active.json";
+var VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+function bundleDir(dataDir, version4) {
+  return join4(dataDir, BUNDLES_DIR, version4);
+}
+function sha256OfFile(path) {
+  return createHash2("sha256").update(readFileSync(path)).digest("hex");
+}
+function parseManifest(raw) {
+  try {
+    const value = JSON.parse(raw);
+    if (typeof value.version !== "string" || !VERSION.test(value.version) || !Array.isArray(value.migrations) || !value.migrations.every((m) => typeof m === "string") || typeof value.minShellVersion !== "string" || !VERSION.test(value.minShellVersion) || typeof value.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(value.sha256)) {
+      return null;
+    }
+    return {
+      version: value.version,
+      migrations: [...value.migrations],
+      minShellVersion: value.minShellVersion,
+      sha256: value.sha256
+    };
+  } catch {
+    return null;
+  }
+}
+function readBundle(dataDir, version4) {
+  const dir = bundleDir(dataDir, version4);
+  const manifestPath = join4(dir, MANIFEST_FILE);
+  const filePath = join4(dir, BUNDLE_FILE);
+  if (!existsSync2(manifestPath) || !existsSync2(filePath)) return { manifest: null, intact: false };
+  const manifest = parseManifest(readFileSync(manifestPath, "utf8"));
+  if (!manifest || manifest.version !== version4) return { manifest: null, intact: false };
+  return { manifest, intact: sha256OfFile(filePath) === manifest.sha256 };
+}
+function appliedMigrations(raw) {
+  try {
+    return raw.prepare("SELECT name FROM __sqlite_migrations ORDER BY name").all().map((row) => String(row.name));
+  } catch {
+    return [];
+  }
+}
+function evaluate(ctx, version4, applied) {
+  const { manifest, intact } = readBundle(ctx.dataDir, version4);
+  const base = { version: version4, current: version4 === ctx.currentVersion, missingMigrations: [] };
+  if (!manifest) return { ...base, status: "invalid" };
+  if (!intact) return { ...base, status: "hash_mismatch" };
+  if (compareVersions(ctx.shellVersion, manifest.minShellVersion) < 0) {
+    return { ...base, status: "shell_too_old" };
+  }
+  const known = new Set(manifest.migrations);
+  const missing = applied.filter((name) => !known.has(name));
+  return { ...base, status: missing.length === 0 ? "compatible" : "breaking", missingMigrations: missing };
+}
+function listBundles(ctx, applied) {
+  const root = join4(ctx.dataDir, BUNDLES_DIR);
+  if (!existsSync2(root)) return [];
+  return readdirSync2(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && VERSION.test(entry.name)).map((entry) => evaluate(ctx, entry.name, applied)).sort((a, b) => compareVersions(b.version, a.version));
+}
+var BLOCK_REASONS = {
+  breaking: "bundle_schema_incompatible",
+  shell_too_old: "bundle_shell_too_old",
+  hash_mismatch: "bundle_corrupt",
+  invalid: "bundle_not_found"
+};
+function selectBundle(ctx, raw, version4) {
+  if (!VERSION.test(version4)) throw new LocalApiError(400, "invalid_version");
+  const info = evaluate(ctx, version4, appliedMigrations(raw));
+  if (info.current) throw new LocalApiError(409, "bundle_already_active");
+  if (info.status !== "compatible") {
+    throw new LocalApiError(409, BLOCK_REASONS[info.status], info.missingMigrations.join(", ") || void 0);
+  }
+  const busy = raw.prepare("SELECT COUNT(*) AS n FROM analysis_tasks WHERE status = 'leased'").get();
+  if (Number(busy?.n ?? 0) > 0) throw new LocalApiError(409, "tasks_running");
+  const dir = join4(ctx.dataDir, BUNDLES_DIR);
+  mkdirSync2(dir, { recursive: true });
+  const temp = join4(dir, `${ACTIVE_FILE}.tmp`);
+  writeFileSync(temp, JSON.stringify({ version: version4, shell: ctx.shellVersion, at: Date.now() }), { mode: 384 });
+  renameSync2(temp, join4(dir, ACTIVE_FILE));
+  return info;
+}
+
 // apps/local-server/src/backup-api.ts
 import { randomBytes as randomBytes2, randomUUID as randomUUID5 } from "node:crypto";
 import {
   chmodSync as chmodSync2,
   closeSync,
-  existsSync as existsSync2,
-  mkdirSync as mkdirSync2,
+  existsSync as existsSync3,
+  mkdirSync as mkdirSync3,
   openSync,
-  readdirSync as readdirSync2,
+  readdirSync as readdirSync3,
   readSync,
-  renameSync as renameSync2,
+  renameSync as renameSync3,
   rmSync as rmSync2,
   statSync,
-  writeFileSync
+  writeFileSync as writeFileSync2
 } from "node:fs";
-import { join as join4, resolve, sep } from "node:path";
+import { join as join5, resolve, sep } from "node:path";
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
 var MAX_IMPORT_BYTES = 64 * 1024 * 1024;
 var SQLITE_HEADER = "SQLite format 3\0";
@@ -10528,11 +10615,11 @@ var REQUIRED_TABLES = [
   "audit_logs"
 ];
 function backupDir(dataDir) {
-  return join4(dataDir, "backups");
+  return join5(dataDir, "backups");
 }
 function ensureBackupDir(dataDir) {
   const dir = backupDir(dataDir);
-  mkdirSync2(dir, { recursive: true });
+  mkdirSync3(dir, { recursive: true });
   if (process.platform !== "win32") {
     try {
       chmodSync2(dir, 448);
@@ -10567,10 +10654,10 @@ async function createBackup(ctx, input2) {
   } catch {
   }
   let name = backupFileName(input2.prefix ?? "");
-  for (let attempt = 0; existsSync2(join4(dir, name)) && attempt < 5; attempt += 1) {
+  for (let attempt = 0; existsSync3(join5(dir, name)) && attempt < 5; attempt += 1) {
     name = backupFileName(input2.prefix ?? "");
   }
-  const target = join4(dir, name);
+  const target = join5(dir, name);
   ctx.raw.prepare("VACUUM INTO ?").run(target);
   restrictFile(target);
   const meta3 = metaOf(name, target);
@@ -10587,11 +10674,11 @@ async function createBackup(ctx, input2) {
 }
 async function listBackups(ctx) {
   const dir = backupDir(ctx.dataDir);
-  if (!existsSync2(dir)) return [];
+  if (!existsSync3(dir)) return [];
   const items = [];
-  for (const name of readdirSync2(dir)) {
+  for (const name of readdirSync3(dir)) {
     if (!BACKUP_NAME_PATTERN.test(name)) continue;
-    const path = join4(dir, name);
+    const path = join5(dir, name);
     try {
       const stat3 = statSync(path);
       if (!stat3.isFile()) continue;
@@ -10613,7 +10700,7 @@ function resolveBackupFile(dataDir, rawName) {
   if (!path.startsWith(`${dir}${sep}`)) {
     throw new LocalApiError(400, "invalid_backup_name");
   }
-  if (!existsSync2(path)) throw new LocalApiError(404, "backup_not_found");
+  if (!existsSync3(path)) throw new LocalApiError(404, "backup_not_found");
   const stat3 = statSync(path);
   if (!stat3.isFile()) throw new LocalApiError(404, "backup_not_found");
   return { path, name, size: stat3.size };
@@ -10700,8 +10787,8 @@ async function importBackup(ctx, input2) {
     throw new LocalApiError(413, "payload_too_large");
   }
   const dir = ensureBackupDir(ctx.dataDir);
-  const tempPath = join4(dir, `.import-${randomBytes2(8).toString("hex")}.db`);
-  writeFileSync(tempPath, bytes, { mode: 384 });
+  const tempPath = join5(dir, `.import-${randomBytes2(8).toString("hex")}.db`);
+  writeFileSync2(tempPath, bytes, { mode: 384 });
   try {
     assertSqliteBackup(tempPath);
   } catch (error62) {
@@ -10713,7 +10800,7 @@ async function importBackup(ctx, input2) {
     prefix: "pre-restore"
   });
   try {
-    renameSync2(tempPath, ctx.dbPath);
+    renameSync3(tempPath, ctx.dbPath);
   } catch (error62) {
     const code = error62.code;
     if (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") {
@@ -10722,7 +10809,7 @@ async function importBackup(ctx, input2) {
     }
     ctx.closeDatabase();
     try {
-      renameSync2(tempPath, ctx.dbPath);
+      renameSync3(tempPath, ctx.dbPath);
     } catch {
       rmSync2(tempPath, { force: true });
       throw new LocalApiError(500, "backup_replace_failed");
@@ -10777,7 +10864,7 @@ function recordAuditInFile(dbPath, entry) {
 }
 
 // apps/local-server/src/exports-api.ts
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 
 // packages/review-workbench/src/sarif.ts
 function sarifLevel(severity2) {
@@ -10844,7 +10931,7 @@ function reviewRoot(result) {
   return typeof nested === "object" && nested !== null ? nested : root;
 }
 function fingerprintOf(input2) {
-  return createHash2("sha256").update(
+  return createHash3("sha256").update(
     [
       input2.repository,
       input2.subjectNumber,
@@ -11096,7 +11183,7 @@ async function exportSarif(db, query) {
 }
 
 // apps/local-server/src/accounts.ts
-import { createHash as createHash3, randomBytes as randomBytes3, randomUUID as randomUUID6 } from "node:crypto";
+import { createHash as createHash4, randomBytes as randomBytes3, randomUUID as randomUUID6 } from "node:crypto";
 function roleOf(account) {
   if (account.isAdmin) return "admin";
   return account.isReadOnly ? "readonly" : "member";
@@ -11108,7 +11195,7 @@ var SEEN_UPDATE_INTERVAL_MS = 6e4;
 var GITHUB_TIMEOUT_MS = 15e3;
 var DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 function hashToken(token) {
-  return createHash3("sha256").update(token).digest("hex");
+  return createHash4("sha256").update(token).digest("hex");
 }
 function toAccount(row, authMethod) {
   return {
@@ -14050,16 +14137,16 @@ function createLocalBotRuntime(options) {
 }
 
 // apps/local-server/src/automation-api.ts
-import { createHash as createHash9 } from "node:crypto";
-import { join as join7 } from "node:path";
+import { createHash as createHash10 } from "node:crypto";
+import { join as join8 } from "node:path";
 
 // packages/review-automation/src/index.ts
-import { createHash as createHash4, randomUUID as randomUUID10 } from "node:crypto";
+import { createHash as createHash5, randomUUID as randomUUID10 } from "node:crypto";
 
 // packages/review-automation/src/records.ts
 import { randomUUID as randomUUID7 } from "node:crypto";
 import { spawn } from "node:child_process";
-import { existsSync as existsSync3, readFileSync } from "node:fs";
+import { existsSync as existsSync4, readFileSync as readFileSync2 } from "node:fs";
 import {
   mkdir,
   open,
@@ -14068,7 +14155,7 @@ import {
   rm,
   stat
 } from "node:fs/promises";
-import { dirname as dirname2, isAbsolute, join as join5, relative, resolve as resolve2 } from "node:path";
+import { dirname as dirname2, isAbsolute, join as join6, relative, resolve as resolve2 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // packages/review-automation/src/utils/input.ts
@@ -14283,8 +14370,8 @@ function emptyAutomation() {
 function sourceRoot() {
   let directory = dirname2(fileURLToPath2(import.meta.url));
   while (dirname2(directory) !== directory) {
-    const manifest = join5(directory, "package.json");
-    if (existsSync3(manifest) && JSON.parse(readFileSync(manifest, "utf8")).name === "apertureprism-ai-review")
+    const manifest = join6(directory, "package.json");
+    if (existsSync4(manifest) && JSON.parse(readFileSync2(manifest, "utf8")).name === "apertureprism-ai-review")
       return directory;
     directory = dirname2(directory);
   }
@@ -14314,8 +14401,8 @@ var AutomationRecords = class {
         "invalid_data_directory",
         "automation data must be outside the source directory"
       );
-    this.file = join5(this.directory, "automation.json");
-    this.lock = join5(this.directory, "automation.lock");
+    this.file = join6(this.directory, "automation.json");
+    this.lock = join6(this.directory, "automation.lock");
     this.timeout = options.lockTimeoutMs ?? 1e4;
     this.maxBytes = options.maxBytes ?? 32 * 1024 * 1024;
     if (!Number.isSafeInteger(this.timeout) || this.timeout < 1 || this.timeout > 12e4)
@@ -14406,7 +14493,7 @@ var AutomationRecords = class {
         "automation data exceeds the configured size limit",
         507
       );
-    const temporary = join5(this.directory, `automation.${randomUUID7()}.tmp`);
+    const temporary = join6(this.directory, `automation.${randomUUID7()}.tmp`);
     const handle = await open(temporary, "wx", 384);
     try {
       await handle.writeFile(content);
@@ -15293,7 +15380,7 @@ function createRun(rule, event, explanation, actor, now) {
 }
 function dispatchEvent(data, repository2, input2, actor, now) {
   const event = reviewEvent(input2.event, repository2);
-  const hash2 = createHash4("sha256").update(canonical(jsonValue(event))).digest("hex");
+  const hash2 = createHash5("sha256").update(canonical(jsonValue(event))).digest("hex");
   const previous = data.events.find(
     (record3) => record3.repository === repository2 && record3.id === event.id
   );
@@ -15952,7 +16039,7 @@ function createAutomationHttp(automation) {
 // packages/review-workbench/src/records.ts
 import { randomUUID as randomUUID11 } from "node:crypto";
 import { spawn as spawn2 } from "node:child_process";
-import { existsSync as existsSync4, readFileSync as readFileSync2, realpathSync } from "node:fs";
+import { existsSync as existsSync5, readFileSync as readFileSync3, realpathSync } from "node:fs";
 import {
   mkdir as mkdir2,
   open as open2,
@@ -15965,7 +16052,7 @@ import {
   basename,
   dirname as dirname3,
   isAbsolute as isAbsolute2,
-  join as join6,
+  join as join7,
   relative as relative2,
   resolve as resolve3
 } from "node:path";
@@ -16208,9 +16295,9 @@ function metadata(value, field = "result") {
 function projectRoot() {
   let directory = dirname3(fileURLToPath3(import.meta.url));
   for (; ; ) {
-    const manifest = join6(directory, "package.json");
-    if (existsSync4(manifest)) {
-      const data = JSON.parse(readFileSync2(manifest, "utf8"));
+    const manifest = join7(directory, "package.json");
+    if (existsSync5(manifest)) {
+      const data = JSON.parse(readFileSync3(manifest, "utf8"));
       if (data.name === "apertureprism-ai-review") return directory;
     }
     const parent = dirname3(directory);
@@ -16226,7 +16313,7 @@ function projectRoot() {
 function physicalPath(path) {
   let existing = path;
   const missing = [];
-  while (!existsSync4(existing)) {
+  while (!existsSync5(existing)) {
     const parent = dirname3(existing);
     if (parent === existing)
       throw new WorkbenchError(
@@ -16281,8 +16368,8 @@ var Records = class {
         "\u5DE5\u4F5C\u53F0\u6570\u636E\u5E94\u653E\u5728\u6E90\u7801\u76EE\u5F55\u4E4B\u5916"
       );
     }
-    this.file = join6(this.directory, "workbench.json");
-    this.lock = join6(this.directory, "workbench.lock");
+    this.file = join7(this.directory, "workbench.json");
+    this.lock = join7(this.directory, "workbench.lock");
     this.timeout = options.lockTimeoutMs ?? 1e4;
     this.maxBytes = options.maxBytes ?? 32 * 1024 * 1024;
     if (!Number.isSafeInteger(this.timeout) || this.timeout < 1 || this.timeout > 12e4) {
@@ -16374,7 +16461,7 @@ var Records = class {
         507
       );
     }
-    const temporary = join6(this.directory, `workbench.${randomUUID11()}.tmp`);
+    const temporary = join7(this.directory, `workbench.${randomUUID11()}.tmp`);
     const handle = await open2(temporary, "wx", 384);
     try {
       await handle.writeFile(content, "utf8");
@@ -16458,10 +16545,10 @@ var Records = class {
 };
 
 // packages/review-workbench/src/review.ts
-import { createHash as createHash7, randomUUID as randomUUID13 } from "node:crypto";
+import { createHash as createHash8, randomUUID as randomUUID13 } from "node:crypto";
 
 // packages/review-workbench/src/audit.ts
-import { createHash as createHash5, randomUUID as randomUUID12 } from "node:crypto";
+import { createHash as createHash6, randomUUID as randomUUID12 } from "node:crypto";
 function identity(context) {
   return {
     id: randomUUID12(),
@@ -16477,7 +16564,7 @@ function touch(context, record2) {
   record2.revision += 1;
 }
 function digest(record2) {
-  return createHash5("sha256").update(JSON.stringify(record2)).digest("hex");
+  return createHash6("sha256").update(JSON.stringify(record2)).digest("hex");
 }
 function audit(context, action, target, details = {}) {
   const previousHash = context.data.audit.at(-1)?.hash ?? "";
@@ -16524,7 +16611,7 @@ function verifyAudit(context) {
 }
 
 // packages/review-workbench/src/finding.ts
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 var findingStatuses = [
   "open",
   "acknowledged",
@@ -16534,7 +16621,7 @@ var findingStatuses = [
 ];
 function findingFingerprint(ruleId, path, title) {
   const normalizedTitle = title.trim().replace(/\s+/g, " ").toLowerCase();
-  return createHash6("sha256").update(JSON.stringify([ruleId.toLowerCase(), path, normalizedTitle])).digest("hex");
+  return createHash7("sha256").update(JSON.stringify([ruleId.toLowerCase(), path, normalizedTitle])).digest("hex");
 }
 function parseFinding(input2) {
   const title = text4(input2.title, "title", 500);
@@ -17211,7 +17298,7 @@ function syncReview(context, input2) {
     // SQL outbox重试沿用同一交付键，人工新一轮审查使用新键。
     input2.deliveryKey === void 0 ? JSON.stringify([source, reference]) : text4(input2.deliveryKey, "deliveryKey", 300)
   );
-  const payloadHash = createHash7("sha256").update(
+  const payloadHash = createHash8("sha256").update(
     canonicalJson({
       source,
       reference,
@@ -18533,7 +18620,7 @@ function workbenchTrends(context, input2) {
 }
 
 // packages/review-workbench/src/archive.ts
-import { createHash as createHash8 } from "node:crypto";
+import { createHash as createHash9 } from "node:crypto";
 
 // node_modules/zod/v4/classic/external.js
 var external_exports = {};
@@ -38519,7 +38606,7 @@ var archiveSchema = external_exports.object({
   checksum: external_exports.string().regex(/^[a-f0-9]{64}$/)
 }).strict();
 function checksum(value) {
-  return createHash8("sha256").update(canonicalJson(value)).digest("hex");
+  return createHash9("sha256").update(canonicalJson(value)).digest("hex");
 }
 function counts(data) {
   return Object.fromEntries(
@@ -39394,10 +39481,10 @@ function localAgentActor(account) {
   };
 }
 function localAutomationDataDirectory(dataDir) {
-  return join7(dataDir, "automation");
+  return join8(dataDir, "automation");
 }
 function localWorkbenchDataDirectory(dataDir) {
-  return join7(dataDir, "workbench");
+  return join8(dataDir, "workbench");
 }
 function textOf(value, fallback = "") {
   return typeof value === "string" ? value : fallback;
@@ -39430,7 +39517,7 @@ var resultColumns2 = {
   createdAt: subjectResults.createdAt
 };
 function localFindingId(input2) {
-  const digest2 = createHash9("sha256").update(
+  const digest2 = createHash10("sha256").update(
     JSON.stringify([
       input2.repository.toLowerCase(),
       input2.subjectType,
@@ -40017,8 +40104,8 @@ function createLocalRuntime(options) {
   if (!Number.isSafeInteger(heartbeatMs) || heartbeatMs <= 0) {
     throw new RangeError(`invalid heartbeatMs: ${heartbeatMs}`);
   }
-  mkdirSync3(options.dataDir, { recursive: true });
-  const databaseFile = join8(options.dataDir, "app.db");
+  mkdirSync4(options.dataDir, { recursive: true });
+  const databaseFile = join9(options.dataDir, "app.db");
   const client = createSqliteDatabase(databaseFile);
   try {
     applySqliteMigrations(client.raw, sqliteMigrations);
@@ -40304,7 +40391,23 @@ function createLocalRuntime(options) {
       error: errorMessage2(error62)
     })
   });
+  const bundleContext = () => ({
+    dataDir: options.dataDir,
+    currentVersion: options.bundleVersion ?? process.env.AP_BUNDLE_VERSION ?? "",
+    shellVersion: options.shellVersion ?? process.env.AP_SHELL_VERSION ?? "0.0.0"
+  });
   return {
+    listAppBundles() {
+      const ctx = bundleContext();
+      return {
+        currentVersion: ctx.currentVersion,
+        shellVersion: ctx.shellVersion,
+        bundles: listBundles(ctx, appliedMigrations(client.raw))
+      };
+    },
+    rollbackAppBundle(version4) {
+      return selectBundle(bundleContext(), client.raw, version4);
+    },
     checkAppUpdate(current, includePrerelease) {
       return checkAppUpdate(appFetch, current, includePrerelease);
     },
@@ -40899,6 +41002,25 @@ function createLocalServer(options, runtime) {
         await handleManualTask(request, response, origin, account.login);
         return;
       }
+      if (pathname === "/app-bundles/rollback") {
+        const rollback = runtime?.rollbackAppBundle;
+        if (!rollback) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        if (body.confirm !== "ROLLBACK") {
+          sendError(response, 400, "confirmation_required", origin);
+          return;
+        }
+        const version4 = typeof body.version === "string" ? body.version : "";
+        await respondWithApi(response, origin, async () => ({
+          bundle: await rollback(version4),
+          restartRequired: true
+        }));
+        return;
+      }
       if (pathname === "/app-update/download") {
         const download = runtime?.downloadAppUpdate;
         if (!download) {
@@ -41376,6 +41498,15 @@ function createLocalServer(options, runtime) {
         return;
       }
       await respondWithApi(response, origin, () => getBotConfig());
+      return;
+    }
+    if (pathname === "/app-bundles") {
+      const list = runtime?.listAppBundles;
+      if (!list) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, async () => list());
       return;
     }
     if (pathname === "/app-update/check") {
@@ -44068,7 +44199,7 @@ function createLocalScanHandler(options) {
 }
 
 // apps/local-server/src/index-handler.ts
-import { createHash as createHash10 } from "node:crypto";
+import { createHash as createHash11 } from "node:crypto";
 var LANGUAGE_HINTS = [
   ["typescript", /\b(?:interface|type)\s+\w+|\bimport\s+.+\s+from\s+["']/],
   ["javascript", /\b(?:const|let|var)\s+\w+\s*=|\bfunction\s*\w*\s*\(/],
@@ -44114,7 +44245,7 @@ ${issue2.body}`;
   }
   const hasStackTrace = /\bat\s+[\w.$<>]+\s*\(/.test(text5) || /Traceback \(most recent call last\)/.test(text5) || /\bpanic:/.test(text5);
   const hasReproduction = /(复现|重现|reproduce|steps to reproduce)/i.test(text5);
-  const contentHash = createHash10("sha256").update(text5, "utf8").digest("hex");
+  const contentHash = createHash11("sha256").update(text5, "utf8").digest("hex");
   return {
     issueNumber: issue2.number,
     title: issue2.title.slice(0, 1e3),
@@ -44239,12 +44370,12 @@ ${issue2.body}`,
 import { randomBytes as randomBytes4 } from "node:crypto";
 import {
   chmodSync as chmodSync3,
-  existsSync as existsSync5,
-  mkdirSync as mkdirSync4,
-  readFileSync as readFileSync3,
-  writeFileSync as writeFileSync2
+  existsSync as existsSync6,
+  mkdirSync as mkdirSync5,
+  readFileSync as readFileSync4,
+  writeFileSync as writeFileSync3
 } from "node:fs";
-import { join as join9 } from "node:path";
+import { join as join10 } from "node:path";
 var CREDENTIAL_KEY_FILENAME = "credential.key";
 function restrictPermissions(path) {
   if (process.platform === "win32") return;
@@ -44264,17 +44395,17 @@ function isValidCredentialMasterKey(value) {
 function loadOrCreateCredentialMasterKey(dataDir, env = process.env) {
   const fromEnv = (env.CREDENTIAL_MASTER_KEY ?? "").trim();
   if (fromEnv.length > 0) return fromEnv;
-  mkdirSync4(dataDir, { recursive: true });
-  const file2 = join9(dataDir, CREDENTIAL_KEY_FILENAME);
-  if (existsSync5(file2)) {
-    const existing = readFileSync3(file2, "utf8").trim();
+  mkdirSync5(dataDir, { recursive: true });
+  const file2 = join10(dataDir, CREDENTIAL_KEY_FILENAME);
+  if (existsSync6(file2)) {
+    const existing = readFileSync4(file2, "utf8").trim();
     if (isValidCredentialMasterKey(existing)) {
       restrictPermissions(file2);
       return existing;
     }
   }
   const generated = randomBytes4(32).toString("base64");
-  writeFileSync2(file2, generated, { encoding: "utf8", mode: 384 });
+  writeFileSync3(file2, generated, { encoding: "utf8", mode: 384 });
   restrictPermissions(file2);
   return generated;
 }
@@ -44289,7 +44420,7 @@ function restrictPermissions2(path, mode) {
 }
 async function main() {
   const config2 = resolveLocalServerConfig();
-  mkdirSync5(config2.dataDir, { recursive: true });
+  mkdirSync6(config2.dataDir, { recursive: true });
   restrictPermissions2(config2.dataDir, 448);
   const masterKey = loadOrCreateCredentialMasterKey(
     config2.dataDir,
@@ -44319,9 +44450,9 @@ async function main() {
       `[aprism-local] worker ${name}: enabled=${worker.enabled} intervalMs=${worker.intervalMs} ${workerReasons[name]}`
     );
   }
-  const databaseFile = join10(config2.dataDir, "app.db");
+  const databaseFile = join11(config2.dataDir, "app.db");
   for (const file2 of [databaseFile, `${databaseFile}-wal`, `${databaseFile}-shm`]) {
-    if (existsSync6(file2)) restrictPermissions2(file2, 384);
+    if (existsSync7(file2)) restrictPermissions2(file2, 384);
   }
   let server = null;
   let port;
@@ -44334,7 +44465,7 @@ async function main() {
     await runtime.close().catch(() => void 0);
     throw error62;
   }
-  const runtimeFile = join10(config2.dataDir, "runtime.json");
+  const runtimeFile = join11(config2.dataDir, "runtime.json");
   const info = {
     port,
     pid: process.pid,
@@ -44342,7 +44473,7 @@ async function main() {
     databaseFile,
     workers: runtime.status().workers
   };
-  writeFileSync3(runtimeFile, JSON.stringify(info, null, 2));
+  writeFileSync4(runtimeFile, JSON.stringify(info, null, 2));
   restrictPermissions2(runtimeFile, 384);
   let shuttingDown = false;
   const shutdown = async () => {
