@@ -240,7 +240,7 @@ jobs:
         env:
           EXPECTED: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
-          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          apksigner="$(find "$ANDROID_HOME"/build-tools -name apksigner -type f | sort -V | tail -1)"
           for apk in "$RUNNER_TEMP"/apks/*.apk; do
             fp="$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
             echo "$(basename "$apk"): $fp" | tee -a "$GITHUB_STEP_SUMMARY"
