@@ -127,6 +127,23 @@ export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+/** 调用 APP 壳提供的原生命令（invoke）；网页版没有原生壳，直接报错。 */
+export async function invokeNative(
+  command: string,
+  args?: Record<string, unknown>,
+): Promise<unknown> {
+  const internals = window.__TAURI_INTERNALS__;
+  if (!internals || typeof internals.invoke !== "function") {
+    throw new Error("native bridge unavailable");
+  }
+  return internals.invoke(command, args);
+}
+
+/** 是否运行在 Android APP 内（APP 内更新只在这里可用）。 */
+export function isAndroidApp(): boolean {
+  return isTauri() && /Android/i.test(navigator.userAgent);
+}
+
 /** 把站内相对路径解析为后端绝对地址；已经是绝对 URL 的保持原样。 */
 export function apiUrl(path: string): string {
   const base = getApiBase();

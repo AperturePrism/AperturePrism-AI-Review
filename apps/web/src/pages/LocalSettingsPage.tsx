@@ -5,12 +5,13 @@ import type { ConsolePage } from "../lib/navigation";
 export const consolePages: ConsolePage[] = [{ path: "/local-settings", label: "本地设置", group: "home", order: 1, icon: PageIcon, render: () => <LocalSettingsPage /> }];
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { getApiBase, isLocalRuntime } from "../lib/api-base";
+import { getApiBase, isAndroidApp, isLocalRuntime } from "../lib/api-base";
 import {
   fetchIntegrationStatus,
   saveGithubPat,
   type IntegrationStatus,
 } from "../lib/api/integrations";
+import { AppUpdatePanel } from "../components/AppUpdatePanel";
 import { useToast } from "../components/Toast";
 import { GitHubIcon, RefreshIcon } from "../components/icons";
 
@@ -158,6 +159,8 @@ export function LocalSettingsPage() {
           </div>
         </div>
       </section>
+
+      {isAndroidApp() ? <AppUpdatePanel /> : null}
     </div>
   );
 }
