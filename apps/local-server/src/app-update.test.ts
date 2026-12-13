@@ -49,6 +49,10 @@ describe("checkAppUpdate", () => {
     expect(result.updateAvailable).toBe(true);
     expect(result.latest?.apk?.sha256).toBe(SHA);
   });
+  it("does not offer an APK without a sha256 digest", async () => {
+    const result = await checkAppUpdate(fakeFetch([release("v1.4.0", [arm64(APK_URL, { digest: undefined })])]), "1.3.0", false);
+    expect(result.latest).toBeNull();
+  });
   it("finds beta releases published as app-v tags", async () => {
     const real = [release("app-v1.3.0-beta.12", [arm64()], { prerelease: true }), release("app-v1.3.0-beta.13", [arm64()], { prerelease: true })];
     const result = await checkAppUpdate(fakeFetch(real), "1.3.0-beta.12", true);

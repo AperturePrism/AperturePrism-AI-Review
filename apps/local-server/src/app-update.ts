@@ -98,12 +98,14 @@ function pickApk(assets: unknown): AppRelease["apk"] {
   if (!chosen || !isGithubDownloadUrl(chosen.browser_download_url)) return null;
   const size = Number(chosen.size);
   if (!Number.isFinite(size) || size <= 0 || size > MAX_APK_BYTES) return null;
+  // 没有 GitHub 提供的 sha256 摘要就无法校验完整性，这样的安装包不提供给安装器。
   const digest = typeof chosen.digest === "string" ? /^sha256:([0-9a-f]{64})$/i.exec(chosen.digest) : null;
+  if (!digest) return null;
   return {
     name: String(chosen.name),
     size,
     url: chosen.browser_download_url,
-    sha256: digest?.[1]?.toLowerCase() ?? null,
+    sha256: digest[1].toLowerCase(),
   };
 }
 
@@ -208,8 +210,8 @@ export async function downloadAppUpdate(
     throw new LocalApiError(502, "download_failed");
   }
   const sha256 = hash.digest("hex");
-  // 大小与（GitHub 提供时的）摘要都要对得上，才允许交给安装器。
-  if (received !== release.apk.size || (release.apk.sha256 && release.apk.sha256 !== sha256)) {
+  // 大小与摘要都要对得上，才允许交给安装器。
+  if (received !== release.apk.size || release.apk.sha256 !== sha256) {
     rmSync(partial, { force: true });
     throw new LocalApiError(502, "download_corrupt");
   }

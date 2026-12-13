@@ -58,7 +58,7 @@ export function AppUpdatePanel() {
         <span className="count mono">v{__APP_VERSION__}</span>
       </div>
       <p className="page-desc">
-        下载新版安装包后由系统完成安装，原有设置和数据都会保留。
+        下载新版安装包后由系统完成安装，原有设置和数据都会保留。若系统提示与已安装的应用冲突，请先在本地备份中导出数据，卸载后再安装新版。
       </p>
       {result ? (
         <p className="state" style={{ margin: "0 0 8px" }}>

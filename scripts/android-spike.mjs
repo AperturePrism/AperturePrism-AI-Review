@@ -199,6 +199,9 @@ android {
     );
   }
   console.log("[android-spike] build.gradle.kts: 使用固定签名密钥");
+} else if (process.env.REQUIRE_ANDROID_SIGNING === "1") {
+  console.error("[android-spike] 发布构建必须提供 ANDROID_KEYSTORE_*，否则 APK 无法覆盖安装");
+  process.exit(1);
 } else {
   console.warn(
     "[android-spike] 未提供 ANDROID_KEYSTORE_*：APK 使用临时 debug 密钥，不同版本之间无法覆盖安装",

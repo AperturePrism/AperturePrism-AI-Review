@@ -192,7 +192,7 @@ CI 的 Android job 会按 fork main 最近一次成功的 node-android 构建取
 - 只有管理员可以下载并安装；
 - 接口：`GET /app-update/check?current=<版本>&prerelease=true|false`、`POST /app-update/download`（管理员）。
 
-**覆盖安装要求新旧安装包签名一致。** CI 默认用每次构建临时生成的 debug 密钥签名，不同版本之间会提示「与已安装的应用冲突」。发布前请在仓库 secrets 配置固定密钥：`ANDROID_KEYSTORE_BASE64`（keystore 文件的 base64）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`，可选 `ANDROID_KEY_PASSWORD`；CI 把它们解码成密钥文件，并以环境变量 `ANDROID_KEYSTORE_FILE`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 交给 `scripts/android-spike.mjs`，脚本检测到后就用它给 APK 签名；没有提供时脚本会给出警告。已安装的旧版本（临时密钥）需要卸载重装一次，之后才能用应用内更新。
+**覆盖安装要求新旧安装包签名一致。** CI 默认用每次构建临时生成的 debug 密钥签名，不同版本之间会提示「与已安装的应用冲突」。发布前请在仓库 secrets 配置固定密钥：`ANDROID_KEYSTORE_BASE64`（keystore 文件的 base64）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`，可选 `ANDROID_KEY_PASSWORD`；打 `app-v*` 标签的发布构建缺少它们会直接失败；CI 把它们解码成密钥文件，并以环境变量 `ANDROID_KEYSTORE_FILE`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 交给 `scripts/android-spike.mjs`，脚本检测到后就用它给 APK 签名；手动触发的测试构建没有提供时只给出警告。另可设置仓库变量 `ANDROID_CERT_SHA256`（证书指纹），构建后会校验 APK 指纹，不一致即失败，防止换错密钥。密钥文件要离线备份两份，丢失后老用户只能卸载重装。\n\n已安装的旧版本（临时密钥）无法被覆盖安装，系统会提示签名冲突。这些用户请先在「本地备份」导出数据，卸载后装新版并导入备份，之后才能用应用内更新。没有 sha256 摘要的安装包不会被应用内更新采用。
 
 ## 安全边界
 
