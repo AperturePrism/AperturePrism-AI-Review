@@ -26,6 +26,8 @@ const REASONS: Record<string, string> = {
   download_failed: "下载失败，请检查网络后重试",
   download_corrupt: "安装包校验未通过，已丢弃，请重新下载",
   install_permission_required: "请在刚打开的设置页允许本应用安装应用，然后回来再点一次",
+  apk_signature_mismatch:
+    "安装包签名和当前安装的版本不一致，系统不允许覆盖安装。请先导出备份再卸载旧版本，然后安装这个包（卸载会清空本地数据）",
   forbidden: "只有管理员可以更新应用",
   bundle_schema_incompatible: "这个版本不认识现在的数据，不能直接回退",
   bundle_shell_too_old: "当前应用太旧，运行不了这个版本",

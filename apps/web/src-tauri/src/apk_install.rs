@@ -49,6 +49,12 @@ pub fn install(file: &Path) -> Result<(), String> {
         );
         let package_name: String = env.get_string(&package)?.into();
 
+        // 覆盖安装要求新旧 APK 签名一致。不一致时系统安装器只会弹「应用未安装」，
+        // 而且拉起安装器的调用拿不到结果，所以先自己比一次，给出能照做的提示。
+        if let Some(reason) = signature_mismatch(&mut env, &activity, file) {
+            return Ok(Err(reason));
+        }
+
         // canRequestPackageInstalls 从 API 26 才有；24/25 没有「安装未知应用」的单独授权。
         let sdk_int = env
             .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
@@ -148,6 +154,33 @@ pub fn install(file: &Path) -> Result<(), String> {
             Err(format!("install failed: {err}"))
         }
     }
+}
+
+/// 已安装 APK 与待安装 APK 的签名证书不一致时返回错误码，交给前端翻成人话。
+/// 任何一步读不到（老系统、非标准签名）都返回 None：宁可让系统安装器照着原逻辑
+/// 拒绝，也不要因为解析失败拦住本来能装的包。
+#[cfg(target_os = "android")]
+fn signature_mismatch(
+    env: &mut jni::JNIEnv<'_>,
+    activity: &jni::objects::JObject<'_>,
+    file: &Path,
+) -> Option<String> {
+    use jni::objects::JString;
+
+    let code_path = env
+        .call_method(
+            activity,
+            "getPackageCodePath",
+            "()Ljava/lang/String;",
+            &[],
+        )
+        .ok()?
+        .l()
+        .ok()?;
+    let code_path: String = env.get_string(&JString::from(code_path)).ok()?.into();
+    let installed = crate::apk_signature::cert_sha256(Path::new(&code_path))?;
+    let update = crate::apk_signature::cert_sha256(file)?;
+    (installed != update).then(|| "apk_signature_mismatch".to_string())
 }
 
 #[cfg(test)]

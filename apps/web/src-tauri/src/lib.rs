@@ -8,6 +8,8 @@ use tauri::Manager;
 
 mod apk_install;
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod apk_signature;
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod bundle_store;
 mod local_server;
 
