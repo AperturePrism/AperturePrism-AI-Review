@@ -15,6 +15,7 @@ set -u
 TARGET="latest"
 PROJECT="apertureprism-ai-review"
 API_URL="http://127.0.0.1:30001"
+TOKEN=""
 BACKUP=0
 DRY_RUN=0
 ROLLBACK=0
