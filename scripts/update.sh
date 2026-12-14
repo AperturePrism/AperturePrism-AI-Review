@@ -389,7 +389,7 @@ smoke_test() {
     [ "$code" = "200" ] && { log info "smoke ok (attempt $attempt)"; return 0; }
     # 更早的镜像没有冒烟接口（404），或没有令牌可用（401）：这次没有真正验证，
     # 返回 2 让调用方写进更新历史，由 wait_healthy 的就绪检查兜底。
-    case "$code" in 404|401|403) log warn "冒烟检查已跳过（$code）：本次回滚只做了就绪检查"; return 2 ;; esac
+    case "$code" in 404|401|403) log warn "冒烟检查已跳过（${code}）：本次回滚只做了就绪检查"; return 2 ;; esac
     log info "smoke pending ($code, attempt $attempt/6)"
     sleep 4
   done
