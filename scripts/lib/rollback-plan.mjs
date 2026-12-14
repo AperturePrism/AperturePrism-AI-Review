@@ -38,8 +38,8 @@ export const DATA_LOSS_NOTICE =
   "恢复备份会覆盖当前数据库：备份之后新增或修改的数据都会丢失";
 
 /**
- * 第一个带 schema-manifest.json 的版本；更早的镜像读不到迁移声明，无法判定兼容性，
- * 只能走「恢复备份」。随发布流程在引入 manifest 的版本上固定。
+ * 第一个带迁移性质声明（manifest 里有 compatibility 字段）的版本。更早的镜像（包括已有
+ * manifest 但没有该字段的 beta.12）判定不了兼容性，只能走「恢复备份」。发版时按实际 tag 确认。
  */
 export const MIN_ROLLBACK_TAG = "v1.3.0-beta.13";
 

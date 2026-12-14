@@ -26,7 +26,7 @@ export const ROLLBACK_REASONS = {
   backupMissing: "backup_missing",
 } as const;
 
-/** 第一个带 schema-manifest.json 的版本；与 scripts/lib/rollback-plan.mjs 保持一致。 */
+/** 第一个带迁移性质声明（manifest 里有 compatibility 字段）的版本；与 scripts/lib/rollback-plan.mjs 保持一致。 */
 export const MIN_ROLLBACK_TAG = "v1.3.0-beta.13";
 
 export const KEEP_DATA_NOTICE = "数据库保留：更新后写入的新数据不会丢失";

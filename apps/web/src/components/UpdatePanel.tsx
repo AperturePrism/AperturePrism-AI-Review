@@ -58,6 +58,7 @@ const STAGE_INDEX: Record<string, number> = Object.fromEntries(
 const HISTORY_REASON_LABELS: Record<string, string> = {
   auto_rollback_refused: "健康检查失败，旧版本无法在保留数据的前提下接管，已保留现场",
   rollback_smoke_failed: "回滚后冒烟检查失败，旧版本读写不了当前数据库",
+  rollback_smoke_skipped: "旧版本不支持冒烟检查，这次回滚只做了就绪检查，请自行确认数据读写正常",
   rollback_health_failed: "回滚后健康检查失败",
   health_check_failed_rolled_back: "健康检查失败，已自动切回旧版本",
   rollback_failed: "自动回滚失败，需要人工处理",

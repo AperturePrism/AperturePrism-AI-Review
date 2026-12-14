@@ -45,7 +45,6 @@ import {
 const publicPaths = new Set([
   "/health/live",
   "/health/ready",
-  "/health/smoke",
   "/github/webhook",
   "/auth/status",
   "/auth/login",
