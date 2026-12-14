@@ -3,8 +3,8 @@
  *
  * 两种回滚语义：
  *   compatible —— 只把镜像切回旧版本，数据库保持不动（更新后产生的新数据不丢）。
- *                 只有在「当前已应用的迁移集合 ⊆ 目标镜像声明的迁移集合」时才允许：
- *                 旧镜像必须认识当前 schema，否则会出现读写旧表结构失败。
+ *                 当前库里「目标镜像不认识」的迁移必须全部是 additive（只新增表 / 可空列 / 索引，
+ *                 旧代码照常读写）才允许；只要有一个 breaking（或性质未知）就拒绝。
  *   restore    —— 破坏性兜底：停写、用备份覆盖数据库、再切旧镜像。备份之后的新数据会丢失。
  *
  * 输入里的迁移用 `{ tag, when }` 描述（when 来自 drizzle journal，是跨版本稳定的身份），
@@ -23,6 +23,7 @@ export const COMPATIBLE_REASONS = {
   allowed: "schema_compatible",
   incompatible: "schema_incompatible",
   targetUnknown: "target_schema_unknown",
+  targetTooOld: "target_too_old",
   targetMissing: "target_missing",
   invalidMode: "invalid_mode",
 };
@@ -35,6 +36,12 @@ export const RESTORE_REASONS = {
 export const KEEP_DATA_NOTICE = "数据库保留：更新后写入的新数据不会丢失";
 export const DATA_LOSS_NOTICE =
   "恢复备份会覆盖当前数据库：备份之后新增或修改的数据都会丢失";
+
+/**
+ * 第一个带迁移性质声明（manifest 里有 compatibility 字段）的版本。更早的镜像（包括已有
+ * manifest 但没有该字段的 beta.12）判定不了兼容性，只能走「恢复备份」。发版时按实际 tag 确认。
+ */
+export const MIN_ROLLBACK_TAG = "v1.3.0-beta.13";
 
 /** 迁移身份：优先用 journal 的 when（跨版本稳定），其次用 tag。 */
 function migrationKey(migration) {
@@ -64,9 +71,47 @@ function normalizeMigrations(migrations) {
     const key = migrationKey(migration);
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    items.push({ key, label: migrationLabel(migration) });
+    items.push({
+      key,
+      label: migrationLabel(migration),
+      additive:
+        typeof migration === "object" && migration !== null && migration.compatibility === "additive",
+    });
   }
   return items;
+}
+
+function parseTag(tag) {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(String(tag));
+  return match ? { core: [Number(match[1]), Number(match[2]), Number(match[3])], pre: match[4] ?? null } : null;
+}
+
+function comparePre(left, right) {
+  if (left === right) return 0;
+  if (left === null) return 1;
+  if (right === null) return -1;
+  const l = left.split(".");
+  const r = right.split(".");
+  for (let i = 0; i < Math.max(l.length, r.length); i += 1) {
+    if (l[i] === undefined) return -1;
+    if (r[i] === undefined) return 1;
+    const ln = /^\d+$/.test(l[i]);
+    const rn = /^\d+$/.test(r[i]);
+    if (ln && rn && Number(l[i]) !== Number(r[i])) return Number(l[i]) < Number(r[i]) ? -1 : 1;
+    if (!(ln && rn) && l[i] !== r[i]) return l[i] < r[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+/** 早于 MIN_ROLLBACK_TAG；无法解析的 tag 不在这里拦，交给清单判断。 */
+function isOlderThanMin(tag) {
+  const a = parseTag(tag);
+  const b = parseTag(MIN_ROLLBACK_TAG);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i += 1) {
+    if (a.core[i] !== b.core[i]) return a.core[i] < b.core[i];
+  }
+  return comparePre(a.pre, b.pre) < 0;
 }
 
 function pinTagStep(targetTag) {
@@ -128,6 +173,7 @@ export function buildRollbackPlan({
     targetTag: targetTagValue,
     backupFile: backup,
     blockingMigrations: [],
+    toleratedMigrations: [],
     currentMigrations: current.map((item) => item.label),
     targetMigrations: target === null ? null : target.map((item) => item.label),
   };
@@ -184,6 +230,19 @@ export function buildRollbackPlan({
     };
   }
 
+  if (target === null && isOlderThanMin(targetTagValue)) {
+    return {
+      ...base,
+      allowed: false,
+      reason: COMPATIBLE_REASONS.targetTooOld,
+      steps: [],
+      dataLoss: false,
+      warnings: [
+        `${targetTagValue} 早于 ${MIN_ROLLBACK_TAG}，这些版本没有迁移声明，无法保留数据回滚；只能使用「恢复备份」`,
+      ],
+    };
+  }
+
   if (target === null) {
     return {
       ...base,
@@ -198,17 +257,20 @@ export function buildRollbackPlan({
   }
 
   const targetKeys = new Set(target.map((item) => item.key));
-  const blocking = current.filter((item) => !targetKeys.has(item.key)).map((item) => item.label);
+  const extra = current.filter((item) => !targetKeys.has(item.key));
+  const blocking = extra.filter((item) => !item.additive).map((item) => item.label);
+  const tolerated = extra.filter((item) => item.additive).map((item) => item.label);
   if (blocking.length > 0) {
     return {
       ...base,
       allowed: false,
       reason: COMPATIBLE_REASONS.incompatible,
       blockingMigrations: blocking,
+      toleratedMigrations: tolerated,
       steps: [],
       dataLoss: false,
       warnings: [
-        `当前数据库已应用 ${blocking.join(", ")}，${targetTagValue} 镜像未声明这些迁移：兼容回滚会得到 schema 不匹配的旧进程`,
+        `当前数据库已应用 ${blocking.join(", ")}，${targetTagValue} 镜像未声明这些迁移，且它们不是纯新增（可能删改了表结构）：兼容回滚会得到 schema 不匹配的旧进程`,
         "如需回滚，只能使用「恢复备份」（显式确认，会丢失备份后的新数据）",
       ],
     };
@@ -218,8 +280,12 @@ export function buildRollbackPlan({
     ...base,
     allowed: true,
     reason: COMPATIBLE_REASONS.allowed,
+    toleratedMigrations: tolerated,
     dataLoss: false,
-    warnings: [KEEP_DATA_NOTICE],
+    warnings:
+      tolerated.length > 0
+        ? [KEEP_DATA_NOTICE, `${tolerated.join(", ")} 只新增了表 / 列 / 索引，旧版本会忽略它们`]
+        : [KEEP_DATA_NOTICE],
     steps: [
       pinTagStep(targetTagValue),
       RECREATE_STEP,

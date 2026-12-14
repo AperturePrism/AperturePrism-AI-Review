@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/pg-proxy";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../../../packages/database/src/schema.js";
+import { SHARED_CASES } from "../../../scripts/lib/rollback-plan.cases.mjs";
 import { buildRollbackPlan as buildJsRollbackPlan } from "../../../scripts/lib/rollback-plan.mjs";
 import type { UpdateHistoryEntry } from "./update-history.js";
 import { loadSchemaManifest } from "./schema-manifest.js";
@@ -297,7 +298,7 @@ describe("compatible rollback keeps the database", () => {
   it("rejects when the old image declares no schema manifest", async () => {
     const res = makeResponse();
     await api.handleUpdateRollback(
-      request({ mode: "compatible", confirm: "ROLLBACK", target: "v1.3.0-beta.10" }),
+      request({ mode: "compatible", confirm: "ROLLBACK", target: "v1.3.0-beta.14" }),
       res.response,
       "request-1",
       true,
@@ -499,5 +500,13 @@ describe("TS and shell planners agree", () => {
     };
     const { buildRollbackPlan } = await import("./rollback-plan.js");
     expect(buildRollbackPlan(input)).toEqual(buildJsRollbackPlan(input));
+  });
+});
+
+describe("shared compatibility cases (same list as the shell planner)", () => {
+  it.each(SHARED_CASES.map((item) => [item.name, item] as const))("%s", async (_name, item) => {
+    const { buildRollbackPlan } = await import("./rollback-plan.js");
+    expect(buildRollbackPlan(item.input)).toMatchObject(item.expected);
+    expect(buildRollbackPlan(item.input)).toEqual(buildJsRollbackPlan(item.input));
   });
 });

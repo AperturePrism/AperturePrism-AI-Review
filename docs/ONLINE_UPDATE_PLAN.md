@@ -308,6 +308,17 @@ services:
 - **说明**：仓库来源仍以 Webhook 事件为准（实时），同步用于兜底「授权后未产生事件」的仓库；GitHub App 无 `installation_repositories`
   webhook 事件订阅时，此同步是让新授权仓库出现在 WebUI 的唯一途径。
 
+## 11.6 迁移性质与保留数据的回滚
+
+保留数据的回滚（兼容回滚）只切镜像、不动数据库，所以要求「当前库里目标版本不认识的迁移」全部是 additive：
+
+- `packages/database/migration-metadata.json` 给每个迁移标 `additive` 或 `breaking`，`npm run schema:manifest` 把它写进 `schema-manifest.json`。
+- additive 只包括：新建表、新增可空列（或带默认值的列）、新建普通索引。删除、重命名、改类型、设为非空、新增 CHECK / 外键 / 唯一约束都算 breaking。
+- 只要有一个 breaking（或没有标注）的迁移，兼容回滚就被拒绝，只能走「恢复备份」。
+- CI 会检查元数据与 SQL 一致，并且禁止新增破坏性迁移（`node scripts/lib/migration-lint.mjs --base <分支>`）。需要删除或收紧结构时，按「扩展 → 新代码双写并回填 → 收缩」拆成三个版本发布，收缩那一版把迁移列入 `allowBreaking`。
+- 早于 `MIN_ROLLBACK_TAG` 的版本没有迁移声明，界面直接提示只能恢复备份。
+- 兼容回滚后会再做一次冒烟检查（`/health/smoke`：一次会回滚的关键写入），不通过就把这次回滚标为失败。
+
 ## 12. 参考资料
 
 - GHCR Registry HTTP API（匿名 tags/manifests）：`https://ghcr.io/v2/apertureprism/apertureprism-ai-review/<svc>/tags/list`

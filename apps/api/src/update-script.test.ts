@@ -337,7 +337,7 @@ describe(
     );
 
     it("refuses an unknown target schema on health failure and never touches the database", async () => {
-      // 旧镜像没有 schema 清单：无法证明兼容 → 不切镜像、不恢复数据库，只显著报错。
+      // 旧镜像（早于 MIN_ROLLBACK_TAG）没有 schema 清单：无法证明兼容 → 不切镜像、不恢复数据库，只显著报错。
       const result = await runScript({ health: "503" });
       expect(result.code).not.toBe(0);
       const recreations = result.trace
@@ -346,7 +346,7 @@ describe(
       expect(recreations).toHaveLength(1);
       expect(recreations[0]).toMatch(/^IMAGE_TAG=v1\.2\.17 /);
       expect(result.envFile).toContain("IMAGE_TAG=v1.2.17\n");
-      expect(result.stdout).toContain("target_schema_unknown");
+      expect(result.stdout).toContain("target_too_old");
       expect(result.stdout).toContain("数据库未做任何恢复");
       expect(result.trace).not.toContain("psql");
       expect(helperRun(result.trace)).toBeUndefined();
@@ -471,6 +471,8 @@ describe(
       });
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
       expect(result.stdout).toContain("数据库保留，新数据不丢");
+      // 没有令牌时无法调用冒烟接口，必须明确说明没有验证。
+      expect(result.stdout).toContain("冒烟检查已跳过");
       expect(result.trace).not.toContain("psql");
       expect(result.trace).not.toContain(" stop ");
       expect(result.envFile).toContain("IMAGE_TAG=v1.2.17\n");

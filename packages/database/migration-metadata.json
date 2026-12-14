@@ -1,0 +1,31 @@
+{
+  "migrations": {
+    "0000_serious_cassandra_nova": "additive",
+    "0001_slimy_golden_guardian": "breaking",
+    "0002_bizarre_omega_flight": "additive",
+    "0003_burly_masque": "additive",
+    "0004_pretty_nomad": "additive",
+    "0005_subject_results": "breaking",
+    "0006_system_settings": "additive",
+    "0007_repositories_installation": "additive",
+    "0008_issue_documents_content_hash": "additive",
+    "0009_label_rules": "additive",
+    "0010_users": "additive",
+    "0011_users_admin": "additive",
+    "0012_audit_log": "additive",
+    "0013_repo_memory": "additive",
+    "0014_star_aid": "additive",
+    "0015_drop_star_aid": "breaking",
+    "0016_scan_tables": "additive",
+    "0017_repository_settings": "additive",
+    "0018_users_readonly": "additive",
+    "0019_embedding_2048": "breaking",
+    "0020_auth_local_accounts": "breaking",
+    "0021_repository_grants": "additive",
+    "0022_embedding_1024": "breaking",
+    "0023_check_run_completion": "additive",
+    "0024_pull_request_auto_merge": "additive",
+    "0025_issue_comment_completion": "additive"
+  },
+  "allowBreaking": []
+}

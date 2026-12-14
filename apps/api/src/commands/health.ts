@@ -11,12 +11,52 @@ import { loadSchemaManifest } from "../schema-manifest.js";
 import { json } from "../utils/http.js";
 import type { HttpRoute } from "../utils/routes.js";
 
+/** 写探针的回滚标记：抛出它让事务回滚，不留下任何数据。 */
+class SmokeRollback extends Error {}
+let lastSmokeAt = 0;
+const SMOKE_MIN_INTERVAL_MS = 2000;
+
+/** 在一个会回滚的事务里写一行 system_settings：确认当前进程能读写当前 schema。 */
+async function writeSmoke(): Promise<boolean> {
+  try {
+    await database.sql.begin(async (tx) => {
+      await tx`insert into system_settings (key, value) values ('__smoke__', 'ok')
+        on conflict (key) do update set value = excluded.value, updated_at = now()`;
+      const rows = await tx`select value from system_settings where key = '__smoke__'`;
+      if (rows[0]?.value !== "ok") throw new Error("smoke read-back mismatch");
+      throw new SmokeRollback();
+    });
+  } catch (error) {
+    return error instanceof SmokeRollback;
+  }
+  return false;
+}
+
 export const routes = [
   {
     path: "/health/live",
     methods: ["GET"],
     handle: (_request, response, id) => {
       json(response, 200, { status: "ok", service: "apertureprism-api" }, id);
+    },
+  },
+  {
+    // 回滚后的冒烟检查：就绪 + 一次会回滚的关键写入。失败说明旧版本读写不了当前库。
+    path: "/health/smoke",
+    methods: ["GET"],
+    handle: async (_request, response, id) => {
+      const now = Date.now();
+      if (now - lastSmokeAt < SMOKE_MIN_INTERVAL_MS) {
+        json(response, 429, { status: "busy" }, id);
+        return;
+      }
+      lastSmokeAt = now;
+      const [databaseHealth, wrote] = await Promise.all([
+        checkDatabase(database.sql, config.healthCheckTimeoutMs),
+        writeSmoke(),
+      ]);
+      const ok = databaseHealth.status === "ok" && wrote;
+      json(response, ok ? 200 : 503, { status: ok ? "ok" : "error", write: wrote }, id);
     },
   },
   {

@@ -54,10 +54,23 @@ const STAGE_INDEX: Record<string, number> = Object.fromEntries(
   STAGES.map((s, i) => [s, i]),
 );
 
+/** 更新历史里 reason 的人话；没有收录的原样显示。 */
+const HISTORY_REASON_LABELS: Record<string, string> = {
+  auto_rollback_refused: "健康检查失败，旧版本无法在保留数据的前提下接管，已保留现场",
+  rollback_smoke_failed: "回滚后冒烟检查失败，旧版本读写不了当前数据库",
+  rollback_smoke_skipped: "旧版本不支持冒烟检查，这次回滚只做了就绪检查，请自行确认数据读写正常",
+  rollback_health_failed: "回滚后健康检查失败",
+  health_check_failed_rolled_back: "健康检查失败，已自动切回旧版本",
+  rollback_failed: "自动回滚失败，需要人工处理",
+};
+/** 这些结果意味着服务可能停在半更新状态，需要人尽快决定是否恢复备份。 */
+const NEEDS_DECISION_REASONS = new Set(["auto_rollback_refused", "rollback_smoke_failed", "rollback_health_failed", "rollback_failed"]);
+
 /** 回滚检查结果的 reason → 人话（未通过检查时必须把原因显示出来）。 */
 const ROLLBACK_REASON_LABELS: Record<string, string> = {
-  schema_compatible: "数据库 schema 与旧镜像声明的迁移一致",
-  schema_incompatible: "数据库已应用旧镜像不认识的迁移，直接切旧版本会读到不匹配的 schema",
+  schema_compatible: "数据库可以保留：旧版本不认识的迁移都只是新增内容，旧版本会忽略",
+  schema_incompatible: "数据库里有旧版本不认识、并且改动了已有表结构的迁移，直接切旧版本会出错",
+  target_too_old: "这个版本太早，没有迁移声明，不能保留数据回滚，只能恢复备份",
   target_schema_unknown: "旧镜像没有声明迁移清单，无法确认 schema 兼容",
   target_missing: "没有可回滚的目标版本",
   backup_restore: "可用备份恢复",
@@ -423,6 +436,11 @@ export function UpdatePanel() {
     history.map((entry) => entry.from).find((tag) => version(tag) !== null) ?? null;
   const compatiblePlan = rollbackPlan?.plans.compatible;
   const restorePlan = rollbackPlan?.plans.restore;
+  const latestEntry = history[0];
+  const latestNeedsDecision =
+    latestEntry && latestEntry.status === "failed" && NEEDS_DECISION_REASONS.has(latestEntry.reason ?? "")
+      ? latestEntry
+      : null;
   const rollbackBlocked = rollbackRunning || updating || inProgress || checking;
   const canRollbackCompatible =
     Boolean(previousVersion) && compatiblePlan?.allowed === true && !rollbackBlocked;
@@ -639,6 +657,26 @@ export function UpdatePanel() {
           ) : null}
         </div>
       ) : null}
+      {latestNeedsDecision ? (
+        <div className="section" role="alert" data-testid="update-needs-decision">
+          <h4>上次更新没有完成，服务可能停在半更新状态</h4>
+          <p className="faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
+            {HISTORY_REASON_LABELS[latestNeedsDecision.reason ?? ""] ?? latestNeedsDecision.reason}。
+            数据库没有被改动，更新期间写入的数据都还在。确认要回到更新前的状态时，可以恢复备份，这会丢失备份之后的新数据。
+          </p>
+          <div className="filters" style={{ marginTop: 8 }}>
+            <button
+              className="btn"
+              data-testid="needs-decision-restore"
+              onClick={() => setPendingMode("restore")}
+              disabled={!canRestore}
+              title={canRestore ? "进入恢复备份的二次确认" : planReason(restorePlan)}
+            >
+              恢复备份并回到旧版本
+            </button>
+          </div>
+        </div>
+      ) : null}
       {progressReady ? (
         <div className="section">
           <h4>回滚 / 切换旧版本</h4>
@@ -757,7 +795,7 @@ export function UpdatePanel() {
                   <span className="mono">{entry.from} → {entry.to}</span>
                   <span className="faint mono">{fmtTime(entry.at)}</span>
                   {entry.backupFile ? <span className="faint mono">{entry.backupFile}</span> : null}
-                  {entry.reason ? <span className="faint">（{entry.reason}）</span> : null}
+                  {entry.reason ? <span className="faint">（{HISTORY_REASON_LABELS[entry.reason] ?? entry.reason}）</span> : null}
                 </li>
               );
             })}

@@ -156,6 +156,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("failed update that needs a decision", () => {
+  it("shows a notice with a restore entry that still goes through confirmation", async () => {
+    fetchProgress.mockResolvedValue({
+      items: [{ at: now.toISOString(), from: previous, to: "1.2.17", ok: false, id: "a-2", status: "failed", reason: "auto_rollback_refused" }],
+      currentVersion: "1.2.17",
+      inProgress: false,
+    });
+    await mount();
+    expect(screen.getByTestId("update-needs-decision").textContent).toContain("半更新状态");
+    expect(rollbackUpdate).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("needs-decision-restore"));
+    });
+    expect(screen.getByTestId("rollback-confirm")).toBeInTheDocument();
+    expect(rollbackUpdate).not.toHaveBeenCalled();
+  });
+
+  it("stays hidden after a normal success", async () => {
+    await mount();
+    expect(screen.queryByTestId("update-needs-decision")).toBeNull();
+  });
+});
+
 describe("rollback entry points", () => {
   it("disables the compatible rollback and shows why when the schema is incompatible", async () => {
     await mount();

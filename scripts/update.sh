@@ -15,6 +15,7 @@ set -u
 TARGET="latest"
 PROJECT="apertureprism-ai-review"
 API_URL="http://127.0.0.1:30001"
+TOKEN=""
 BACKUP=0
 DRY_RUN=0
 ROLLBACK=0
@@ -374,6 +375,27 @@ wait_healthy() {
   return 1
 }
 
+# 回滚后的冒烟：就绪之外再做一次会回滚的关键写入，确认旧版本读写得了当前库。
+smoke_test() {
+  attempt=0
+  while [ "$attempt" -lt 6 ]; do
+    attempt=$((attempt + 1))
+    # 冒烟接口会做一次写入（随即回滚），需要带 API 令牌；没有令牌就无法调用。
+    if [ -n "$TOKEN" ]; then
+      code=$(curl --connect-timeout 3 --max-time 8 -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API_URL/health/smoke" 2>/dev/null)
+    else
+      code=401
+    fi
+    [ "$code" = "200" ] && { log info "smoke ok (attempt $attempt)"; return 0; }
+    # 更早的镜像没有冒烟接口（404），或没有令牌可用（401）：这次没有真正验证，
+    # 返回 2 让调用方写进更新历史，由 wait_healthy 的就绪检查兜底。
+    case "$code" in 404|401|403) log warn "冒烟检查已跳过（${code}）：本次回滚只做了就绪检查"; return 2 ;; esac
+    log info "smoke pending ($code, attempt $attempt/6)"
+    sleep 4
+  done
+  return 1
+}
+
 pin_tag() {
   export IMAGE_TAG="$1"
   # 不用 sed -i：BSD sed 的 -i 需要额外空参数，GNU sed 不需要。
@@ -453,8 +475,18 @@ if [ "$ROLLBACK" = "1" ]; then
     record_history "failed" "rollback_health_failed" rollback
     exit 1
   fi
+  SMOKE_NOTE=""
+  if [ "$MODE" = "compatible" ]; then
+    smoke_test && smoke_rc=0 || smoke_rc=$?
+    if [ "$smoke_rc" -eq 1 ]; then
+      log error "回滚后冒烟检查失败：旧版本无法正常读写当前数据库，请人工检查或改用恢复备份"
+      record_history "failed" "rollback_smoke_failed" rollback
+      exit 1
+    fi
+    [ "$smoke_rc" -eq 2 ] && SMOKE_NOTE="rollback_smoke_skipped"
+  fi
   meta "{\"backupFile\":$(json_str "$BACKUP_FILE"),\"backupAt\":$(json_str "$BACKUP_AT"),\"schemaBefore\":$(json_str "$SCHEMA_BEFORE"),\"startedAt\":\"$STARTED_AT\"}"
-  record_history "pending" "" rollback
+  record_history "pending" "$SMOKE_NOTE" rollback
   stage done "回滚镜像已部署，等待 API 版本确认"
   exit 0
 fi

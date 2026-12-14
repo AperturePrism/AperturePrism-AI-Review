@@ -48,3 +48,6 @@ archive/
 *.secrets.txt
 
 ap_ssh.py
+
+# 本地工作目录
+.zcode/

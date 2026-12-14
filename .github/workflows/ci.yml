@@ -50,7 +50,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          # 迁移检查要和 base 分支比较新增了哪些 SQL，需要完整历史。
+          fetch-depth: 0
           # 后续步骤会执行 PR 中的 npm 脚本，不保留 job token 凭据。
           persist-credentials: false
 
@@ -62,6 +63,18 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # 迁移必须声明 additive / breaking；新增破坏性迁移直接失败（先扩展、再换新代码、最后收缩）。
+      - name: Check migrations and schema manifest
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            node scripts/lib/migration-lint.mjs --base "origin/$BASE_REF"
+          else
+            node scripts/lib/migration-lint.mjs
+          fi
+          node scripts/gen-schema-manifest.mjs --check
 
       # 校验 .github/workflows 的语法与表达式：工作流写错时这里先失败，
       # 而不是等到合并后 push 才在 GitHub 上炸掉。版本 pin 到具体 tag。

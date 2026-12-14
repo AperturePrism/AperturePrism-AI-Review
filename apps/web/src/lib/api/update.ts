@@ -73,6 +73,7 @@ export type RollbackPlan = {
   targetTag: string | null;
   backupFile: string | null;
   blockingMigrations: string[];
+  toleratedMigrations?: string[];
   currentMigrations: string[];
   targetMigrations: string[] | null;
 };
