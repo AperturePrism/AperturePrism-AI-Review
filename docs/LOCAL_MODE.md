@@ -183,6 +183,8 @@ CI 的 Android job 会按 fork main 最近一次成功的 node-android 构建取
 2. 浏览器访问 `http://127.0.0.1:37901/health/live`；
 3. 返回 `{"ok":true,...}` 即本地服务已就绪。
 
+分发包同时带 v1(JAR) 与 v2/v3 签名（`android-spike.mjs` 会显式打开 `enableV1Signing`）：只有 v2/v3 的包在部分系统安装器上会报「解析包出现问题 / 安装包未包含任何证书」。按设备 ABI 选包——手机用 `app-arm64-debug.apk`，armeabi-v7a 设备用 `app-arm-debug.apk`，`x86`/`x86_64` 包只用于模拟器（这些包内没有可执行的 Node 运行时，本地服务起不来）。
+
 ## 应用内更新（Android）
 
 「本地设置」页的「应用更新」会检查 GitHub Release 里的新版本，下载 arm64 安装包后唤起系统安装界面覆盖安装，原有设置和数据保留。
