@@ -234,7 +234,10 @@ jobs:
             -name '*.apk' -exec cp {} "$RUNNER_TEMP/apks/" \;
           ls -la "$RUNNER_TEMP/apks"
 
-      # 校验 APK 签名证书指纹；仓库变量 ANDROID_CERT_SHA256 设置后，指纹不一致直接失败，
+      # 校验 APK 签名：必须同时有 v1(JAR) 证书与 v2/v3 签名块。AGP 8 在 minSdk >= 24
+      # 时默认只写 v2/v3，APK 内没有 META-INF 证书条目，部分安装器会报
+      # 「解析包出现问题 / 安装包未包含任何证书」，因此这里把 v1 缺失当失败。
+      # 仓库变量 ANDROID_CERT_SHA256 设置后，指纹不一致直接失败，
       # 防止密钥被换掉导致老用户无法覆盖安装。
       - name: Verify APK signing certificate
         env:
@@ -242,8 +245,18 @@ jobs:
         run: |
           apksigner="$(find "$ANDROID_HOME"/build-tools -name apksigner -type f | sort -V | tail -1)"
           for apk in "$RUNNER_TEMP"/apks/*.apk; do
-            fp="$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
-            echo "$(basename "$apk"): $fp" | tee -a "$GITHUB_STEP_SUMMARY"
+            name="$(basename "$apk")"
+            verify="$("$apksigner" verify -v --print-certs "$apk")"
+            fp="$(printf '%s\n' "$verify" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
+            echo "$name: $fp" | tee -a "$GITHUB_STEP_SUMMARY"
+            if ! printf '%s\n' "$verify" | grep -q "Verified using v1 scheme (JAR signing): true"; then
+              echo "::error::$name 缺少 v1(JAR) 签名，部分设备会报解析包错误"
+              exit 1
+            fi
+            if ! unzip -l "$apk" | grep -Eq 'META-INF/[^/]+\.(RSA|DSA|EC)'; then
+              echo "::error::$name 内没有 META-INF 证书条目"
+              exit 1
+            fi
             if [ -n "$EXPECTED" ] && [ "${fp,,}" != "${EXPECTED,,}" ]; then
               echo "::error::签名指纹与 ANDROID_CERT_SHA256 不一致"
               exit 1

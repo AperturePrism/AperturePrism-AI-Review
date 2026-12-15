@@ -187,6 +187,11 @@ android {
             storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
             keyAlias = System.getenv("ANDROID_KEY_ALIAS")
             keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            // minSdk >= 24 时 AGP 默认只写 v2/v3，APK 里没有 META-INF 证书条目，
+            // 部分系统安装器会报「解析包出现问题 / 安装包未包含任何证书」。
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
     buildTypes {
@@ -206,6 +211,32 @@ android {
   console.warn(
     "[android-spike] 未提供 ANDROID_KEYSTORE_*：APK 使用临时 debug 密钥，不同版本之间无法覆盖安装",
   );
+}
+
+// AGP 8 对 minSdk >= 24 的应用默认只写 v2/v3 签名，APK 里没有 META-INF 证书
+// 条目；部分系统安装器（以及 Android 7.0 的部分安装路径）会报「解析包出现问题 /
+// 安装包未包含任何证书」。这里对 debug 签名配置也显式补齐 v1(JAR)+v2+v3。
+// 放在 signingConfigs 之后写，确保 aprism 与 debug 两套配置都被覆盖。
+const signingGradle = fs.readFileSync(gradlePath, "utf8");
+if (!signingGradle.includes("v1-scheme-for-debug")) {
+  fs.writeFileSync(
+    gradlePath,
+    signingGradle +
+      `
+// 显式开启 v1(JAR) 签名，保证 APK 同时带 JAR 证书与 v2/v3 签名块。
+// v1-scheme-for-debug
+android {
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
+}
+`,
+  );
+  console.log("[android-spike] build.gradle.kts: debug 启用 v1+v2+v3 签名");
 }
 
 console.log("[android-spike] 完成");
