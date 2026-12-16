@@ -90,6 +90,26 @@ export async function initLocalApiBase(): Promise<string> {
   return localRuntimeBase;
 }
 
+/**
+ * 跳过服务器配置，直接启用本机内嵌服务（Android APP）。
+ *
+ * 正常启动时 `initLocalApiBase` 已经拿到回环地址；只有内嵌 Node 首次启动
+ * 失败（迁移较慢、进程异常退出等）才会停在「服务器地址」页。此时先重试
+ * 一次取地址，仍失败就让原生壳重启本地服务后再取。
+ *
+ * 桌面端没有内嵌服务（Rust 不启动本地服务），始终返回 false。
+ */
+export async function startLocalRuntime(): Promise<boolean> {
+  if (!isTauri()) return false;
+  if (await initLocalApiBase()) return true;
+  try {
+    await invokeNative("restart_local_server");
+  } catch {
+    return false;
+  }
+  return (await initLocalApiBase()).length > 0;
+}
+
 /** 当前是否运行在 Tauri 内嵌本地服务模式（未被用户配置的服务器地址覆盖）。 */
 export function isLocalRuntime(): boolean {
   return localRuntimeBase.length > 0 && readStoredBase() === "";
