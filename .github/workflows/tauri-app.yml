@@ -234,19 +234,57 @@ jobs:
             -name '*.apk' -exec cp {} "$RUNNER_TEMP/apks/" \;
           ls -la "$RUNNER_TEMP/apks"
 
-      # 校验 APK 签名证书指纹；仓库变量 ANDROID_CERT_SHA256 设置后，指纹不一致直接失败，
-      # 防止密钥被换掉导致老用户无法覆盖安装。
+      # AGP 8 在 minSdk >= 24 时默认只写 v2/v3，APK 里没有 META-INF 证书条目；
+      # 华为 HarmonyOS 的安装器遇到这种包会报「该安装包未包含任何证书」（issue #198 / #199）。
+      # 构建完成后用 apksigner 再签一次，显式打开 v1(JAR)+v2+v3；签名身份不变。
+      - name: Re-sign APKs with v1(JAR) + v2 + v3
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_FILE" ]; then
+            echo "未配置固定签名密钥，跳过重签（临时 debug 密钥不补 v1）"
+            exit 0
+          fi
+          apksigner="$(find "$ANDROID_HOME"/build-tools -name apksigner -type f | sort -V | tail -1)"
+          for apk in "$RUNNER_TEMP"/apks/*.apk; do
+            "$apksigner" sign \
+              --ks "$ANDROID_KEYSTORE_FILE" \
+              --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --key-pass "env:ANDROID_KEY_PASSWORD" \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --v4-signing-enabled false \
+              "$apk"
+            echo "re-signed $(basename "$apk")"
+          done
+
+      # 校验 APK 签名：v1(JAR) 与 v2/v3 都要在；仓库变量 ANDROID_CERT_SHA256 设置后，
+      # 证书指纹不一致直接失败，防止密钥被换掉导致老用户无法覆盖安装。
+      # 注意：apksigner verify 默认按 APK 自己的 minSdk（这里是 24）决定是否校验 v1，
+      # 不指定 --min-sdk-version 时即使 APK 带 v1 也会报 "Verified using v1 scheme: false"。
       - name: Verify APK signing certificate
         env:
           EXPECTED: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
           apksigner="$(find "$ANDROID_HOME"/build-tools -name apksigner -type f | sort -V | tail -1)"
           for apk in "$RUNNER_TEMP"/apks/*.apk; do
-            fp="$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
-            echo "$(basename "$apk"): $fp" | tee -a "$GITHUB_STEP_SUMMARY"
+            name="$(basename "$apk")"
+            details="$("$apksigner" verify -v --min-sdk-version 23 --print-certs "$apk")"
+            fp="$(printf '%s\n' "$details" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
+            echo "$name: $fp" | tee -a "$GITHUB_STEP_SUMMARY"
             if [ -n "$EXPECTED" ] && [ "${fp,,}" != "${EXPECTED,,}" ]; then
-              echo "::error::签名指纹与 ANDROID_CERT_SHA256 不一致"
+              echo "::error::$name 的签名指纹与 ANDROID_CERT_SHA256 不一致"
               exit 1
+            fi
+            if [ -n "$ANDROID_KEYSTORE_FILE" ]; then
+              if ! printf '%s\n' "$details" | grep -q "Verified using v1 scheme (JAR signing): true"; then
+                echo "::error::$name 缺少 v1(JAR) 签名，HarmonyOS 等安装器会报「该安装包未包含任何证书」"
+                exit 1
+              fi
+              if ! unzip -l "$apk" | grep -Eq 'META-INF/[^/]+\.(RSA|DSA|EC)$'; then
+                echo "::error::$name 内没有 META-INF 证书条目"
+                exit 1
+              fi
             fi
           done
 
