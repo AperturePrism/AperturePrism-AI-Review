@@ -202,13 +202,25 @@ CI 的 Android job 会按 fork main 最近一次成功的 node-android 构建取
 - 首次使用需要允许本应用「安装未知应用」，应用会自动打开对应的系统设置页；
 - 拉起系统安装界面前会先比对「已安装 APK」与「待安装 APK」的签名证书：不一致时直接提示需要先导出备份、卸载旧版本再装，而不是让系统只弹一个「应用未安装」（`apk_signature_mismatch`）；
 - 只有管理员可以下载并安装；
-- 接口：`GET /app-update/check?current=<版本>&prerelease=true|false`、`POST /app-update/download`（管理员）。
+- 接口：`GET /app-update/check?current=<版本>&prerelease=true|false`、`POST /app-update/download`，以及启动自更新用的 `GET /app-update/manifest?current=<版本>`、`POST /app-update/manifest/download`（均需本地服务令牌）。
 
 **覆盖安装要求新旧安装包签名一致。** CI 默认用每次构建临时生成的 debug 密钥签名，不同版本之间会提示「与已安装的应用冲突」。发布前请在仓库 secrets 配置固定密钥：`ANDROID_KEYSTORE_BASE64`（keystore 文件的 base64）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`，可选 `ANDROID_KEY_PASSWORD`；打 `app-v*` 标签的发布构建缺少它们会直接失败；CI 把它们解码成密钥文件，并以环境变量 `ANDROID_KEYSTORE_FILE`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 交给 `scripts/android-spike.mjs`，脚本检测到后就用它给 APK 签名；手动触发的测试构建没有提供时只给出警告。另可设置仓库变量 `ANDROID_CERT_SHA256`（证书指纹），构建后会校验 APK 指纹，不一致即失败，防止换错密钥。密钥文件要离线备份两份，丢失后老用户只能卸载重装。
 
 分发包同时带 v1(JAR) 与 v2/v3 签名：AGP 8 在 `minSdk >= 24` 时默认只写 v2/v3，APK 里没有 `META-INF` 证书条目，华为 HarmonyOS 的安装器会直接报「该安装包未包含任何证书」，所以 CI 在收集产物后用 `apksigner` 重新签一次并显式打开 v1/v2/v3。按设备 ABI 选包——手机用 `app-arm64-debug.apk`，armeabi-v7a 设备用 `app-arm-debug.apk`，`x86`/`x86_64` 包只用于模拟器（这些包内没有可执行的 Node 运行时，本地服务起不来）。
 
 已安装的旧版本（临时密钥）无法被覆盖安装，系统会提示签名冲突。这些用户请先在「本地备份」导出数据，卸载后装新版并导入备份，之后才能用应用内更新。没有 sha256 摘要的安装包不会被应用内更新采用。
+
+### 启动自更新（版本清单 latest.json）
+
+APP 启动时、**在「服务器地址」页与登录页之前**先读一次发布清单，有新版本时由用户决定是否安装：
+
+- 清单地址默认是 `https://github.com/AperturePrism/AperturePrism-AI-Review/releases/latest/download/latest.json`，可用环境变量 `AP_UPDATE_MANIFEST_URL` 指向自己的清单（开发/测试用）。
+- 清单由 CI 在推送 `app-v*` 标签时生成：`{ version, commit, channel, url, name, size, sha256 }`，和 APK 一起上传到同一个 Release；`releases/latest` 只解析**正式发布**的版本，草稿/预发布不会推给用户。
+- APP 只接受 `channel: "stable"`、HTTPS 的 GitHub 下载地址和带 64 位十六进制 `sha256` 的清单；任何一项不符合都当作「没有可用更新」，不会因此卡住启动。
+- 检查由内嵌本地服务代理（WebView 直连 GitHub 会被跨域拦住）；下载到数据目录 `updates/` 后先校验大小与 `sha256`，再停掉内嵌 Node、拉起系统安装界面，重新打开 APP 时本地服务会自动重启。
+- 网络不可达、清单不存在、检查超时（12 秒）或用户点「跳过检查」都直接进入应用；安装失败时留在提示页，可以重试或跳过。
+- 「跳过此版本」只跳过这一个版本（记录在 localStorage），之后发新版本仍会提示；重新安装/清除数据后恢复提示。
+- 只覆盖安装签名一致的 APK：签名不一致时仍会提示先导出备份、卸载再装（与上一节的限制相同）。
 
 ### 回退到旧版本（Android）
 

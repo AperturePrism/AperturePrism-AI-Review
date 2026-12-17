@@ -58,8 +58,12 @@ import {
 import { listLogs } from "./logs-api.js";
 import {
   checkAppUpdate,
+  checkManifestUpdate,
   downloadAppUpdate,
+  downloadManifestUpdate,
+  DEFAULT_MANIFEST_URL,
   type AppUpdateCheck,
+  type ManifestUpdateCheck,
 } from "./app-update.js";
 import {
   appliedMigrations,
@@ -179,6 +183,11 @@ export interface LocalRuntime {
   downloadAppUpdate(
     version: string,
     includePrerelease: boolean,
+  ): Promise<{ file: string; size: number; sha256: string; version: string }>;
+  /** 启动自更新：按发布清单 latest.json 检查（不依赖已登录的服务器）。 */
+  checkManifestUpdate(current: string): Promise<ManifestUpdateCheck>;
+  downloadManifestUpdate(
+    version: string,
   ): Promise<{ file: string; size: number; sha256: string; version: string }>;
   start(): void;
   close(): Promise<void>;
@@ -639,6 +648,10 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     input: string,
     init?: RequestInit,
   ) => Promise<Response>;
+  // 启动自更新只读发布清单：默认指向正式 Release 的 latest.json，
+  // 开发/测试可用 AP_UPDATE_MANIFEST_URL 指向自己的清单。
+  const updateManifestUrl =
+    (options.env ?? process.env).AP_UPDATE_MANIFEST_URL?.trim() || DEFAULT_MANIFEST_URL;
   /** 自动化与工作台惰性初始化：没访问过就不会建立数据目录。 */
   let automationServices: LocalAutomationServices | null = null;
   const getAutomationServices = (): LocalAutomationServices =>
@@ -679,6 +692,12 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     downloadAppUpdate(version, includePrerelease) {
       return downloadAppUpdate(appFetch, options.dataDir, version, includePrerelease);
+    },
+    checkManifestUpdate(current) {
+      return checkManifestUpdate(appFetch, updateManifestUrl, current);
+    },
+    downloadManifestUpdate(version) {
+      return downloadManifestUpdate(appFetch, options.dataDir, version, updateManifestUrl);
     },
     start,
     close,

@@ -117,6 +117,8 @@ export interface LocalServerRuntime {
     version: string,
     includePrerelease: boolean,
   ) => Promise<unknown>;
+  checkManifestUpdate?: (current: string) => Promise<unknown>;
+  downloadManifestUpdate?: (version: string) => Promise<unknown>;
   status(): RuntimeStatus;
   listEvents(input?: ListEventsInput): Promise<ListEventsResult>;
   enqueueManualTask?: (
@@ -846,6 +848,18 @@ export function createLocalServer(
         );
         return;
       }
+      if (pathname === "/app-update/manifest/download") {
+        const download = runtime?.downloadManifestUpdate;
+        if (!download) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        const version = typeof body.version === "string" ? body.version : "";
+        await respondWithApi(response, origin, () => download(version));
+        return;
+      }
       if (pathname === "/repositories") {
         const addRepository = runtime?.addRepository;
         if (!addRepository) {
@@ -1334,6 +1348,18 @@ export function createLocalServer(
           url.searchParams.get("current") ?? "",
           url.searchParams.get("prerelease") === "true",
         ),
+      );
+      return;
+    }
+
+    if (pathname === "/app-update/manifest") {
+      const check = runtime?.checkManifestUpdate;
+      if (!check) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () =>
+        check(url.searchParams.get("current") ?? ""),
       );
       return;
     }

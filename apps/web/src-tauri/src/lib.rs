@@ -73,13 +73,30 @@ fn app_platform() -> &'static str {
 }
 
 /// 把已下载的更新包交给系统安装器（覆盖安装）；仅 Android 可用。
+///
+/// 覆盖安装前先停掉内嵌 Node：否则安装流程中仍有进程占用旧安装包里的文件。
+/// 安装成功时 APP 进程会被系统终止，重新打开后由 setup 重新拉起本地服务；
+/// 没能拉起系统安装界面（权限/签名问题）时立即恢复本地服务，APP 仍可继续使用。
 #[tauri::command]
 fn android_install_apk(app: tauri::AppHandle, file: String) -> Result<(), String> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let apk = apk_install::validate_apk_path(&data_dir, &file)?;
     #[cfg(target_os = "android")]
     {
-        apk_install::install(&apk)
+        local_server::stop(&app);
+        let result = apk_install::install(&apk);
+        if result.is_err() {
+            // 用户取消安装时不会走到这里（startActivity 已经成功）：
+            // 那种情况只能靠重新打开 APP 恢复本地服务，界面上有对应提示。
+            match local_server::restart(&app) {
+                Ok(Some(port)) => {
+                    eprintln!("[aprism] local backend restarted on 127.0.0.1:{port}")
+                }
+                Ok(None) => {}
+                Err(error) => eprintln!("[aprism] local backend restart failed: {error}"),
+            }
+        }
+        result
     }
     #[cfg(not(target_os = "android"))]
     {

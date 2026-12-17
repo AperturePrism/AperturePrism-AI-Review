@@ -102,6 +102,14 @@ pub fn restart(app: &tauri::AppHandle) -> Result<Option<u16>, String> {
     start(app)
 }
 
+/// 停止本地服务。覆盖安装前调用：避免安装过程中仍有进程占用旧安装包里的文件。
+/// 安装成功后 APP 进程会被系统终止，重新打开时由 setup 重新拉起本地服务。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn stop(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    app.state::<LocalServerState>().stop();
+}
+
 /// 生成 64 位十六进制的一次性令牌（不引入额外依赖）。
 #[cfg(target_os = "android")]
 fn random_token() -> String {

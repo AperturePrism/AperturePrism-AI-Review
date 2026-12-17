@@ -288,14 +288,51 @@ jobs:
             fi
           done
 
+      # 启动自更新的版本清单：APP 启动时先读 latest.json，比较版本、下载并校验
+      # sha256，再交给系统安装器覆盖安装。draft/预发布不会成为 releases/latest，
+      # 所以清单必须和 APK 上传到同一个 Release，且在人工发布后才对外可见。
+      - name: Generate update manifest
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          apk="$(find "$RUNNER_TEMP/apks" -name '*arm64*.apk' | head -1)"
+          if [ -z "$apk" ]; then
+            echo "::error::没有找到 arm64 APK，无法生成更新清单"
+            exit 1
+          fi
+          version="${RELEASE_TAG#app-v}"
+          name="$(basename "$apk")"
+          url="https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}/${name}"
+          APK_PATH="$apk" VERSION="$version" NAME="$name" URL="$url" COMMIT="$COMMIT_SHA" \
+            node -e '
+              const { createHash } = require("node:crypto");
+              const { readFileSync, statSync, writeFileSync } = require("node:fs");
+              const manifest = {
+                version: process.env.VERSION,
+                commit: process.env.COMMIT,
+                channel: "stable",
+                url: process.env.URL,
+                name: process.env.NAME,
+                size: statSync(process.env.APK_PATH).size,
+                sha256: createHash("sha256").update(readFileSync(process.env.APK_PATH)).digest("hex"),
+              };
+              writeFileSync(`${process.env.RUNNER_TEMP}/latest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+              console.log(JSON.stringify(manifest));
+            '
+          cat "$RUNNER_TEMP/latest.json" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
           name: apertureprism-android
           if-no-files-found: error
           path: ${{ runner.temp }}/apks/*.apk
 
-      # tag 触发时把 APK 附到同一个草稿 Release（桌面作业用 tauri-action 建 Release，
-      # 这里轮询等待它出现后再上传，避免并发创建冲突）。
+      # tag 触发时把 APK 与版本清单附到同一个草稿 Release（桌面作业用 tauri-action
+      # 建 Release，这里轮询等待它出现后再上传，避免并发创建冲突）。
       - name: Attach APKs to release
         if: github.ref_type == 'tag'
         env:
@@ -305,8 +342,12 @@ jobs:
             if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then break; fi
             sleep 20
           done
+          assets=("$RUNNER_TEMP"/apks/*.apk)
+          if [ -f "$RUNNER_TEMP/latest.json" ]; then
+            assets+=("$RUNNER_TEMP/latest.json")
+          fi
           if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
-            gh release upload "${{ github.ref_name }}" "$RUNNER_TEMP"/apks/*.apk --clobber
+            gh release upload "${{ github.ref_name }}" "${assets[@]}" --clobber
           else
             echo "::warning::未找到 Release ${{ github.ref_name }}，APK 仅在 Actions 工件中"
           fi

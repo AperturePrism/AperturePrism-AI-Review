@@ -5,8 +5,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   checkAppUpdate,
+  checkManifestUpdate,
   compareVersions,
   downloadAppUpdate,
+  downloadManifestUpdate,
+  parseAppManifest,
   type FetchLike,
 } from "./app-update.js";
 
@@ -97,5 +100,93 @@ describe("downloadAppUpdate", () => {
     await expect(downloadAppUpdate(fakeFetch(list), dir, "v9.9.9", false)).rejects.toMatchObject({ reason: "release_not_found" });
     await expect(downloadAppUpdate(fakeFetch(list), dir, "../../etc", false)).rejects.toMatchObject({ reason: "invalid_version" });
     expect(existsSync(join(dir, "updates"))).toBe(false);
+  });
+});
+
+const MANIFEST_URL = "https://github.com/AperturePrism/AperturePrism-AI-Review/releases/latest/download/latest.json";
+
+const manifest = (overrides: Record<string, unknown> = {}) => ({
+  version: "1.4.0",
+  commit: "abc1234",
+  channel: "stable",
+  url: APK_URL,
+  name: "app-arm64-debug.apk",
+  size: APK.length,
+  sha256: SHA,
+  ...overrides,
+});
+
+function manifestFetch(body: unknown, apkBody: Buffer = APK): FetchLike {
+  return async (input) => {
+    if (input === MANIFEST_URL) return Response.json(body);
+    if (input === APK_URL) return new Response(new Uint8Array(apkBody));
+    throw new Error(`unexpected ${input}`);
+  };
+}
+
+describe("parseAppManifest", () => {
+  it("accepts a stable manifest with https github url and sha256", () => {
+    const parsed = parseAppManifest(manifest());
+    expect(parsed?.version).toBe("1.4.0");
+    expect(parsed?.apk.sha256).toBe(SHA);
+    expect(parsed?.commit).toBe("abc1234");
+  });
+  it.each([
+    ["non-stable channel", { channel: "beta" }],
+    ["missing sha256", { sha256: "" }],
+    ["http url", { url: APK_URL.replace("https://", "http://") }],
+    ["non-github url", { url: "https://evil.test/app.apk" }],
+    ["invalid version", { version: "latest" }],
+    ["oversized apk", { size: 400 * 1024 * 1024 }],
+    ["non-apk name", { name: "app.zip" }],
+  ])("rejects %s", (_label, overrides) => {
+    expect(parseAppManifest(manifest(overrides))).toBeNull();
+  });
+});
+
+describe("checkManifestUpdate", () => {
+  it("offers a newer manifest version and compares prereleases", async () => {
+    const result = await checkManifestUpdate(manifestFetch(manifest()), MANIFEST_URL, "1.3.0-beta.12");
+    expect(result.latest?.version).toBe("1.4.0");
+    expect(result.updateAvailable).toBe(true);
+    const same = await checkManifestUpdate(manifestFetch(manifest()), MANIFEST_URL, "app-v1.4.0");
+    expect(same.updateAvailable).toBe(false);
+  });
+  it("treats a missing manifest (404) as no update", async () => {
+    const missing: FetchLike = async () => new Response("", { status: 404 });
+    const result = await checkManifestUpdate(missing, MANIFEST_URL, "1.3.0");
+    expect(result.latest).toBeNull();
+    expect(result.updateAvailable).toBe(false);
+  });
+  it("reports manifest_unreachable without trusting a broken manifest", async () => {
+    const down: FetchLike = async () => { throw new Error("offline"); };
+    await expect(checkManifestUpdate(down, MANIFEST_URL, "1.3.0")).rejects.toMatchObject({ reason: "manifest_unreachable" });
+    expect((await checkManifestUpdate(manifestFetch({ version: "9.9.9" }), MANIFEST_URL, "1.3.0")).latest).toBeNull();
+  });
+  it("refuses a non-https manifest url", async () => {
+    await expect(checkManifestUpdate(manifestFetch(manifest()), MANIFEST_URL.replace("https://", "http://"), "1.3.0"))
+      .rejects.toMatchObject({ reason: "invalid_manifest_url" });
+  });
+});
+
+describe("downloadManifestUpdate", () => {
+  it("downloads, verifies sha256, and keeps only the new package", async () => {
+    const dir = tmp();
+    mkdirSync(join(dir, "updates"));
+    writeFileSync(join(dir, "updates", "old.apk"), "old");
+    const result = await downloadManifestUpdate(manifestFetch(manifest()), dir, "1.4.0", MANIFEST_URL);
+    expect(readFileSync(result.file)).toEqual(APK);
+    expect(result.sha256).toBe(SHA);
+    expect(readdirSync(join(dir, "updates"))).toEqual(["AperturePrism-1.4.0.apk"]);
+  });
+  it("rejects tampered bytes and unknown versions", async () => {
+    const dir = tmp();
+    await expect(downloadManifestUpdate(manifestFetch(manifest(), Buffer.from("tampered")), dir, "1.4.0", MANIFEST_URL))
+      .rejects.toMatchObject({ reason: "download_corrupt" });
+    expect(readdirSync(join(dir, "updates"))).toEqual([]);
+    await expect(downloadManifestUpdate(manifestFetch(manifest()), dir, "9.9.9", MANIFEST_URL))
+      .rejects.toMatchObject({ reason: "release_not_found" });
+    await expect(downloadManifestUpdate(manifestFetch(manifest()), dir, "../x", MANIFEST_URL))
+      .rejects.toMatchObject({ reason: "invalid_version" });
   });
 });

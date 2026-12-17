@@ -3,7 +3,7 @@
  * 只在 Android APP 的本地模式可用。
  */
 import { authHeaders, notifyUnauthorized } from "../auth";
-import { initLocalApiBase, invokeNative } from "../api-base";
+import { getLocalApiBase, initLocalApiBase, invokeNative } from "../api-base";
 
 export type AppRelease = {
   version: string;
@@ -22,6 +22,8 @@ export type AppUpdateCheck = {
 
 const REASONS: Record<string, string> = {
   github_unreachable: "暂时连不上 GitHub，请稍后再试",
+  manifest_unreachable: "暂时拿不到版本清单，请稍后再试",
+  invalid_manifest_url: "版本清单地址无效",
   release_not_found: "没有找到这个版本的安装包",
   download_failed: "下载失败，请检查网络后重试",
   download_corrupt: "安装包校验未通过，已丢弃，请重新下载",
@@ -86,8 +88,55 @@ export type AppBundle = {
   current: boolean;
   missingMigrations: string[];
 };
-
 export type AppBundleList = { currentVersion: string; shellVersion: string; bundles: AppBundle[] };
+
+/** 发布清单（latest.json）描述的目标版本；安装包信息已由后端校验过。 */
+export type AppManifest = {
+  version: string;
+  channel: string;
+  commit: string | null;
+  notes: string;
+  apk: { name: string; size: number | null; url: string; sha256: string } | null;
+};
+
+export type ManifestUpdateCheck = {
+  current: string;
+  latest: AppManifest | null;
+  updateAvailable: boolean;
+};
+
+/**
+ * 启动自更新只与本机内嵌服务有关：用户在「服务器地址」页填了自建服务器，
+ * 或者还没登录时，也要显式走本地回环地址，不能依赖同源相对路径。
+ */
+function localUrl(path: string): string {
+  const base = getLocalApiBase();
+  return base ? `${base}${path}` : path;
+}
+
+/**
+ * 读取发布清单并比较版本（启动时、填写服务器之前调用）。
+ * 后端只认 stable 通道、HTTPS 的 GitHub 下载地址和带 sha256 的安装包。
+ */
+export async function checkManifestUpdate(current: string): Promise<ManifestUpdateCheck> {
+  const query = new URLSearchParams({ current });
+  return (await request(localUrl(`/app-update/manifest?${query.toString()}`))) as ManifestUpdateCheck;
+}
+
+/** 下载清单里的安装包（后端校验 sha256）并唤起系统安装界面。 */
+export async function installManifestUpdate(version: string): Promise<void> {
+  const { file } = (await request(localUrl("/app-update/manifest/download"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ version }),
+  })) as { file: string };
+  try {
+    await invokeNative("android_install_apk", { file });
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err);
+    throw new Error(REASONS[raw] ?? "无法打开系统安装界面");
+  }
+}
 
 export async function listAppBundles(): Promise<AppBundleList> {
   return (await request("/app-bundles")) as AppBundleList;
