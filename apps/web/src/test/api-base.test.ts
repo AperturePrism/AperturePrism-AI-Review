@@ -179,6 +179,20 @@ describe("api-base 运行时服务器地址", () => {
     await expect(base.startLocalRuntime()).resolves.toBe(false);
     expect(base.getApiBase()).toBe("");
     expect(base.getLocalApiToken()).toBe("");
+    expect(base.getLastLocalRuntimeError()).toContain("local_api_base");
+  });
+
+  it("startLocalRuntime 把原生壳的错误详情（含 backend.log）透传出来", async () => {
+    const detail =
+      "spawn /data/app/x/lib/arm64/libnode.so failed: Permission denied\n--- backend.log（末尾 4KB）---\nCANNOT LINK EXECUTABLE";
+    const invoking = vi.fn(async (command: string) => {
+      if (command === "restart_local_server") throw detail;
+      throw new Error("local backend is not running");
+    });
+    stubTauriInternals(invoking);
+    const base = await import("../lib/api-base");
+    await expect(base.startLocalRuntime()).resolves.toBe(false);
+    expect(base.getLastLocalRuntimeError()).toBe(detail);
   });
 
   it("非 Tauri 环境 startLocalRuntime 直接返回 false", async () => {

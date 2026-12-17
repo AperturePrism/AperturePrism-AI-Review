@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/api-base", () => ({
+  getLastLocalRuntimeError: vi.fn(() => ""),
   hasApiBase: vi.fn(() => false),
   isAndroidApp: vi.fn(() => true),
   normalizeServerBase: vi.fn((raw: string) => raw.trim()),
@@ -10,14 +11,16 @@ vi.mock("../lib/api-base", () => ({
 }));
 
 import { ServerSetup } from "../pages/ServerSetup";
-import { isAndroidApp, startLocalRuntime } from "../lib/api-base";
+import { getLastLocalRuntimeError, isAndroidApp, startLocalRuntime } from "../lib/api-base";
 
 const start = vi.mocked(startLocalRuntime);
 const android = vi.mocked(isAndroidApp);
+const lastError = vi.mocked(getLastLocalRuntimeError);
 
 beforeEach(() => {
   vi.clearAllMocks();
   android.mockReturnValue(true);
+  lastError.mockReturnValue("");
 });
 
 describe("ServerSetup 跳过服务器", () => {
@@ -46,13 +49,18 @@ describe("ServerSetup 跳过服务器", () => {
     ).toBeInTheDocument();
   });
 
-  it("Android 本机服务启动失败时留在页面并给出可读错误", async () => {
+  it("Android 本机服务启动失败时留在页面并展示诊断信息", async () => {
     start.mockResolvedValue(false);
+    lastError.mockReturnValue(
+      "spawn /data/app/x/lib/arm64/libnode.so failed: Permission denied",
+    );
     const onSaved = vi.fn();
     render(<ServerSetup onSaved={onSaved} />);
 
     fireEvent.click(screen.getByRole("button", { name: "跳过（无需服务器，使用本机服务）" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("无法跳过");
+    expect(screen.getByText("查看诊断信息")).toBeInTheDocument();
+    expect(screen.getByText(/Permission denied/)).toBeInTheDocument();
     expect(onSaved).not.toHaveBeenCalled();
   });
 

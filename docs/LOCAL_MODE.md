@@ -52,6 +52,8 @@ APP 首次启动会先尝试拉起内嵌服务；内嵌 Node 首次启动失败�
 
 > 入口不依赖 UA 判断平台：个别 Android WebView 的 UA 不含 `Android`，按 UA 隐藏会导致「服务器地址」页没有任何出口。Android 专属功能（应用内更新、服务包回退等）的平台判断也改为启动时调用原生壳的 `app_platform` 命令（返回 `android` / `desktop`），旧壳没有该命令时才回退到 UA。
 
+> 本地服务启动失败时，错误提示下方会提供「查看诊断信息」，内容是原生壳返回的失败原因与 `backend.log` 末尾 4KB。内嵌 Node 依赖 `libc++_shared.so`，Android 的 linker 默认不搜索应用的 nativeLibraryDir，因此 Rust 启动子进程时会把该目录加入 `LD_LIBRARY_PATH`；否则 Node 会在加载动态库时直接退出，表现为一直等不到 `READY`。子进程的 `TMPDIR`/`HOME` 也指向应用数据目录，避免 Android 没有 `/tmp` 导致写临时文件失败。
+
 ## HTTP API
 
 除 `/health/live` 外全部要求 `Authorization: Bearer <AP_AUTH_TOKEN>`；所有请求校验 `Host` 必须是 `127.0.0.1:<port>` 或 `localhost:<port>`（DNS rebinding 防护）；写接口仅接受 `application/json`，请求体上限 64KB。
