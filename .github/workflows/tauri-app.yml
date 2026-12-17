@@ -304,25 +304,12 @@ jobs:
             echo "::error::没有找到 arm64 APK，无法生成更新清单"
             exit 1
           fi
-          version="${RELEASE_TAG#app-v}"
-          name="$(basename "$apk")"
-          url="https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}/${name}"
-          APK_PATH="$apk" VERSION="$version" NAME="$name" URL="$url" COMMIT="$COMMIT_SHA" \
-            node -e '
-              const { createHash } = require("node:crypto");
-              const { readFileSync, statSync, writeFileSync } = require("node:fs");
-              const manifest = {
-                version: process.env.VERSION,
-                commit: process.env.COMMIT,
-                channel: "stable",
-                url: process.env.URL,
-                name: process.env.NAME,
-                size: statSync(process.env.APK_PATH).size,
-                sha256: createHash("sha256").update(readFileSync(process.env.APK_PATH)).digest("hex"),
-              };
-              writeFileSync(`${process.env.RUNNER_TEMP}/latest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
-              console.log(JSON.stringify(manifest));
-            '
+          APK_PATH="$apk" \
+          VERSION="${RELEASE_TAG#app-v}" \
+          URL="https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}/$(basename "$apk")" \
+          COMMIT="$COMMIT_SHA" \
+          OUTPUT="$RUNNER_TEMP/latest.json" \
+            node scripts/generate-update-manifest.mjs
           cat "$RUNNER_TEMP/latest.json" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
