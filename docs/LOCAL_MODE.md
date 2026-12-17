@@ -41,6 +41,15 @@ Tauri (Rust)
 
 未配置 PAT 或模型时，任务会以 `configuration_missing` 失败并记录原因，不会写入伪造结果。
 
+### 没有服务器时直接使用（Android「跳过」）
+
+APP 首次启动会先尝试拉起内嵌服务；内嵌 Node 首次启动失败（迁移较慢、进程异常退出等）时会停在「服务器地址」页。Android 版在「保存并继续」下方提供「跳过（无需服务器，使用本机服务）」：
+
+1. 重新读取内嵌服务地址；
+2. 仍取不到时由原生壳重启内嵌服务（`restart_local_server`）后再读一次；
+3. 成功后直接进入控制台，以本机所有者身份使用，不需要账号密码，也不需要任何外部服务器；
+4. 仍失败时保留错误提示，建议填写服务器地址或彻底退出 APP 后重试。桌面端没有内嵌服务，不显示该入口。
+
 ## HTTP API
 
 除 `/health/live` 外全部要求 `Authorization: Bearer <AP_AUTH_TOKEN>`；所有请求校验 `Host` 必须是 `127.0.0.1:<port>` 或 `localhost:<port>`（DNS rebinding 防护）；写接口仅接受 `application/json`，请求体上限 64KB。

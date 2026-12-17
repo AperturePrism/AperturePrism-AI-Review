@@ -131,6 +131,61 @@ describe("api-base 运行时服务器地址", () => {
     expect(nonString.getApiBase()).toBe("");
   });
 
+  it("startLocalRuntime 内嵌服务已就绪时直接可用，不重启服务", async () => {
+    const invoke = vi.fn(async (command: string) =>
+      command === "local_api_token" ? "secret-token" : "http://127.0.0.1:39001",
+    );
+    stubTauriInternals(invoke);
+
+    const base = await import("../lib/api-base");
+    await expect(base.startLocalRuntime()).resolves.toBe(true);
+    expect(invoke).not.toHaveBeenCalledWith("restart_local_server");
+    expect(base.getLocalApiToken()).toBe("secret-token");
+    expect(base.getApiBase()).toBe("http://127.0.0.1:39001");
+  });
+
+  it("startLocalRuntime 取不到地址时重启内嵌服务并重试", async () => {
+    let restarted = false;
+    const invoke = vi.fn(async (command: string) => {
+      if (command === "restart_local_server") {
+        restarted = true;
+        return 39002;
+      }
+      if (command === "local_api_base") {
+        if (!restarted) throw new Error("local backend is not running");
+        return "http://127.0.0.1:39002";
+      }
+      if (command === "local_api_token") return "secret-token";
+      throw new Error(`unexpected command: ${command}`);
+    });
+    stubTauriInternals(invoke);
+
+    const base = await import("../lib/api-base");
+    await expect(base.startLocalRuntime()).resolves.toBe(true);
+    expect(invoke.mock.calls.map(([command]) => command)).toContain(
+      "restart_local_server",
+    );
+    expect(base.getApiBase()).toBe("http://127.0.0.1:39002");
+  });
+
+  it("startLocalRuntime 重启失败或仍无地址时返回 false，不留下半配置", async () => {
+    const invoking = vi.fn(async (command: string) => {
+      if (command === "restart_local_server") return 39003;
+      throw new Error(`${command} unavailable`);
+    });
+    stubTauriInternals(invoking);
+    const base = await import("../lib/api-base");
+    await expect(base.startLocalRuntime()).resolves.toBe(false);
+    expect(base.getApiBase()).toBe("");
+    expect(base.getLocalApiToken()).toBe("");
+  });
+
+  it("非 Tauri 环境 startLocalRuntime 直接返回 false", async () => {
+    const base = await import("../lib/api-base");
+    await expect(base.startLocalRuntime()).resolves.toBe(false);
+    expect(base.getApiBase()).toBe("");
+  });
+
   it("非 Tauri 环境不调用 invoke，且不设置本地地址", async () => {
     const base = await import("../lib/api-base");
     expect(base.isTauri()).toBe(false);
