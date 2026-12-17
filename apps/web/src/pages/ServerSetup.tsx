@@ -45,7 +45,9 @@ export function ServerSetup(props: { onSaved?: () => void }) {
     try {
       if (!(await startLocalRuntime())) {
         setError(
-          "本机内置服务未启动，暂时无法跳过。请填写服务器地址，或彻底退出 APP 后重试。",
+          isAndroidApp()
+            ? "本机内置服务未启动，暂时无法跳过。请填写服务器地址，或彻底退出 APP 后重试。"
+            : "当前平台没有内置本地服务，无法跳过；请填写服务器地址。",
         );
         return;
       }
@@ -89,22 +91,19 @@ export function ServerSetup(props: { onSaved?: () => void }) {
           <button type="submit" className="btn btn-primary btn-block">
             保存并继续
           </button>
-          {isAndroidApp() ? (
-            <button
-              type="button"
-              className="btn btn-ghost btn-block"
-              onClick={() => void skip()}
-              disabled={localizing}
-            >
-              {localizing ? "正在启用本机服务…" : "跳过（无需服务器，使用本机服务）"}
-            </button>
-          ) : null}
+          {/* 「跳过」始终显示：Android 版直接启用内置本地服务；其它平台点击后会提示填写地址。 */}
+          <button
+            type="button"
+            className="btn btn-ghost btn-block"
+            onClick={() => void skip()}
+            disabled={localizing}
+          >
+            {localizing ? "正在启用本机服务…" : "跳过（无需服务器，使用本机服务）"}
+          </button>
         </form>
         <p className="login-desc faint" style={{ marginTop: 12, fontSize: 12 }}>
           建议使用 HTTPS 地址；保存后可在登录页「服务器地址」处修改。
-          {isAndroidApp()
-            ? " 没有服务器时可点「跳过」，直接使用 APP 内置的本地服务。"
-            : ""}
+          没有服务器时可点「跳过」，Android 版会直接使用 APP 内置的本地服务。
           {hasApiBase() ? " 当前已配置。" : ""}
         </p>
       </div>
