@@ -3,12 +3,13 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ToastProvider } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { initLocalApiBase, installApiBaseFetch } from "./lib/api-base";
+import { initLocalApiBase, initNativePlatform, installApiBaseFetch } from "./lib/api-base";
 import "./index.css";
 
 async function bootstrap(): Promise<void> {
   // APP 版先向 Rust 询问内嵌本地服务地址；失败不阻塞渲染。
   try {
+    await initNativePlatform();
     await initLocalApiBase();
   } catch {
     // 初始化异常时退回到用户设置 / 构建期地址。

@@ -60,6 +60,18 @@ fn restart_local_server(app: tauri::AppHandle) -> Result<u16, String> {
         .ok_or_else(|| "local backend is only available on Android".to_string())
 }
 
+/// 当前运行平台（"android" | "desktop"）。
+/// 前端不用 WebView 的 UA 猜平台：部分华为等 Android WebView 的 UA 不含 "Android"，
+/// 按 UA 判断会误把 Android 专属入口（应用内更新、服务包回退等）藏掉。
+#[tauri::command]
+fn app_platform() -> &'static str {
+    if cfg!(target_os = "android") {
+        "android"
+    } else {
+        "desktop"
+    }
+}
+
 /// 把已下载的更新包交给系统安装器（覆盖安装）；仅 Android 可用。
 #[tauri::command]
 fn android_install_apk(app: tauri::AppHandle, file: String) -> Result<(), String> {
@@ -90,7 +102,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .manage(local_server::LocalServerState::default())
-        .invoke_handler(tauri::generate_handler![local_api_base, local_api_token, android_install_apk, restart_local_server])
+        .invoke_handler(tauri::generate_handler![local_api_base, local_api_token, android_install_apk, restart_local_server, app_platform])
         .setup(|app| {
             // 开发环境（未经过安装包）需要运行时注册协议；安装包由打包器写入注册表。
             #[cfg(any(windows, target_os = "linux"))]

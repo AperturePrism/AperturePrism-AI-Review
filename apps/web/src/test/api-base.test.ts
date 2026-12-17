@@ -22,6 +22,7 @@ describe("api-base 运行时服务器地址", () => {
   afterEach(() => {
     localStorage.clear();
     clearTauriInternals();
+    vi.restoreAllMocks();
   });
 
   it("normalizeServerBase 补协议、去末尾斜杠、拒绝非 http(s)", () => {
@@ -184,6 +185,53 @@ describe("api-base 运行时服务器地址", () => {
     const base = await import("../lib/api-base");
     await expect(base.startLocalRuntime()).resolves.toBe(false);
     expect(base.getApiBase()).toBe("");
+  });
+
+  it("isAndroidApp 以原生壳 app_platform 为准，不依赖 UA 含 Android", async () => {
+    stubTauriInternals(async (command: string) =>
+      command === "app_platform" ? "android" : "http://127.0.0.1:39001",
+    );
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Phone; OpenHarmony 4.2) AppleWebKit/537.36 ArkWeb Mobile",
+    );
+    const base = await import("../lib/api-base");
+    await base.initNativePlatform();
+    expect(base.isAndroidApp()).toBe(true);
+  });
+
+  it("app_platform 报告 desktop 时不当作 Android APP", async () => {
+    stubTauriInternals(async (command: string) =>
+      command === "app_platform" ? "desktop" : "http://127.0.0.1:39001",
+    );
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36",
+    );
+    const base = await import("../lib/api-base");
+    await base.initNativePlatform();
+    expect(base.isAndroidApp()).toBe(false);
+  });
+
+  it("旧壳没有 app_platform 命令时回退到 UA 判断", async () => {
+    stubTauriInternals(async () => {
+      throw new Error("unknown command app_platform");
+    });
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Linux; Android 12; BAL-AL00) AppleWebKit/537.36",
+    );
+    const base = await import("../lib/api-base");
+    await base.initNativePlatform();
+    expect(base.isAndroidApp()).toBe(true);
+
+    vi.resetModules();
+    stubTauriInternals(async () => {
+      throw new Error("unknown command app_platform");
+    });
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    );
+    const mac = await import("../lib/api-base");
+    await mac.initNativePlatform();
+    expect(mac.isAndroidApp()).toBe(false);
   });
 
   it("非 Tauri 环境不调用 invoke，且不设置本地地址", async () => {

@@ -159,8 +159,27 @@ export async function invokeNative(
   return internals.invoke(command, args);
 }
 
-/** 是否运行在 Android APP 内（APP 内更新只在这里可用）。 */
+/** 原生壳报告的平台（"android" | "desktop"）；未取得时为空，isAndroidApp 回退到 UA。 */
+let nativePlatform = "";
+
+/**
+ * 启动时向原生壳询问运行平台。
+ * 不用 navigator.userAgent 猜：部分华为等 Android WebView 的 UA 不含 "Android"，
+ * 按 UA 判断会把「应用内更新」「服务包回退」等 Android 专属入口藏掉。
+ */
+export async function initNativePlatform(): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    const platform = await invokeNative("app_platform");
+    if (typeof platform === "string" && platform) nativePlatform = platform;
+  } catch {
+    // 旧壳没有该命令时保持为空，isAndroidApp 回退到 UA 判断。
+  }
+}
+
+/** 是否运行在 Android APP 内（APP 内更新等 Android 专属入口只在这里可用）。 */
 export function isAndroidApp(): boolean {
+  if (nativePlatform) return nativePlatform === "android";
   return isTauri() && /Android/i.test(navigator.userAgent);
 }
 
