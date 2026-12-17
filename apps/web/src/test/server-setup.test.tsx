@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 
 describe("ServerSetup 跳过服务器", () => {
-  it("Android 版在「保存并继续」下方提供跳过，启用本机服务后直接进入", async () => {
+  it("「跳过」始终在「保存并继续」下方，启用本机服务后直接进入", async () => {
     start.mockResolvedValue(true);
     const onSaved = vi.fn();
     render(<ServerSetup onSaved={onSaved} />);
@@ -38,7 +38,15 @@ describe("ServerSetup 跳过服务器", () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  it("本机服务启动失败时留在页面并给出可读错误", async () => {
+  it("非 Android 平台也显示跳过入口（避免页面没有任何出口）", () => {
+    android.mockReturnValue(false);
+    render(<ServerSetup />);
+    expect(
+      screen.getByRole("button", { name: "跳过（无需服务器，使用本机服务）" }),
+    ).toBeInTheDocument();
+  });
+
+  it("Android 本机服务启动失败时留在页面并给出可读错误", async () => {
     start.mockResolvedValue(false);
     const onSaved = vi.fn();
     render(<ServerSetup onSaved={onSaved} />);
@@ -48,9 +56,12 @@ describe("ServerSetup 跳过服务器", () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it("非 Android 版没有内嵌服务，不显示跳过按钮", () => {
+  it("非 Android 平台跳过失败时提示该平台没有内置服务", async () => {
     android.mockReturnValue(false);
+    start.mockResolvedValue(false);
     render(<ServerSetup />);
-    expect(screen.queryByRole("button", { name: /跳过/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "跳过（无需服务器，使用本机服务）" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("没有内置本地服务");
   });
 });
