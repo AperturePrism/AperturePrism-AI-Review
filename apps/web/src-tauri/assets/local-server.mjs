@@ -9645,6 +9645,33 @@ var LocalTaskRequestError = class extends Error {
     this.status = status;
   }
 };
+async function listRepoSubjects(options, fullName, type, limit) {
+  const parts = splitRepositoryFullName(fullName);
+  if (!parts) throw new LocalTaskRequestError(400, "repositoryFullName must be owner/repo");
+  const pat = await readGithubPat(options.db, options.env);
+  if (!pat) throw new LocalTaskRequestError(400, "\u8BF7\u5148\u5728\u8BBE\u7F6E\u4E2D\u586B\u5199 GitHub \u8BBF\u95EE\u4EE4\u724C");
+  const github = createPatGithubClient(pat, {
+    ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
+  });
+  const input2 = {
+    installationId: "",
+    owner: parts.owner,
+    name: parts.name,
+    state: "open",
+    perPage: Math.min(Math.max(limit, 1), 100)
+  };
+  try {
+    const list = type === "pr" ? await github.listPullRequests(input2) : await github.listIssues(input2);
+    return {
+      items: list.slice(0, input2.perPage).map((item) => ({ number: item.number, title: item.title }))
+    };
+  } catch (error62) {
+    if (error62 instanceof GitHubApiError) {
+      throw new LocalTaskRequestError(error62.category === "not_found" ? 404 : 400, error62.category);
+    }
+    throw error62;
+  }
+}
 async function enqueueManualTask(options, input2, actor = "local") {
   if (input2.taskType !== "issue_analysis" && input2.taskType !== "pr_review") {
     throw new LocalTaskRequestError(400, "taskType must be issue_analysis or pr_review");
@@ -40800,6 +40827,9 @@ function createLocalRuntime(options) {
     enqueueManualTask(input2, actor) {
       return enqueueManualTask(apiOptions, input2, actor);
     },
+    listRepoSubjects(fullName, type, limit) {
+      return listRepoSubjects(apiOptions, fullName, type, limit);
+    },
     listTasks(query) {
       return listTasks(client.db, query);
     },
@@ -41263,7 +41293,7 @@ function createLocalServer(options, runtime) {
       }
       throw error62;
     }
-    const taskType = body.taskType;
+    const taskType = body.taskType ?? (body.type === "issue" ? "issue_analysis" : body.type === "pr" ? "pr_review" : void 0);
     if (taskType !== "issue_analysis" && taskType !== "pr_review") {
       sendError(response, 400, "invalid_task_type", origin);
       return;
@@ -41274,7 +41304,7 @@ function createLocalServer(options, runtime) {
       sendError(response, 400, "repository_required", origin);
       return;
     }
-    const number4 = body.number;
+    const number4 = body.number ?? body.subjectNumber;
     if (typeof number4 !== "number" || !Number.isInteger(number4) || number4 <= 0) {
       sendError(response, 400, "invalid_number", origin);
       return;
@@ -41289,7 +41319,18 @@ function createLocalServer(options, runtime) {
         },
         actor
       );
-      sendJson(response, 200, { status: "ok", task: result }, origin);
+      sendJson(
+        response,
+        200,
+        {
+          status: "ok",
+          task: result,
+          taskId: result.id,
+          outcome: result.outcome,
+          taskStatus: result.status
+        },
+        origin
+      );
     } catch (error62) {
       if (error62 instanceof LocalTaskRequestError) {
         sendError(response, error62.status, error62.message, origin);
@@ -41897,6 +41938,24 @@ function createLocalServer(options, runtime) {
         response,
         origin,
         () => listSubjectResults2(type, number4)
+      );
+      return;
+    }
+    if (pathname === "/repositories/issues") {
+      const listRepoSubjects2 = runtime?.listRepoSubjects;
+      if (!listRepoSubjects2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      const limit = Number(url2.searchParams.get("limit") ?? 20);
+      await respondWithApi(
+        response,
+        origin,
+        () => listRepoSubjects2(
+          url2.searchParams.get("fullName") ?? "",
+          url2.searchParams.get("type") === "pr" ? "pr" : "issue",
+          Number.isFinite(limit) ? limit : 20
+        )
       );
       return;
     }
