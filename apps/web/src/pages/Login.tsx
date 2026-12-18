@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
+import { KeyRound, Loader2, Moon, Sun } from "lucide-react";
+import { GitHubIcon } from "../components/icons";
 import {
   fetchMe,
   fetchOAuthStatus,
@@ -9,7 +11,9 @@ import {
 import { beginAppOAuth, githubLoginHref, setToken } from "../lib/auth";
 import { getApiBase, isTauri, setServerBase } from "../lib/api-base";
 import { useTheme } from "../hooks/useTheme";
-import { MoonIcon, SunIcon } from "../components/icons";
+import { Button, buttonVariants } from "../ui/button";
+import { Field, Input } from "../ui/input";
+import { cn } from "../ui/cn";
 
 /**
  * 登录门禁。支持三种方式（按环境自动呈现）：
@@ -62,7 +66,7 @@ export function Login(props: { onAuthenticated: (token: string) => void }) {
 
   const submitPassword = async () => {
     if (!username.trim() || !password) {
-      setError(mode === "register" ? "请输入用户名和密码" : "请输入用户名和密码");
+      setError("请输入用户名和密码");
       return;
     }
     setBusy(true);
@@ -108,158 +112,229 @@ export function Login(props: { onAuthenticated: (token: string) => void }) {
   };
 
   return (
-    <div className="login-wrap">
-      <button
-        className="theme-toggle login-theme-btn"
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-bg px-4 py-10 font-sans text-text antialiased">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, var(--rd-line) 1px, transparent 1px), linear-gradient(to bottom, var(--rd-line) 1px, transparent 1px)",
+          backgroundSize: "44px 44px",
+          maskImage:
+            "radial-gradient(ellipse 70% 60% at 50% 38%, black, transparent)",
+          WebkitMaskImage:
+            "radial-gradient(ellipse 70% 60% at 50% 38%, black, transparent)",
+          opacity: 0.45,
+        }}
+      />
+
+      <Button
+        variant="ghost"
+        size="sm"
+        className="absolute top-4 right-4"
         onClick={toggle}
         aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
         title={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
       >
-        {theme === "dark" ? <SunIcon size={14} /> : <MoonIcon size={14} />}
+        {theme === "dark" ? (
+          <Sun className="size-3.5" aria-hidden="true" />
+        ) : (
+          <Moon className="size-3.5" aria-hidden="true" />
+        )}
         {theme === "dark" ? "浅色" : "深色"}
-      </button>
+      </Button>
 
-      <div className="login-card">
-        <div className="login-brand">
-          <img src="/aprism-logo.png" alt="AperturePrism" className="logo-img" />
-          <span>AperturePrism</span>
+      <div className="relative w-full max-w-[400px]">
+        <div className="mb-6 flex items-center justify-center gap-3">
+          <img
+            src="/aprism-logo.png"
+            alt="AperturePrism"
+            className="size-11 rounded-xl ring-1 ring-line"
+          />
+          <div>
+            <div className="text-[17px] font-semibold tracking-tight text-text">
+              AperturePrism
+            </div>
+            <div className="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">
+              AI Code Review
+            </div>
+          </div>
         </div>
 
-        {oauthOn && mode !== "register" ? (
-          // 网页版是普通链接（相对 /auth/login）；APP 版必须走系统浏览器并带
-          // PKCE，用按钮而非 <a>，避免中键/右键在新标签里打开一个没有 PKCE
-          // 的 /auth/login 地址（后端会以 pkce_required 拒绝）。
-          isTauri() ? (
-            <button
-              type="button"
-              className="btn btn-primary btn-block"
-              onClick={openGithubLogin}
-            >
-              使用 GitHub 登录
-            </button>
-          ) : (
-            <a className="btn btn-primary btn-block" href={githubLoginHref()}>
-              使用 GitHub 登录
-            </a>
-          )
-        ) : null}
+        <div className="rounded-2xl border border-line bg-surface/95 p-6 shadow-[var(--rd-elev)] backdrop-blur">
+          {oauthOn && mode !== "register" ? (
+            // 网页版是普通链接（相对 /auth/login）；APP 版必须走系统浏览器并带
+            // PKCE，用按钮而非 <a>，避免中键/右键在新标签里打开一个没有 PKCE
+            // 的 /auth/login 地址（后端会以 pkce_required 拒绝）。
+            isTauri() ? (
+              <Button
+                size="lg"
+                variant="primary"
+                className="mb-4 w-full"
+                onClick={openGithubLogin}
+              >
+                <GitHubIcon size={16} />
+                使用 GitHub 登录
+              </Button>
+            ) : (
+              <a
+                className={cn(
+                  buttonVariants({ variant: "primary", size: "lg" }),
+                  "mb-4 w-full no-underline hover:no-underline",
+                )}
+                href={githubLoginHref()}
+              >
+                <GitHubIcon size={16} />
+                使用 GitHub 登录
+              </a>
+            )
+          ) : null}
 
-        <form
-          className="login"
-          onSubmit={submit}
-        >
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>
-              {mode === "register"
-                ? "创建管理员账号"
-                : mode === "token"
-                  ? "使用访问令牌"
-                  : "访问控制台"}
+          {oauthOn && mode !== "register" ? (
+            <div className="mb-4 flex items-center gap-3 text-[11px] text-faint">
+              <span className="h-px flex-1 bg-line" />
+              或
+              <span className="h-px flex-1 bg-line" />
             </div>
-            <p className="login-desc">
-              {mode === "register"
-                ? "当前实例尚未配置本地管理员，请设置首个管理员账号与密码。"
-                : mode === "token"
-                  ? "输入 API 访问令牌（WEBUI_TOKEN）。令牌仅保存在本机浏览器。"
-                  : "使用本地账号密码登录。如需旧版令牌登录，见下方「使用令牌」。"}
-            </p>
-          </div>
+          ) : null}
 
-          {mode !== "token" ? (
-            <>
-              <div className="field">
-                <label htmlFor="username">用户名</label>
-                <input
-                  id="username"
-                  className="input"
-                  type="text"
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                  placeholder="管理员用户名"
-                  autoFocus
-                  autoComplete="username"
-                />
+          <form className="flex flex-col gap-4" onSubmit={submit}>
+            <div>
+              <div className="text-[15px] font-semibold tracking-tight text-text">
+                {mode === "register"
+                  ? "创建管理员账号"
+                  : mode === "token"
+                    ? "使用访问令牌"
+                    : "访问控制台"}
               </div>
-              <div className="field">
-                <label htmlFor="password">密码</label>
-                <input
-                  id="password"
-                  className="input"
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                {mode === "register"
+                  ? "当前实例尚未配置本地管理员，请设置首个管理员账号与密码。"
+                  : mode === "token"
+                    ? "输入 API 访问令牌（WEBUI_TOKEN）。令牌仅保存在本机浏览器。"
+                    : "使用本地账号密码登录。如需旧版令牌登录，见下方「使用令牌」。"}
+              </p>
+            </div>
+
+            {mode !== "token" ? (
+              <>
+                <Field label="用户名" htmlFor="username">
+                  <Input
+                    id="username"
+                    type="text"
+                    className="h-9"
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
+                    placeholder="管理员用户名"
+                    autoFocus
+                    autoComplete="username"
+                  />
+                </Field>
+                <Field label="密码" htmlFor="password">
+                  <Input
+                    id="password"
+                    type="password"
+                    className="h-9"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder={mode === "register" ? "至少 8 位" : "输入密码"}
+                    autoComplete={
+                      mode === "register" ? "new-password" : "current-password"
+                    }
+                  />
+                </Field>
+              </>
+            ) : (
+              <Field label="API 访问令牌" htmlFor="token">
+                <Input
+                  id="token"
                   type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder={mode === "register" ? "至少 8 位" : "输入密码"}
-                  autoComplete={
-                    mode === "register" ? "new-password" : "current-password"
-                  }
+                  className="h-9"
+                  value={token}
+                  onChange={(event) => setTokenInput(event.target.value)}
+                  placeholder="输入 WEBUI_API_TOKEN"
+                  autoFocus
+                  autoComplete="current-password"
                 />
-              </div>
-            </>
-          ) : (
-            <div className="field">
-              <label htmlFor="token">API 访问令牌</label>
-              <input
-                id="token"
-                className="input"
-                type="password"
-                value={token}
-                onChange={(event) => setTokenInput(event.target.value)}
-                placeholder="输入 WEBUI_API_TOKEN"
-                autoFocus
-                autoComplete="current-password"
-              />
-            </div>
-          )}
+              </Field>
+            )}
 
-          {error ? <p className="state state-error">{error}</p> : null}
+            {error ? (
+              <p
+                role="alert"
+                className="rounded-lg border border-err/25 bg-err/8 px-3 py-2 text-xs text-err"
+              >
+                {error}
+              </p>
+            ) : null}
 
-          <button className="btn btn-block" type="submit" disabled={busy}>
-            {mode === "register" ? "创建并登录" : "进入控制台"}
-          </button>
-        </form>
+            <Button
+              variant="primary"
+              size="lg"
+              type="submit"
+              className="w-full"
+              disabled={busy}
+            >
+              {busy ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : null}
+              {mode === "register" ? "创建并登录" : "进入控制台"}
+            </Button>
+          </form>
 
-        {mode === "token" ? (
-          <button
-            className="btn btn-ghost btn-block"
-            style={{ justifyContent: "center" }}
-            onClick={() => setMode("login")}
-          >
-            返回账号密码登录
-          </button>
-        ) : !needsBootstrap ? (
-          <button
-            className="btn btn-ghost btn-block"
-            style={{ justifyContent: "center" }}
-            onClick={() => setMode(mode === "login" ? "token" : "login")}
-          >
-            {mode === "login" ? "使用令牌登录" : "返回账号密码登录"}
-          </button>
-        ) : null}
+          <div className="mt-3 flex flex-col gap-1">
+            {mode === "token" ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-center"
+                onClick={() => setMode("login")}
+              >
+                <KeyRound className="size-3.5" aria-hidden="true" />
+                返回账号密码登录
+              </Button>
+            ) : !needsBootstrap ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-center"
+                onClick={() => setMode(mode === "login" ? "token" : "login")}
+              >
+                <KeyRound className="size-3.5" aria-hidden="true" />
+                {mode === "login" ? "使用令牌登录" : "返回账号密码登录"}
+              </Button>
+            ) : null}
 
-        {setupOn ? (
-          <a
-            className="btn btn-ghost btn-block"
-            href="#/setup"
-            style={{ justifyContent: "center" }}
-          >
-            首次使用？进入安装向导
-          </a>
-        ) : null}
+            {setupOn ? (
+              <a
+                className={cn(
+                  buttonVariants({ variant: "ghost", size: "sm" }),
+                  "w-full justify-center no-underline hover:no-underline",
+                )}
+                href="#/setup"
+              >
+                首次使用？进入安装向导
+              </a>
+            ) : null}
+          </div>
+        </div>
 
         {isTauri() ? (
-          <div className="faint" style={{ marginTop: 12, fontSize: 12, textAlign: "center" }}>
-            服务器：<span className="mono">{getApiBase() || "未配置"}</span>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              style={{ marginLeft: 8, padding: "2px 8px", fontSize: 12 }}
+          <div className="mt-4 flex items-center justify-center gap-2 text-xs text-faint">
+            <span>
+              服务器：<span className="font-mono">{getApiBase() || "未配置"}</span>
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs"
               onClick={() => {
                 setServerBase("");
                 window.location.reload();
               }}
             >
               更换
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>

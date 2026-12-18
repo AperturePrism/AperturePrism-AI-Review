@@ -3,6 +3,7 @@
  * @example navigate('/workbench/findings?repository=owner%2Frepo');
  */
 import { useEffect, useState } from "react";
+import { ArrowRight, GitBranch, ShieldCheck } from "lucide-react";
 import { ShieldIcon } from "../components/icons";
 import { fetchMe, fetchRepositories } from "../lib/api";
 import { isLocalRuntime } from "../lib/api-base";
@@ -10,6 +11,12 @@ import type { ConsolePage } from "../lib/navigation";
 import { normalizeRepository } from "../lib/workbench";
 import { WORKBENCH_TABS } from "../lib/workbench-tabs";
 import { navigate, useHashRoute } from "../hooks/useHash";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge, MonoTag } from "../ui/badge";
+import { Card, CardBody } from "../ui/card";
+import { Input } from "../ui/input";
+import { cn } from "../ui/cn";
 
 export const consolePages: ConsolePage[] = [
   {
@@ -114,90 +121,133 @@ export function WorkbenchPage() {
   }, [route]);
 
   return (
-    <div className="stack wb-page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">审查工作台</h1>
-          <p className="page-desc">
-            从规则、发现到质量门禁，在同一仓库范围内管理审查生命周期。
-          </p>
-        </div>
-        <span className="chip">Repository workspace</span>
-      </div>
-      <section className="panel wb-scope" aria-label="工作台仓库范围">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            chooseRepository();
-          }}
-        >
-          <label htmlFor="workbench-repository">当前仓库</label>
-          <div className="wb-scope-input">
-            <input
-              id="workbench-repository"
-              className="input"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              list="workbench-repositories"
-              placeholder="owner/repository"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-            />
-            <button type="submit" className="btn btn-primary">
-              进入仓库
-            </button>
-          </div>
-          <datalist id="workbench-repositories">
-            {suggestions.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
-        </form>
-        <p className="wb-help">
-          所有记录、导出和操作都限定在当前仓库；服务端逐次检查访问权限。
-        </p>
-        {error ? (
-          <p className="wb-notice wb-notice-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-      </section>
-      <nav className="wb-tabs" aria-label="审查工作台功能">
-        {WORKBENCH_TABS.map((tab) => (
-          <a
-            key={tab.id}
-            href={`#/workbench/${tab.id}${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`}
-            className={
-              selected?.id === tab.id ? "wb-tab wb-tab-active" : "wb-tab"
-            }
-            aria-current={selected?.id === tab.id ? "page" : undefined}
+    <div className="wb-page flex flex-col gap-5">
+      <PageHeader
+        title="审查工作台"
+        description="从规则、发现到质量门禁，在同一仓库范围内管理审查生命周期。"
+        actions={
+          <MonoTag className="px-2 py-1 text-[11px] tracking-wide">Repository workspace</MonoTag>
+        }
+      />
+
+      <Card className="wb-scope" aria-label="工作台仓库范围">
+        <CardBody className="p-4">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              chooseRepository();
+            }}
           >
-            {tab.label}
-          </a>
-        ))}
-      </nav>
-      {!repository ? (
-        <div className="panel wb-welcome">
-          <ShieldIcon size={34} />
-          <h2>先选择需要管理的仓库</h2>
-          <p>
-            输入上方仓库名称，查看实际策略、发现、批次和预算。首次进入时可以从创建策略开始。
+            <label
+              htmlFor="workbench-repository"
+              className="mb-1.5 block text-xs font-medium text-muted"
+            >
+              当前仓库
+            </label>
+            <div className="wb-scope-input flex flex-wrap items-center gap-2">
+              <div className="relative min-w-56 flex-1">
+                <GitBranch
+                  className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-faint"
+                  aria-hidden="true"
+                />
+                <Input
+                  id="workbench-repository"
+                  className="h-9 w-full pl-8 font-mono text-[13px]"
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  list="workbench-repositories"
+                  placeholder="owner/repository"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                />
+              </div>
+              <Button type="submit" variant="primary" size="md" className="h-9">
+                进入仓库
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+            <datalist id="workbench-repositories">
+              {suggestions.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </form>
+          <p className="wb-help mt-2.5 text-xs leading-relaxed text-faint">
+            所有记录、导出和操作都限定在当前仓库；服务端逐次检查访问权限。
           </p>
-        </div>
+          {error ? (
+            <p
+              className="wb-notice mt-3 rounded-lg border border-err/25 bg-err/8 px-3 py-2 text-xs text-err"
+              role="alert"
+            >
+              {error}
+            </p>
+          ) : null}
+        </CardBody>
+      </Card>
+
+      <nav
+        className="rd-scroll -mx-1 flex items-center gap-1 overflow-x-auto border-b border-line px-1"
+        aria-label="审查工作台功能"
+      >
+        {WORKBENCH_TABS.map((tab) => {
+          const active = selected?.id === tab.id;
+          return (
+            <a
+              key={tab.id}
+              href={`#/workbench/${tab.id}${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`}
+              className={cn(
+                "-mb-px shrink-0 border-b-2 px-3 py-2 text-[13px] font-medium whitespace-nowrap transition-colors",
+                active
+                  ? "border-accent text-text"
+                  : "border-transparent text-muted hover:text-text",
+              )}
+              aria-current={active ? "page" : undefined}
+            >
+              {tab.label}
+            </a>
+          );
+        })}
+      </nav>
+
+      {!repository ? (
+        <Card className="wb-welcome">
+          <CardBody className="flex flex-col items-center gap-2 px-4 py-14 text-center">
+            <span className="flex size-12 items-center justify-center rounded-2xl border border-line bg-surface-2 text-accent">
+              <ShieldCheck className="size-6" aria-hidden="true" />
+            </span>
+            <h2 className="text-base font-semibold tracking-tight text-text">
+              先选择需要管理的仓库
+            </h2>
+            <p className="max-w-md text-[13px] leading-relaxed text-muted">
+              输入上方仓库名称，查看实际策略、发现、批次和预算。首次进入时可以从创建策略开始。
+            </p>
+          </CardBody>
+        </Card>
       ) : selected ? (
-        <div key={`${repository}:${selected.id}`} className="wb-tab-content">
-          <div className="wb-tab-heading">
-            <h2>{selected.label}</h2>
-            <p>{selected.description}</p>
+        <div key={`${repository}:${selected.id}`} className="wb-tab-content flex flex-col gap-4">
+          <div className="wb-tab-heading flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold tracking-tight text-text">
+                {selected.label}
+              </h2>
+              <p className="mt-0.5 text-[13px] text-muted">{selected.description}</p>
+            </div>
+            <Badge tone="neutral" className="rounded-md font-mono">
+              {repository}
+            </Badge>
           </div>
           {localReadOnly ? (
-            <p className="wb-notice" role="status">
+            <p
+              className="wb-notice rounded-lg border border-warn/25 bg-warn/8 px-3 py-2 text-xs text-warn"
+              role="status"
+            >
               当前账号不是管理员：本地单机模式下可以查看工作台记录，写操作与审批已禁用。
             </p>
           ) : null}
           {localReadOnly ? (
-            <fieldset className="wb-readonly" disabled>
+            <fieldset className="wb-readonly min-w-0" disabled>
               {selected.render({ repository })}
             </fieldset>
           ) : (

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LayoutGrid, LogOut, Menu, Moon, Search, Sun, UserCircle } from "lucide-react";
 import { useSse } from "./hooks/useSse";
 import { navigate, tabOf, useHashRoute } from "./hooks/useHash";
 import { useTheme } from "./hooks/useTheme";
@@ -13,13 +14,23 @@ import { SetupPage } from "./pages/SetupPage";
 import { navForMode, renderConsolePage, routeGroupTitle } from "./lib/navigation";
 export { NAV, routeGroupTitle } from "./lib/navigation";
 export type { NavGroup } from "./lib/navigation";
-import { LogoutIcon, MenuIcon, MoonIcon, SunIcon, UserCircleIcon } from "./components/icons";
+import { CommandPalette } from "./ui/command-palette";
+import { cn } from "./ui/cn";
 
 const STATUS_TEXT: Record<string, string> = {
   connecting: "连接中",
   online: "实时连接",
   offline: "已断开",
 };
+
+const STATUS_TONE: Record<string, string> = {
+  connecting: "border-warn/25 bg-warn/10 text-warn",
+  online: "border-ok/25 bg-ok/10 text-ok",
+  offline: "border-err/25 bg-err/10 text-err",
+};
+
+/** 移动端底部主导航的固定入口（其余页面收进「更多」抽屉）。 */
+const MOBILE_PRIMARY_PATHS = ["/tasks", "/workbench", "/repos", "/logs"];
 
 export function App() {
   const [token, setTokenState] = useState<string>(() => getToken());
@@ -166,6 +177,7 @@ function AuthedConsole(props: { onLogout: () => void }) {
   const sse = useSse(eventsUrl());
   const { theme, toggle } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
 
   // Route change always collapses the mobile drawer.
@@ -194,6 +206,14 @@ function AuthedConsole(props: { onLogout: () => void }) {
     return { eyebrow: "工作台", title: "关于" };
   }, [route, active, nav]);
 
+  const mobileTabs = useMemo(
+    () =>
+      MOBILE_PRIMARY_PATHS.map((path) =>
+        nav.flatMap((group) => group.items).find((item) => item.path === path),
+      ).filter((item): item is NonNullable<typeof item> => item !== undefined),
+    [nav],
+  );
+
   let page = renderConsolePage(active || "/", { route, sse }, localMode);
 
   // ErrorBoundary 按路由 key 重置：切页自动清除上一次的错误态，页面组件抛错
@@ -201,106 +221,226 @@ function AuthedConsole(props: { onLogout: () => void }) {
   page = <ErrorBoundary key={active}>{page}</ErrorBoundary>;
 
   return (
-    <div className="shell">
-      <aside className={drawerOpen ? "sidebar drawer-open" : "sidebar"}>
-        <div>
-          <a className="brand" href="#/" onClick={(e) => { e.preventDefault(); navigate("/"); }}>
-            <img src="/aprism-logo.png" alt="AperturePrism" className="brand-logo" />
-            <span>AperturePrism</span>
-          </a>
-          <div className="brand-sub">AI Code Review</div>
+    <div className="min-h-dvh bg-bg font-sans text-text antialiased">
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-40 w-60 flex-col border-r border-line bg-surface shadow-[var(--rd-elev)] lg:flex lg:shadow-none",
+          drawerOpen ? "flex" : "hidden",
+        )}
+        aria-label="侧边栏"
+      >
+        <div className="flex items-center gap-2.5 px-4 pt-5 pb-4">
+          <img src="/aprism-logo.png" alt="AperturePrism" className="size-8 rounded-lg" />
+          <div className="min-w-0">
+            <a
+              className="block truncate text-[15px] font-semibold tracking-tight text-text no-underline hover:no-underline"
+              href="#/"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/");
+              }}
+            >
+              AperturePrism
+            </a>
+            <div className="text-[10px] font-medium tracking-[0.16em] text-faint uppercase">
+              AI Code Review
+            </div>
+          </div>
         </div>
 
-        <nav className="nav" ref={navRef}>
+        <nav className="rd-scroll flex-1 overflow-y-auto px-3 pb-3" ref={navRef} aria-label="主导航">
           {nav.map((group, gi) => (
-            <div key={gi} className="nav-group">
-              {group.title ? <div className="nav-title">{group.title}</div> : null}
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const isActive = active === item.path;
-                return (
-                  <a
-                    key={item.path}
-                    href={`#${item.path}`}
-                    className={isActive ? "nav-item nav-item-active" : "nav-item"}
-                    aria-current={isActive ? "page" : undefined}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      navigate(item.path);
-                      closeDrawer();
-                    }}
-                  >
-                    <Icon size={16} />
-                    {item.label}
-                  </a>
-                );
-              })}
+            <div key={gi} className="pt-4 first:pt-1">
+              {group.title ? (
+                <div className="px-2 pb-1.5 text-[11px] font-semibold tracking-wider text-faint uppercase">
+                  {group.title}
+                </div>
+              ) : null}
+              <div className="flex flex-col gap-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = active === item.path;
+                  return (
+                    <a
+                      key={item.path}
+                      href={`#${item.path}`}
+                      className={cn(
+                        "relative flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
+                        isActive
+                          ? "bg-accent/10 font-medium text-accent"
+                          : "text-muted hover:bg-surface-2 hover:text-text",
+                      )}
+                      aria-current={isActive ? "page" : undefined}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        navigate(item.path);
+                        closeDrawer();
+                      }}
+                    >
+                      {isActive ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-accent"
+                        />
+                      ) : null}
+                      <Icon size={15} />
+                      <span className="truncate">{item.label}</span>
+                    </a>
+                  );
+                })}
+              </div>
             </div>
           ))}
         </nav>
 
         {/* 本地单机模式没有多账号/可填写登录页：个人设置与退出登录都不适用。 */}
         {localMode ? null : (
-          <div className="side-foot">
+          <div className="flex flex-col gap-0.5 border-t border-line p-3">
             <a
-              className="account-entry"
               href="#/account"
               aria-current={active === "/account" ? "page" : undefined}
+              className={cn(
+                "flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] no-underline transition-colors hover:no-underline",
+                active === "/account"
+                  ? "bg-accent/10 font-medium text-accent"
+                  : "text-muted hover:bg-surface-2 hover:text-text",
+              )}
               onClick={(event) => {
                 event.preventDefault();
                 navigate("/account");
                 closeDrawer();
               }}
             >
-              <UserCircleIcon size={18} />
+              <UserCircle className="size-[15px]" aria-hidden="true" />
               <span>个人设置</span>
             </a>
-            <button className="btn btn-ghost" onClick={props.onLogout}>
-              <LogoutIcon size={16} />
-              退出登录
+            <button
+              type="button"
+              className="flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-muted transition-colors hover:bg-surface-2 hover:text-text"
+              onClick={props.onLogout}
+            >
+              <LogOut className="size-[15px]" aria-hidden="true" />
+              <span>退出登录</span>
             </button>
           </div>
         )}
       </aside>
 
       {drawerOpen ? (
-        <div className="nav-backdrop" onClick={closeDrawer} aria-hidden="true" />
+        <div
+          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+          onClick={closeDrawer}
+          aria-hidden="true"
+        />
       ) : null}
 
-      <main className="main" id="main">
-        <div className="topbar">
+      <div className="flex min-h-dvh flex-col lg:pl-60">
+        <header className="sticky top-0 z-20 flex h-13 items-center gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur-md sm:px-6">
           <button
             type="button"
-            className="nav-burger"
+            className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text lg:hidden"
             onClick={() => setDrawerOpen(true)}
             aria-label="打开菜单"
             aria-expanded={drawerOpen}
           >
-            <MenuIcon size={18} />
+            <Menu className="size-[18px]" aria-hidden="true" />
           </button>
-          <div className="topbar-meta">
-            <span className="topbar-eyebrow">{pageTitle.eyebrow}</span>
-            <span className="topbar-dot" aria-hidden="true" />
-            <span className="topbar-title">{pageTitle.title}</span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="hidden text-[11px] font-medium tracking-[0.12em] text-faint uppercase sm:inline">
+              {pageTitle.eyebrow}
+            </span>
+            <span className="hidden size-1 rounded-full bg-line-strong sm:inline" aria-hidden="true" />
+            <span className="truncate text-sm font-medium text-text">{pageTitle.title}</span>
           </div>
-          <div className="topbar-actions">
-            <span className={`status-badge status-${sse.status} status-pill-compact`}>
-              <span className="dot-pulse" />
+          <div className="ml-auto flex items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                STATUS_TONE[sse.status] ?? STATUS_TONE.connecting,
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-1.5 rounded-full bg-current",
+                  sse.status === "online" && "animate-[rd-pulse_2s_ease-in-out_infinite]",
+                )}
+              />
               {STATUS_TEXT[sse.status]}
             </span>
             <button
-              className="theme-toggle"
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="hidden h-8 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-xs text-faint transition-colors hover:border-line-strong hover:text-muted md:inline-flex"
+              aria-label="打开命令面板（⌘K）"
+            >
+              <Search className="size-3.5" aria-hidden="true" />
+              <span>搜索或跳转…</span>
+              <kbd className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px]">
+                ⌘K
+              </kbd>
+            </button>
+            <button
+              type="button"
+              className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text"
               onClick={toggle}
               aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
               title={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
             >
-              {theme === "dark" ? <SunIcon size={13} /> : <MoonIcon size={13} />}
-              {theme === "dark" ? "浅色" : "深色"}
+              {theme === "dark" ? (
+                <Sun className="size-4" aria-hidden="true" />
+              ) : (
+                <Moon className="size-4" aria-hidden="true" />
+              )}
             </button>
           </div>
-        </div>
-        {page}
-      </main>
+        </header>
+        <main
+          id="main"
+          className="rd-scroll mx-auto w-full max-w-[1440px] flex-1 px-4 pt-5 pb-28 sm:px-6 lg:pb-10"
+        >
+          {page}
+        </main>
+      </div>
+
+      {/* 移动端底部主导航：4 个高频入口 + 「更多」打开侧栏抽屉。 */}
+      <nav
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        aria-label="底部导航"
+      >
+        {mobileTabs.map((item) => {
+          const Icon = item.icon;
+          const isActive = active === item.path;
+          return (
+            <a
+              key={item.path}
+              href={`#${item.path}`}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                "flex flex-1 flex-col items-center gap-1 py-2.5 text-[10px] font-medium no-underline transition-colors hover:no-underline",
+                isActive ? "text-accent" : "text-muted",
+              )}
+              onClick={(event) => {
+                event.preventDefault();
+                navigate(item.path);
+              }}
+            >
+              <Icon size={18} />
+              <span className="max-w-full truncate px-1">{item.label}</span>
+            </a>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          className="flex flex-1 flex-col items-center gap-1 py-2.5 text-[10px] font-medium text-muted transition-colors hover:text-text"
+        >
+          <LayoutGrid className="size-[18px]" aria-hidden="true" />
+          <span>更多</span>
+        </button>
+      </nav>
+
+      <CommandPalette nav={nav} open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>
   );
 }
