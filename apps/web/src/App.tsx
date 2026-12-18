@@ -35,14 +35,25 @@ const MOBILE_PRIMARY_PATHS = ["/tasks", "/workbench", "/repos", "/logs"];
 /** 侧栏分组折叠状态（按分组标题记，纯前端偏好，不跟随账号）。 */
 const SIDEBAR_COLLAPSED_KEY = "ap.sidebar.collapsed";
 
-function readCollapsedGroups(): string[] {
+function readCollapsedGroups(
+  groups: { title?: string }[],
+  activeGroupTitle: string | undefined,
+): string[] {
   try {
     const raw = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === "string") : [];
+    if (raw !== null) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((k): k is string => typeof k === "string");
+      }
+    }
   } catch {
-    return [];
+    // 存储不可用或内容损坏时，回落到下面的默认展开策略。
   }
+  // 首次进入：只展开当前分组，其余收起，避免侧栏一屏塞不下 25 项。
+  return groups
+    .map((group) => group.title)
+    .filter((title): title is string => Boolean(title) && title !== activeGroupTitle);
 }
 
 export function App() {
@@ -185,9 +196,11 @@ export function App() {
 function AuthedConsole(props: { onLogout: () => void }) {
   const route = useHashRoute();
   const active = tabOf(route);
-  const [collapsedGroups, setCollapsedGroups] = useState<string[]>(readCollapsedGroups);
   const localMode = isLocalRuntime();
   const nav = useMemo(() => navForMode(localMode), [localMode]);
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() =>
+    readCollapsedGroups(nav, routeGroupTitle(active)),
+  );
   const sse = useSse(eventsUrl());
   const { theme, toggle } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -196,6 +209,15 @@ function AuthedConsole(props: { onLogout: () => void }) {
 
   // Route change always collapses the mobile drawer.
   useEffect(() => setDrawerOpen(false), [route]);
+
+  // 切页时自动展开目标分组；用户手动折叠过的其它分组保持原样。
+  useEffect(() => {
+    const title = routeGroupTitle(active);
+    if (!title) return;
+    setCollapsedGroups((prev) =>
+      prev.includes(title) ? prev.filter((key) => key !== title) : prev,
+    );
+  }, [active]);
 
   // 打开抽屉时锁定背景滚动，关闭时恢复；同时把抽屉内容滚回顶部，
   // 避免抽屉停留在上次滚动位置造成“上滑/错位”的观感。
@@ -280,10 +302,7 @@ function AuthedConsole(props: { onLogout: () => void }) {
         <nav className="rd-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" ref={navRef} aria-label="主导航">
           {nav.map((group, gi) => {
             const groupKey = group.title ?? `group-${gi}`;
-            // 当前页所在分组始终展开，避免折叠后找不到自己。
-            const holdsActive = group.items.some((item) => item.path === active);
-            const collapsed =
-              Boolean(group.title) && !holdsActive && collapsedGroups.includes(groupKey);
+            const collapsed = Boolean(group.title) && collapsedGroups.includes(groupKey);
             return (
             <div key={groupKey} className="pt-2 first:pt-0.5">
               {group.title ? (
