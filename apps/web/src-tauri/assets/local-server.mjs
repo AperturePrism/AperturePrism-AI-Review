@@ -9964,8 +9964,107 @@ async function upsertScanEnabled(db, repositoryId, enabled) {
   });
 }
 
-// apps/local-server/src/providers-api.ts
+// apps/local-server/src/labels-api.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
+
+// packages/database/src/label-rules-core.ts
+var LABEL_RULE_PREFIXES = [
+  "category",
+  "severity",
+  "priority",
+  "quality"
+];
+var DEFAULT_LABEL_RULES = [
+  { key: "category:bug", label: "bug" },
+  { key: "category:security", label: "security" },
+  { key: "category:performance", label: "performance" },
+  { key: "category:dependency", label: "dependency" },
+  { key: "category:documentation", label: "documentation" },
+  { key: "category:testing", label: "testing" },
+  { key: "category:refactor", label: "refactor" },
+  { key: "category:enhancement", label: "enhancement" },
+  { key: "severity:S1", label: "critical" },
+  { key: "severity:S2", label: "major" },
+  { key: "severity:S3", label: "minor" }
+];
+function labelsForAnalysis(analysis, rules2) {
+  const seen = /* @__PURE__ */ new Set();
+  const result = [];
+  const candidates = [
+    `category:${analysis.category}`,
+    `severity:${analysis.severity}`,
+    `priority:${analysis.priority}`,
+    `quality:${analysis.quality}`
+  ];
+  for (const rule of rules2) {
+    if (!rule.enabled) continue;
+    if (!candidates.includes(rule.key)) continue;
+    const label = rule.label.trim();
+    if (label.length === 0 || seen.has(label)) continue;
+    seen.add(label);
+    result.push(label);
+  }
+  return result;
+}
+
+// apps/local-server/src/labels-api.ts
+async function readLabelRules(db) {
+  return db.select({
+    key: labelRules.key,
+    label: labelRules.label,
+    enabled: labelRules.enabled
+  }).from(labelRules).orderBy(asc(labelRules.key));
+}
+async function upsertRule(db, rule) {
+  await db.insert(labelRules).values({ id: randomUUID4(), ...rule }).onConflictDoUpdate({
+    target: labelRules.key,
+    set: { label: rule.label, enabled: rule.enabled, updatedAt: /* @__PURE__ */ new Date() }
+  });
+}
+async function listLabelRules(db) {
+  let items = await readLabelRules(db);
+  if (items.length === 0) {
+    for (const rule of DEFAULT_LABEL_RULES) {
+      await upsertRule(db, { ...rule, enabled: true });
+    }
+    items = await readLabelRules(db);
+  }
+  return { items, prefixes: LABEL_RULE_PREFIXES };
+}
+async function saveLabelRule(db, body, actor = "local") {
+  const key = typeof body.key === "string" ? body.key.trim() : "";
+  const label = typeof body.label === "string" ? body.label.trim() : "";
+  const enabled = body.enabled !== false;
+  if (!key) throw new LocalApiError(400, "rule key required");
+  if (label.length === 0) {
+    await db.delete(labelRules).where(eq(labelRules.key, key));
+  } else {
+    await upsertRule(db, { key, label, enabled });
+  }
+  await recordAudit(db, {
+    actor,
+    action: label.length === 0 ? "label_rule.delete" : "label_rule.save",
+    target: key,
+    detail: { label, enabled }
+  });
+  return { status: "ok", key, label, enabled };
+}
+async function deleteLabelRule(db, key, actor = "local") {
+  const trimmed2 = key.trim();
+  if (!trimmed2) throw new LocalApiError(400, "rule key required");
+  const deleted = await db.delete(labelRules).where(eq(labelRules.key, trimmed2)).returning({ id: labelRules.id });
+  if (deleted.length === 0) throw new LocalApiError(404, "not_found");
+  await recordAudit(db, {
+    actor,
+    action: "label_rule.delete",
+    target: trimmed2,
+    detail: {}
+  });
+  return { status: "ok" };
+}
+
+// apps/local-server/src/providers-api.ts
+import { randomUUID as randomUUID5 } from "node:crypto";
 var SETUP_ROLES = [
   { role: "issue_analysis", version: "issue-analysis-v1" },
   { role: "pr_review", version: "pr-review-v1" },
@@ -9983,6 +10082,9 @@ function openAiApiRoot(rawBaseUrl) {
   base = base.replace(/\/+$/, "");
   if (!/\/v\d+$/i.test(base)) base = `${base}/v1`;
   return base;
+}
+function openAiModelsEndpoint(rawBaseUrl) {
+  return `${openAiApiRoot(rawBaseUrl)}/models`;
 }
 function providerBaseUrlsFromEnv(env) {
   const result = /* @__PURE__ */ new Map();
@@ -10053,7 +10155,7 @@ async function saveProvider(db, env, body, actor = "local") {
   }
   const now = /* @__PURE__ */ new Date();
   await db.insert(providerAccounts).values({
-    id: randomUUID4(),
+    id: randomUUID5(),
     provider,
     name: accountName,
     encryptedCredential: sealed,
@@ -10080,7 +10182,7 @@ async function saveProvider(db, env, body, actor = "local") {
         return !(value.provider === provider && value.accountName === accountName);
       })
     ];
-    await db.insert(modelRolePolicies).values({ id: randomUUID4(), role, version: version4, candidates: merged }).onConflictDoUpdate({
+    await db.insert(modelRolePolicies).values({ id: randomUUID5(), role, version: version4, candidates: merged }).onConflictDoUpdate({
       target: [modelRolePolicies.role, modelRolePolicies.version],
       set: { candidates: merged }
     });
@@ -10126,6 +10228,182 @@ async function deleteProvider(db, body, actor = "local") {
     detail: {}
   });
   return { status: "ok", provider, accountName };
+}
+var MODEL_LIST_TIMEOUT_MS = 15e3;
+var MODEL_LIST_MAX_BYTES = 2 * 1024 * 1024;
+async function probeProviderModels(db, env, body) {
+  let baseUrl = typeof body.baseUrl === "string" ? body.baseUrl.trim() : "";
+  let apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+  let savedCredential = false;
+  if (apiKey.length === 0) {
+    const provider = typeof body.provider === "string" ? body.provider.trim() : "";
+    const accountName = typeof body.accountName === "string" ? body.accountName.trim() : "";
+    if (!provider || !accountName) {
+      throw new LocalApiError(
+        400,
+        "base_url_and_api_key_required",
+        "\u8BF7\u586B\u5199 Base URL \u4E0E API Key\uFF0C\u6216\u9009\u62E9\u5DF2\u4FDD\u5B58\u7684\u8D26\u53F7"
+      );
+    }
+    const [account] = await db.select({ credential: providerAccounts.encryptedCredential }).from(providerAccounts).where(
+      and(
+        eq(providerAccounts.provider, provider),
+        eq(providerAccounts.name, accountName)
+      )
+    ).limit(1);
+    if (!account) {
+      throw new LocalApiError(
+        404,
+        "provider_account_not_found",
+        "\u5DF2\u4FDD\u5B58\u7684\u6A21\u578B\u8D26\u53F7\u4E0D\u5B58\u5728\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5"
+      );
+    }
+    const savedBaseUrl = await getSetting(db, `${BASE_URL_PREFIX}${provider}`) ?? providerBaseUrlsFromEnv(env).get(provider) ?? "";
+    if (savedBaseUrl.length === 0) {
+      throw new LocalApiError(
+        400,
+        "provider_base_url_missing",
+        "\u8BE5\u8D26\u53F7\u5C1A\u672A\u4FDD\u5B58 Base URL\uFF0C\u8BF7\u5148\u4FDD\u5B58\u5730\u5740"
+      );
+    }
+    if (baseUrl.length > 0 && openAiApiRoot(baseUrl) !== openAiApiRoot(savedBaseUrl)) {
+      throw new LocalApiError(
+        400,
+        "saved_provider_url_changed",
+        "Base URL \u5DF2\u4FEE\u6539\uFF1B\u8BF7\u5148\u4FDD\u5B58\u8BE5\u8D26\u53F7\uFF0C\u6216\u8F93\u5165\u65B0 API Key \u9A8C\u8BC1\u65B0\u5730\u5740"
+      );
+    }
+    if (account.credential.length > 0) {
+      const masterKey = (env.CREDENTIAL_MASTER_KEY ?? "").trim();
+      if (masterKey.length === 0) {
+        throw new LocalApiError(
+          503,
+          "master_key_missing",
+          "\u7F3A\u5C11 CREDENTIAL_MASTER_KEY\uFF0C\u65E0\u6CD5\u8BFB\u53D6\u5DF2\u4FDD\u5B58\u7684 API Key"
+        );
+      }
+      try {
+        apiKey = createCredentialCipher(masterKey).open(account.credential);
+      } catch {
+        throw new LocalApiError(
+          503,
+          "saved_credential_unavailable",
+          "\u65E0\u6CD5\u8BFB\u53D6\u5DF2\u4FDD\u5B58\u7684 API Key\uFF0C\u8BF7\u68C0\u67E5\u51ED\u636E\u914D\u7F6E\u6216\u66FF\u6362\u5BC6\u94A5"
+        );
+      }
+    }
+    baseUrl = savedBaseUrl;
+    savedCredential = true;
+  }
+  if (baseUrl.length === 0) {
+    throw new LocalApiError(
+      400,
+      "base_url_and_api_key_required",
+      "\u8BF7\u586B\u5199 Base URL \u4E0E API Key"
+    );
+  }
+  const models = await readProviderModels(baseUrl, apiKey, { savedCredential });
+  return { status: "ok", models };
+}
+async function readProviderModels(baseUrl, apiKey, options = {}) {
+  let endpoint;
+  try {
+    endpoint = new URL(openAiModelsEndpoint(baseUrl));
+    if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash)
+      throw new Error("invalid URL");
+  } catch {
+    throw new LocalApiError(
+      400,
+      "invalid_provider_url",
+      "Base URL \u9700\u4E3A\u4E0D\u5E26\u7528\u6237\u540D\u3001\u5BC6\u7801\u6216\u67E5\u8BE2\u53C2\u6570\u7684 HTTP(S) \u5730\u5740"
+    );
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    options.timeoutMs ?? MODEL_LIST_TIMEOUT_MS
+  );
+  try {
+    const res = await fetch(endpoint, {
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        accept: "application/json"
+      },
+      // 旧密钥只能交给已保存的地址，不能跟随跳转换一个接收方。
+      ...options.savedCredential ? { redirect: "error" } : {},
+      signal: controller.signal
+    });
+    const reader = res.body?.getReader();
+    let body = "";
+    if (reader) {
+      const chunks = [];
+      let size = 0;
+      try {
+        for (; ; ) {
+          const part = await reader.read();
+          if (part.done) break;
+          size += part.value.byteLength;
+          if (size > MODEL_LIST_MAX_BYTES)
+            throw new LocalApiError(
+              502,
+              "models_response_too_large",
+              "\u6A21\u578B\u5217\u8868\u54CD\u5E94\u8FC7\u5927"
+            );
+          chunks.push(part.value);
+        }
+        body = Buffer.concat(chunks).toString("utf8");
+      } finally {
+        await reader.cancel().catch(() => void 0);
+        reader.releaseLock();
+      }
+    }
+    if (!res.ok) {
+      throw new LocalApiError(
+        502,
+        "models_request_failed",
+        `\u8BF7\u68C0\u67E5\u4F9B\u5E94\u5546\u5730\u5740\u3001\u5BC6\u94A5\u548C\u8BBF\u95EE\u6743\u9650\uFF08\u4E0A\u6E38\u72B6\u6001 ${res.status}\uFF09`
+      );
+    }
+    let data;
+    try {
+      data = JSON.parse(body);
+    } catch {
+      throw new LocalApiError(
+        502,
+        "invalid_models_response",
+        "\u4F9B\u5E94\u5546\u672A\u8FD4\u56DE\u6709\u6548\u7684\u6A21\u578B\u5217\u8868 JSON"
+      );
+    }
+    const rows = data && typeof data === "object" && !Array.isArray(data) ? data.data : void 0;
+    if (!Array.isArray(rows) || rows.length > 1e4)
+      throw new LocalApiError(
+        502,
+        "invalid_models_response",
+        "\u4F9B\u5E94\u5546\u8FD4\u56DE\u7684\u6A21\u578B\u5217\u8868\u683C\u5F0F\u4E0D\u6B63\u786E"
+      );
+    const ids = rows.flatMap(
+      (row) => row && typeof row === "object" && typeof row.id === "string" && row.id.trim() ? [row.id] : []
+    );
+    const models = ids.filter(
+      (id) => apiKey.length === 0 || !id.includes(apiKey)
+    );
+    if (ids.length > 0 && models.length === 0)
+      throw new LocalApiError(
+        502,
+        "models_credential_echo",
+        "\u4F9B\u5E94\u5546\u6A21\u578B\u5217\u8868\u5305\u542B\u51ED\u636E\u5185\u5BB9\uFF0C\u5DF2\u62D2\u7EDD\u663E\u793A\uFF1B\u8BF7\u68C0\u67E5\u4F9B\u5E94\u5546\u54CD\u5E94"
+      );
+    return [...new Set(models)].sort();
+  } catch (error62) {
+    if (error62 instanceof LocalApiError) throw error62;
+    throw new LocalApiError(
+      502,
+      controller.signal.aborted ? "models_fetch_timeout" : "models_fetch_failed",
+      controller.signal.aborted ? "\u8BF7\u6C42\u4F9B\u5E94\u5546\u6A21\u578B\u5217\u8868\u8D85\u65F6" : "\u65E0\u6CD5\u8FDE\u63A5\u4F9B\u5E94\u5546\u6A21\u578B\u5217\u8868\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u53CA\u7F51\u7EDC"
+    );
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // apps/local-server/src/scans-api.ts
@@ -10352,6 +10630,10 @@ var DOWNLOAD_TIMEOUT_MS = 10 * 6e4;
 var MAX_APK_BYTES = 300 * 1024 * 1024;
 var NOTES_MAX_CHARS = 2e4;
 var UPDATES_DIR = "updates";
+var DEFAULT_MANIFEST_URL = "https://github.com/AperturePrism/AperturePrism-AI-Review/releases/latest/download/latest.json";
+var MANIFEST_CHANNEL = "stable";
+var MANIFEST_TIMEOUT_MS = 1e4;
+var COMMIT_MAX_CHARS = 64;
 function compareVersions(a, b) {
   const parse3 = (v) => {
     const clean = normalizeTag(v).replace(/\+.*$/, "");
@@ -10458,15 +10740,19 @@ async function downloadAppUpdate(fetchImpl, dataDir, version4, includePrerelease
     (r) => normalizeTag(r.version) === normalizeTag(version4)
   );
   if (!release?.apk) throw new LocalApiError(404, "release_not_found");
+  return downloadVerifiedApk(fetchImpl, dataDir, release.apk, release.version);
+}
+async function downloadVerifiedApk(fetchImpl, dataDir, apk, version4) {
   const dir = join3(dataDir, UPDATES_DIR);
   mkdirSync(dir, { recursive: true, mode: 448 });
   for (const name of readdirSync(dir)) rmSync(join3(dir, name), { force: true });
-  const safeName2 = `AperturePrism-${normalizeTag(release.version).replace(/[^0-9A-Za-z.-]/g, "_")}.apk`;
+  const safeName2 = `AperturePrism-${normalizeTag(version4).replace(/[^0-9A-Za-z.-]/g, "_")}.apk`;
   const target = join3(dir, safeName2);
   const partial2 = `${target}.part`;
+  const maxBytes = apk.size ?? MAX_APK_BYTES;
   let response;
   try {
-    response = await fetchImpl(release.apk.url, {
+    response = await fetchImpl(apk.url, {
       headers: { "user-agent": "apertureprism-app" },
       signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
     });
@@ -10481,7 +10767,7 @@ async function downloadAppUpdate(fetchImpl, dataDir, version4, includePrerelease
     source.on("data", (chunk) => {
       received += chunk.length;
       hash2.update(chunk);
-      if (received > release.apk.size) source.destroy(new Error("too_large"));
+      if (received > maxBytes) source.destroy(new Error("too_large"));
     });
     await pipeline(source, createWriteStream(partial2, { mode: 384 }));
   } catch {
@@ -10489,13 +10775,93 @@ async function downloadAppUpdate(fetchImpl, dataDir, version4, includePrerelease
     throw new LocalApiError(502, "download_failed");
   }
   const sha256 = hash2.digest("hex");
-  if (received !== release.apk.size || release.apk.sha256 !== sha256) {
+  if (apk.size !== null && received !== apk.size || apk.sha256 !== sha256) {
     rmSync(partial2, { force: true });
     throw new LocalApiError(502, "download_corrupt");
   }
   renameSync(partial2, target);
   if (!existsSync(target)) throw new LocalApiError(500, "download_failed");
-  return { file: target, size: received, sha256, version: release.version };
+  return { file: target, size: received, sha256, version: version4 };
+}
+function isHttpsUrl(value) {
+  if (typeof value !== "string") return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+function apkNameFromUrl(url2) {
+  try {
+    return decodeURIComponent(new URL(url2).pathname.split("/").pop() ?? "");
+  } catch {
+    return "";
+  }
+}
+function parseAppManifest(raw) {
+  if (typeof raw !== "object" || raw === null) return null;
+  const item = raw;
+  if (typeof item.channel !== "string" || item.channel !== MANIFEST_CHANNEL) return null;
+  if (typeof item.version !== "string") return null;
+  const version4 = normalizeTag(item.version);
+  if (!VERSION_TAG.test(version4)) return null;
+  if (!isHttpsUrl(item.url) || !isGithubDownloadUrl(item.url)) return null;
+  const sha256 = typeof item.sha256 === "string" ? item.sha256.trim().toLowerCase() : "";
+  if (!/^[0-9a-f]{64}$/.test(sha256)) return null;
+  const size = typeof item.size === "number" ? item.size : Number(item.size);
+  if (item.size !== void 0 && (!Number.isFinite(size) || size <= 0 || size > MAX_APK_BYTES)) {
+    return null;
+  }
+  if (item.name !== void 0 && (typeof item.name !== "string" || !/\.apk$/i.test(item.name))) {
+    return null;
+  }
+  const name = typeof item.name === "string" ? item.name : apkNameFromUrl(item.url);
+  if (!/\.apk$/i.test(name)) return null;
+  return {
+    version: version4,
+    channel: MANIFEST_CHANNEL,
+    commit: typeof item.commit === "string" && item.commit.trim() ? item.commit.trim().slice(0, COMMIT_MAX_CHARS) : null,
+    notes: typeof item.notes === "string" ? item.notes.slice(0, NOTES_MAX_CHARS) : "",
+    apk: {
+      name,
+      size: item.size === void 0 ? null : size,
+      url: item.url,
+      sha256
+    }
+  };
+}
+async function fetchAppManifest(fetchImpl, manifestUrl) {
+  if (!isHttpsUrl(manifestUrl)) throw new LocalApiError(400, "invalid_manifest_url");
+  let body;
+  try {
+    const response = await fetchImpl(manifestUrl, {
+      headers: { accept: "application/json", "user-agent": "apertureprism-app" },
+      signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS)
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`manifest ${response.status}`);
+    body = await response.json();
+  } catch (error62) {
+    if (error62 instanceof LocalApiError) throw error62;
+    throw new LocalApiError(502, "manifest_unreachable");
+  }
+  return parseAppManifest(body);
+}
+async function checkManifestUpdate(fetchImpl, manifestUrl, current) {
+  const manifest = await fetchAppManifest(fetchImpl, manifestUrl);
+  return {
+    current,
+    latest: manifest,
+    updateAvailable: manifest !== null && VERSION_TAG.test(current) && compareVersions(manifest.version, current) > 0
+  };
+}
+async function downloadManifestUpdate(fetchImpl, dataDir, version4, manifestUrl) {
+  if (!VERSION_TAG.test(version4)) throw new LocalApiError(400, "invalid_version");
+  const manifest = await fetchAppManifest(fetchImpl, manifestUrl);
+  if (!manifest || manifest.version !== normalizeTag(version4)) {
+    throw new LocalApiError(404, "release_not_found");
+  }
+  return downloadVerifiedApk(fetchImpl, dataDir, manifest.apk, manifest.version);
 }
 
 // apps/local-server/src/app-bundles.ts
@@ -10586,7 +10952,7 @@ function selectBundle(ctx, raw, version4) {
 }
 
 // apps/local-server/src/backup-api.ts
-import { randomBytes as randomBytes2, randomUUID as randomUUID5 } from "node:crypto";
+import { randomBytes as randomBytes2, randomUUID as randomUUID6 } from "node:crypto";
 import {
   chmodSync as chmodSync2,
   closeSync,
@@ -10846,7 +11212,7 @@ function recordAuditInFile(dbPath, entry) {
     probe.prepare(
       "INSERT INTO audit_logs (id, actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)"
     ).run(
-      randomUUID5(),
+      randomUUID6(),
       entry.actor.trim() || "local",
       entry.action,
       entry.target,
@@ -11183,7 +11549,7 @@ async function exportSarif(db, query) {
 }
 
 // apps/local-server/src/accounts.ts
-import { createHash as createHash4, randomBytes as randomBytes3, randomUUID as randomUUID6 } from "node:crypto";
+import { createHash as createHash4, randomBytes as randomBytes3, randomUUID as randomUUID7 } from "node:crypto";
 function roleOf(account) {
   if (account.isAdmin) return "admin";
   return account.isReadOnly ? "readonly" : "member";
@@ -11286,7 +11652,7 @@ function createAccountService(options) {
     const token = `aps_${randomBytes3(32).toString("base64url")}`;
     const issued = new Date(now());
     await db.insert(userSessions).values({
-      id: randomUUID6(),
+      id: randomUUID7(),
       userLogin: login,
       tokenHash: hashToken(token),
       authMethod: "github",
@@ -11305,7 +11671,7 @@ function createAccountService(options) {
       return { ...existing, displayName };
     }
     const created = {
-      id: randomUUID6(),
+      id: randomUUID7(),
       login: normalized,
       displayName,
       isAdmin: false,
@@ -14141,10 +14507,10 @@ import { createHash as createHash10 } from "node:crypto";
 import { join as join8 } from "node:path";
 
 // packages/review-automation/src/index.ts
-import { createHash as createHash5, randomUUID as randomUUID10 } from "node:crypto";
+import { createHash as createHash5, randomUUID as randomUUID11 } from "node:crypto";
 
 // packages/review-automation/src/records.ts
-import { randomUUID as randomUUID7 } from "node:crypto";
+import { randomUUID as randomUUID8 } from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync as existsSync4, readFileSync as readFileSync2 } from "node:fs";
 import {
@@ -14493,7 +14859,7 @@ var AutomationRecords = class {
         "automation data exceeds the configured size limit",
         507
       );
-    const temporary = join6(this.directory, `automation.${randomUUID7()}.tmp`);
+    const temporary = join6(this.directory, `automation.${randomUUID8()}.tmp`);
     const handle = await open(temporary, "wx", 384);
     try {
       await handle.writeFile(content);
@@ -14559,7 +14925,7 @@ var AutomationRecords = class {
 };
 function writeAutomationAudit(data, repository2, actor, action, target, detail, at) {
   const entry = {
-    id: randomUUID7(),
+    id: randomUUID8(),
     repository: repository2,
     actor,
     action,
@@ -14572,7 +14938,7 @@ function writeAutomationAudit(data, repository2, actor, action, target, detail, 
 }
 
 // packages/review-automation/src/rule.ts
-import { randomUUID as randomUUID8 } from "node:crypto";
+import { randomUUID as randomUUID9 } from "node:crypto";
 
 // packages/review-automation/src/condition.ts
 var FIELDS = /* @__PURE__ */ new Set([
@@ -14858,7 +15224,7 @@ function parseRule(input2, repository2, actor, now, supported, previous) {
   const rate = input2.rate === void 0 ? {} : object2(input2.rate, "rate");
   const budget2 = input2.budget === void 0 ? {} : object2(input2.budget, "budget");
   const rule = {
-    id: previous?.id ?? randomUUID8(),
+    id: previous?.id ?? randomUUID9(),
     repository: repository2,
     name: text3(input2.name, "name"),
     description: input2.description === void 0 || input2.description === "" ? "" : text3(input2.description, "description", 2e3),
@@ -14952,7 +15318,7 @@ function resolveActionInput(input2, event) {
 }
 
 // packages/review-automation/src/run.ts
-import { randomUUID as randomUUID9 } from "node:crypto";
+import { randomUUID as randomUUID10 } from "node:crypto";
 function findRun(data, repository2, id) {
   const run = data.runs.find(
     (candidate) => candidate.repository === repository2 && candidate.id === id
@@ -14994,7 +15360,7 @@ function nativeAction(data, run, step, actor, now) {
   }
   if (step.kind === "approval.request") {
     const approval = {
-      id: randomUUID9(),
+      id: randomUUID10(),
       repository: run.repository,
       runId: run.id,
       stepId: step.id,
@@ -15127,7 +15493,7 @@ async function withDeadline(context, options, kind, duration3) {
 }
 async function resumeRun(records, actor, repository2, runId, options) {
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
-  const owner = randomUUID9();
+  const owner = randomUUID10();
   for (let round = 0; round < 20; round += 1) {
     const current = now();
     const claim2 = await records.change((data) => {
@@ -15251,7 +15617,7 @@ async function resumeRun(records, actor, repository2, runId, options) {
               500
             );
           const artifact = {
-            id: randomUUID9(),
+            id: randomUUID10(),
             repository: repository2,
             runId,
             stepId: step.id,
@@ -15342,7 +15708,7 @@ function publicRows(rows, repository2, input2) {
   return { items: own2.slice(offset, offset + limit), total: own2.length };
 }
 function createRun(rule, event, explanation, actor, now) {
-  const id = randomUUID10();
+  const id = randomUUID11();
   return {
     id,
     repository: rule.repository,
@@ -15354,7 +15720,7 @@ function createRun(rule, event, explanation, actor, now) {
     state: "queued",
     explanation,
     steps: rule.actions.map((action, index2) => ({
-      id: randomUUID10(),
+      id: randomUUID11(),
       kind: action.kind,
       input: resolveActionInput(action.input, event.event),
       costUnits: action.costUnits,
@@ -16037,7 +16403,7 @@ function createAutomationHttp(automation) {
 }
 
 // packages/review-workbench/src/records.ts
-import { randomUUID as randomUUID11 } from "node:crypto";
+import { randomUUID as randomUUID12 } from "node:crypto";
 import { spawn as spawn2 } from "node:child_process";
 import { existsSync as existsSync5, readFileSync as readFileSync3, realpathSync } from "node:fs";
 import {
@@ -16461,7 +16827,7 @@ var Records = class {
         507
       );
     }
-    const temporary = join7(this.directory, `workbench.${randomUUID11()}.tmp`);
+    const temporary = join7(this.directory, `workbench.${randomUUID12()}.tmp`);
     const handle = await open2(temporary, "wx", 384);
     try {
       await handle.writeFile(content, "utf8");
@@ -16545,13 +16911,13 @@ var Records = class {
 };
 
 // packages/review-workbench/src/review.ts
-import { createHash as createHash8, randomUUID as randomUUID13 } from "node:crypto";
+import { createHash as createHash8, randomUUID as randomUUID14 } from "node:crypto";
 
 // packages/review-workbench/src/audit.ts
-import { createHash as createHash6, randomUUID as randomUUID12 } from "node:crypto";
+import { createHash as createHash6, randomUUID as randomUUID13 } from "node:crypto";
 function identity(context) {
   return {
-    id: randomUUID12(),
+    id: randomUUID13(),
     repository: context.repository,
     createdAt: context.now,
     updatedAt: context.now,
@@ -16569,7 +16935,7 @@ function digest(record2) {
 function audit(context, action, target, details = {}) {
   const previousHash = context.data.audit.at(-1)?.hash ?? "";
   const record2 = {
-    id: randomUUID12(),
+    id: randomUUID13(),
     repository: context.repository,
     actor: context.actor.userId,
     action,
@@ -17345,7 +17711,7 @@ function syncReview(context, input2) {
   }
   const gate2 = evaluateGate(context, input2);
   context.data.reviews.push({
-    id: randomUUID13(),
+    id: randomUUID14(),
     repository: context.repository,
     key,
     source,
@@ -40380,6 +40746,7 @@ function createLocalRuntime(options) {
     ...options.bot?.reconnectMaxMs === void 0 ? {} : { reconnectMaxMs: options.bot.reconnectMaxMs }
   });
   const appFetch = options.fetchImpl ?? fetch;
+  const updateManifestUrl = (options.env ?? process.env).AP_UPDATE_MANIFEST_URL?.trim() || DEFAULT_MANIFEST_URL;
   let automationServices = null;
   const getAutomationServices = () => automationServices ??= createLocalAutomationServices({
     dataDir: options.dataDir,
@@ -40413,6 +40780,12 @@ function createLocalRuntime(options) {
     },
     downloadAppUpdate(version4, includePrerelease) {
       return downloadAppUpdate(appFetch, options.dataDir, version4, includePrerelease);
+    },
+    checkManifestUpdate(current) {
+      return checkManifestUpdate(appFetch, updateManifestUrl, current);
+    },
+    downloadManifestUpdate(version4) {
+      return downloadManifestUpdate(appFetch, options.dataDir, version4, updateManifestUrl);
     },
     start,
     close,
@@ -40462,11 +40835,23 @@ function createLocalRuntime(options) {
     listProviders() {
       return listProviders(client.db, options.env);
     },
+    listLabelRules() {
+      return listLabelRules(client.db);
+    },
+    saveLabelRule(body, actor) {
+      return saveLabelRule(client.db, body, actor);
+    },
+    deleteLabelRule(key, actor) {
+      return deleteLabelRule(client.db, key, actor);
+    },
     saveProvider(body, actor) {
       return saveProvider(client.db, options.env ?? process.env, body, actor);
     },
     deleteProvider(body, actor) {
       return deleteProvider(client.db, body, actor);
+    },
+    probeProviderModels(body) {
+      return probeProviderModels(client.db, options.env ?? process.env, body);
     },
     getScansConfig() {
       return getScansConfig(client.db);
@@ -41037,6 +41422,18 @@ function createLocalServer(options, runtime) {
         );
         return;
       }
+      if (pathname === "/app-update/manifest/download") {
+        const download = runtime?.downloadManifestUpdate;
+        if (!download) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        const version4 = typeof body.version === "string" ? body.version : "";
+        await respondWithApi(response, origin, () => download(version4));
+        return;
+      }
       if (pathname === "/repositories") {
         const addRepository2 = runtime?.addRepository;
         if (!addRepository2) {
@@ -41079,6 +41476,32 @@ function createLocalServer(options, runtime) {
           response,
           origin,
           () => deleteProvider2(body, account.login)
+        );
+        return;
+      }
+      if (pathname === "/setup/models") {
+        const probeModels = runtime?.probeProviderModels;
+        if (!probeModels) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => probeModels(body));
+        return;
+      }
+      if (pathname === "/setup/provider") {
+        const saveProvider2 = runtime?.saveProvider;
+        if (!saveProvider2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(
+          response,
+          origin,
+          () => saveProvider2(body, account.login)
         );
         return;
       }
@@ -41198,6 +41621,21 @@ function createLocalServer(options, runtime) {
       return;
     }
     if (request.method === "PUT") {
+      if (pathname === "/label-rules") {
+        const saveLabelRule2 = runtime?.saveLabelRule;
+        if (!saveLabelRule2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(
+          response,
+          origin,
+          () => saveLabelRule2(body, account.login)
+        );
+        return;
+      }
       if (pathname === "/settings") {
         const saveSetting2 = runtime?.saveSetting;
         if (!saveSetting2) {
@@ -41278,6 +41716,26 @@ function createLocalServer(options, runtime) {
       return;
     }
     if (request.method === "DELETE") {
+      if (pathname.startsWith("/label-rules/")) {
+        const deleteLabelRule2 = runtime?.deleteLabelRule;
+        if (!deleteLabelRule2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        let key;
+        try {
+          key = decodeURIComponent(pathname.slice("/label-rules/".length));
+        } catch {
+          sendError(response, 400, "invalid_rule_key", origin);
+          return;
+        }
+        await respondWithApi(
+          response,
+          origin,
+          () => deleteLabelRule2(key, account.login)
+        );
+        return;
+      }
       if (pathname.startsWith("/backup/")) {
         const raw = pathname.slice("/backup/".length);
         if (raw.length === 0 || raw.includes("/")) {
@@ -41451,6 +41909,15 @@ function createLocalServer(options, runtime) {
       await respondWithApi(response, origin, () => listRepositories2());
       return;
     }
+    if (pathname === "/label-rules") {
+      const listLabelRules2 = runtime?.listLabelRules;
+      if (!listLabelRules2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listLabelRules2());
+      return;
+    }
     if (pathname === "/providers") {
       const listProviders2 = runtime?.listProviders;
       if (!listProviders2) {
@@ -41522,6 +41989,19 @@ function createLocalServer(options, runtime) {
           url2.searchParams.get("current") ?? "",
           url2.searchParams.get("prerelease") === "true"
         )
+      );
+      return;
+    }
+    if (pathname === "/app-update/manifest") {
+      const check3 = runtime?.checkManifestUpdate;
+      if (!check3) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(
+        response,
+        origin,
+        () => check3(url2.searchParams.get("current") ?? "")
       );
       return;
     }
@@ -41692,14 +42172,14 @@ function createLocalServer(options, runtime) {
 }
 
 // apps/local-server/src/local-memory.ts
-import { randomUUID as randomUUID14 } from "node:crypto";
+import { randomUUID as randomUUID15 } from "node:crypto";
 var CONSOLIDATION_THRESHOLD = 5;
 var CONSOLIDATION_BATCH = 20;
 var SUMMARY_LIMIT = 50;
 async function writeReflection(db, input2) {
   const now = /* @__PURE__ */ new Date();
   await db.insert(repoMemory).values({
-    id: randomUUID14(),
+    id: randomUUID15(),
     repositoryId: input2.repositoryId,
     kind: "reflection",
     title: input2.title,
@@ -41820,7 +42300,7 @@ UNTRUSTED_INPUT>>>
   const now = /* @__PURE__ */ new Date();
   for (const entry of entries) {
     await db.insert(repoMemory).values({
-      id: randomUUID14(),
+      id: randomUUID15(),
       repositoryId,
       kind: entry.kind,
       title: entry.title,
@@ -42002,7 +42482,7 @@ ${skill.promptFragment}`
 }
 
 // packages/model-router/src/traffic.ts
-import { randomUUID as randomUUID15 } from "node:crypto";
+import { randomUUID as randomUUID16 } from "node:crypto";
 
 // packages/observability/src/metrics.ts
 var DEFAULT_BOUNDS_MS = [
@@ -42394,7 +42874,7 @@ var ModelTraffic = class {
             "model budget requires a configured price"
           );
         holdId = this.budget.reserve(
-          randomUUID15(),
+          randomUUID16(),
           this.estimateUsage(request),
           price
         ).id;
@@ -43689,6 +44169,43 @@ async function recordMemory(options, task, payload, result, signal) {
     });
   }
 }
+async function applyConfiguredLabels(options, github, input2) {
+  try {
+    const rules2 = await readLabelRules(options.db);
+    const ruleLabels = labelsForAnalysis(
+      {
+        category: input2.analysis.category,
+        severity: input2.analysis.severity,
+        priority: input2.analysis.priority,
+        quality: input2.analysis.quality
+      },
+      rules2
+    );
+    const labels = [
+      ...new Set(
+        [...ruleLabels, ...input2.analysis.suggestedLabels].map((label) => label.trim())
+      )
+    ].filter((label) => label.length > 0).slice(0, 15);
+    if (labels.length === 0) return;
+    input2.signal.throwIfAborted();
+    await github.addIssueLabels(
+      {
+        installationId: input2.installationId,
+        owner: input2.owner,
+        name: input2.name,
+        number: input2.issueNumber,
+        labels
+      },
+      input2.signal
+    );
+  } catch (error62) {
+    if (input2.signal.aborted) throw error62;
+    options.logger?.error("[local-analysis] apply labels skipped", {
+      issueNumber: input2.issueNumber,
+      error: error62 instanceof Error ? error62.message : String(error62)
+    });
+  }
+}
 async function runIssueAnalysis(options, task, payload, signal) {
   const identity3 = splitRepositoryFullName(payload.repositoryFullName);
   if (!identity3) throw new LocalAnalysisError("invalid_payload", "invalid repositoryFullName");
@@ -43785,6 +44302,14 @@ UNTRUSTED_INPUT>>>
     name: identity3.name,
     issueNumber: issue2.number,
     body: commentBody,
+    installationId,
+    signal
+  });
+  await applyConfiguredLabels(options, github, {
+    owner: identity3.owner,
+    name: identity3.name,
+    issueNumber: issue2.number,
+    analysis: graded.result,
     installationId,
     signal
   });
