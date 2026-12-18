@@ -54,8 +54,13 @@ export function Login(props: { onAuthenticated: (token: string) => void }) {
       .then((s) => setSetupOn(!s.initialized))
       .catch(() => setSetupOn(false));
     // 探测未登录状态是否需要引导（无本地 admin）。
-    fetchMe()
-      .then((me) => setNeedsBootstrap(me.needsBootstrap ?? false))
+    // 这里必须走裸 fetch 而不是 getJson/fetchMe：登录页本身未认证，401 若走全局
+    // unauthorized 回调，会在 OAuth 回跳刚写入令牌后把会话立即清掉。
+    fetch("/auth/me", { headers: { accept: "application/json" } })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((me: { needsBootstrap?: boolean } | null) => {
+        if (me) setNeedsBootstrap(me.needsBootstrap ?? false);
+      })
       .catch(() => undefined);
   }, []);
 
