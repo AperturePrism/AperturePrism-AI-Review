@@ -43,7 +43,7 @@ export function AutomationRules(context: AutomationPageContext) {
       title="事件规则"
       description="规则可以先保存为停用状态，使用真实结构的样本事件试跑后再启用。"
       actions={
-        <button className="btn" disabled={list.loading} onClick={list.refresh}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" disabled={list.loading} onClick={list.refresh}>
           刷新规则
         </button>
       }
@@ -55,7 +55,7 @@ export function AutomationRules(context: AutomationPageContext) {
         </CreationForm>
       ) : null}
       <button
-        className="btn"
+        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
         disabled={mutation.busy}
         onClick={() =>
           void mutation.run(async () => {
@@ -104,7 +104,7 @@ function AutomationRuleCard(
           <h3>{rule.name}</h3>
           <p>{rule.description}</p>
         </div>
-        <span className={`pill ${rule.enabled ? "pill-ok" : "pill-dim"}`}>
+        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${rule.enabled ? "border-ok/25 bg-ok/10 text-ok" : "border-line bg-surface-2 text-muted"}`}>
           {rule.enabled ? "已启用" : "已停用"} · v{rule.version}
         </span>
       </div>
@@ -125,7 +125,7 @@ function AutomationRuleCard(
         ]}
       />
       {context.viewer.canWrite ? (
-        <div className="actions">
+        <div className="flex flex-wrap items-center gap-2">
           <ConfirmAction
             label={rule.enabled ? "停用规则" : "启用规则"}
             message={`确认${rule.enabled ? "停用" : "启用"}「${rule.name}」？之后收到的事件会使用更新后的状态。`}
@@ -247,7 +247,7 @@ export function AutomationRuleForm(
   });
   const editingDisabled = !context.viewer.canWrite;
   return (
-    <div className="stack">
+    <div className="flex flex-col gap-4">
       <form
         ref={formRef}
         className="wb-form"
@@ -273,7 +273,7 @@ export function AutomationRuleForm(
       >
         <Field label="规则名称" required>
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={name}
             onChange={(event) => setName(event.target.value)}
             required
@@ -283,7 +283,7 @@ export function AutomationRuleForm(
         </Field>
         <Field label="规则说明">
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             disabled={editingDisabled}
@@ -305,7 +305,7 @@ export function AutomationRuleForm(
             <label className="wb-inline-label">
               编辑方式
               <select
-                className="input"
+                className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
                 value={mode}
                 onChange={(event) => {
                   const next = event.target.value as "visual" | "json";
@@ -344,7 +344,7 @@ export function AutomationRuleForm(
           ) : (
             <Field label="规则条件 JSON">
               <textarea
-                className="input wb-code"
+                className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
                 rows={8}
                 value={conditionJson}
                 onChange={(event) => {
@@ -381,7 +381,7 @@ export function AutomationRuleForm(
           ))}
           {context.viewer.canWrite ? (
             <button
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               type="button"
               disabled={actions.length >= 20}
               onClick={() =>
@@ -402,7 +402,7 @@ export function AutomationRuleForm(
         </fieldset>
         <Field label="每个窗口最多触发次数">
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             type="number"
             min={1}
             max={10000}
@@ -416,7 +416,7 @@ export function AutomationRuleForm(
         </Field>
         <Field label="速率窗口（秒）">
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             type="number"
             min={1}
             max={86400}
@@ -430,7 +430,7 @@ export function AutomationRuleForm(
         </Field>
         <Field label="每次最多动作数">
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             type="number"
             min={1}
             max={20}
@@ -444,7 +444,7 @@ export function AutomationRuleForm(
         </Field>
         <Field label="每次最多成本单位">
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             type="number"
             min={1}
             max={100000}
@@ -458,7 +458,7 @@ export function AutomationRuleForm(
         </Field>
         <Field label="每次最长执行时间（毫秒）">
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             type="number"
             min={10}
             max={300000}
@@ -478,7 +478,7 @@ export function AutomationRuleForm(
           help="留空表示全天。对象包含 days（0–6）、start/end（HH:mm）和 utcOffsetMinutes。"
         >
           <textarea
-            className="input wb-code"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
             rows={3}
             value={windowJson}
             onChange={(event) => setWindowJson(event.target.value)}
@@ -493,7 +493,7 @@ export function AutomationRuleForm(
         {context.viewer.canWrite ? (
           <div className="wb-form-footer">
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               type="submit"
               disabled={mutation.busy}
             >
@@ -514,7 +514,7 @@ export function AutomationRuleForm(
         </p>
         <Field label="试跑事件 JSON">
           <textarea
-            className="input wb-code"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
             rows={8}
             value={eventJson}
             onChange={(event) => {
@@ -524,7 +524,7 @@ export function AutomationRuleForm(
           />
         </Field>
         <button
-          className="btn"
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
           type="button"
           disabled={previewMutation.busy}
           onClick={() =>
@@ -614,7 +614,7 @@ function ActionEditor({
         <label className="wb-inline-label">
           类型
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={action.kind}
             disabled={disabled}
             onChange={(event) =>
@@ -649,7 +649,7 @@ function ActionEditor({
         </label>
         {!disabled ? (
           <button
-            className="btn btn-ghost"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong border-transparent bg-transparent text-muted hover:bg-surface-2 hover:text-text"
             type="button"
             disabled={!canRemove}
             onClick={onRemove}
@@ -661,7 +661,7 @@ function ActionEditor({
       {action.kind === "audit.record" ? (
         <Field label="审计说明">
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={String(action.input.message ?? "")}
             onChange={(event) =>
               changeInput({ ...action.input, message: event.target.value })
@@ -674,7 +674,7 @@ function ActionEditor({
         <div className="wb-form">
           <Field label="审批标题">
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={String(action.input.title ?? "")}
               onChange={(event) =>
                 changeInput({ ...action.input, title: event.target.value })
@@ -685,7 +685,7 @@ function ActionEditor({
           </Field>
           <Field label="审批原因">
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={String(action.input.reason ?? "")}
               onChange={(event) =>
                 changeInput({ ...action.input, reason: event.target.value })
@@ -712,7 +712,7 @@ function ActionEditor({
       ) : action.kind === "report.create" ? (
         <Field label="生成报告格式">
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={String(action.input.format ?? "markdown")}
             disabled={disabled}
             onChange={(event) =>
@@ -731,7 +731,7 @@ function ActionEditor({
           help="可用完整对象 {$event:'字段路径'} 引用事件字段，不会执行表达式。"
         >
           <textarea
-            className="input wb-code"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
             value={json}
             onChange={(event) => {
               setJson(event.target.value);
@@ -768,7 +768,7 @@ function ActionEditor({
       <div className="wb-form">
         <Field label="动作成本单位">
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             type="number"
             min={1}
             max={1000}
@@ -782,7 +782,7 @@ function ActionEditor({
         </Field>
         <Field label="动作最多尝试次数">
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             type="number"
             min={1}
             max={10}

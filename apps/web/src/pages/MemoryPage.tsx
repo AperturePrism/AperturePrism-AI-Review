@@ -17,8 +17,16 @@ import {
   type RepoMemoryKind,
   type Repository,
 } from "../lib/api";
-import { RefreshIcon, SparkleIcon } from "../components/icons";
-import { ErrorPanel, LoadingRows, fmtTime } from "../components/ui";
+import { fmtTime } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { Input, Select, Textarea } from "../ui/input";
+import { Segmented } from "../ui/segmented";
+import { StatCard } from "../ui/stat";
+import { Empty, ErrorPanel, LoadingRows } from "../ui/states";
+import { RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { explainUnknown } from "../lib/errors";
 import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
 import { useToast } from "../components/Toast";
@@ -29,16 +37,17 @@ const KIND_LABEL: Record<string, string> = {
   knowledge: "知识",
 };
 
-const KIND_TONE: Record<string, string> = {
-  reflection: "pill-info",
-  rule: "pill-ok",
-  knowledge: "pill-vio",
+const KIND_TONE: Record<string, "info" | "ok" | "violet"> = {
+  reflection: "info",
+  rule: "ok",
+  knowledge: "violet",
 };
 
 const SOURCE_LABEL: Record<string, string> = {
   issue_analysis: "Issue 分析",
   pr_review: "PR 审查",
   consolidation: "合并沉淀",
+  manual: "手动写入",
 };
 
 export function MemoryPage() {
@@ -183,206 +192,209 @@ export function MemoryPage() {
   };
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">记忆管理</h1>
-          <p className="page-desc">仓库记忆：从 Issue 分析与 PR 审查中沉淀的反思、规则与知识</p>
-        </div>
-        <div className="actions">
-          {isAdmin ? (
-            <button className="btn btn-primary" onClick={consolidate} disabled={busy === "consolidate" || loading}>
-              <SparkleIcon size={16} />
-              {busy === "consolidate" ? "合并中…" : "触发合并"}
-            </button>
-          ) : null}
-          <button className="btn" onClick={() => { bumpCache(); load(); }} disabled={loading}>
-            <RefreshIcon size={16} />
-            刷新
-          </button>
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="记忆管理"
+        description="仓库记忆：从 Issue 分析与 PR 审查中沉淀的反思、规则与知识"
+        actions={
+          <>
+            {isAdmin ? (
+              <Button variant="primary" onClick={consolidate} disabled={busy === "consolidate" || loading}>
+                <Sparkles className="size-3.5" aria-hidden="true" />
+                {busy === "consolidate" ? "合并中…" : "触发合并"}
+              </Button>
+            ) : null}
+            <Button onClick={() => { bumpCache(); load(); }} disabled={loading}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              刷新
+            </Button>
+          </>
+        }
+      />
 
       {isAdmin ? (
-        <section className="panel">
-          <div className="panel-title">
-            <h2><SparkleIcon size={14} /> 新增规则 / 知识</h2>
-            <span className="faint" style={{ fontSize: 12 }}>
-              手动写入审核规则或仓库知识，bot 后续的 Issue 分析 / PR 审查会参考（issue #32）
+        <Card>
+          <CardHeader className="flex-col items-start gap-1">
+            <CardTitle className="flex items-center gap-2">
+              <Sparkles className="size-3.5 text-faint" aria-hidden="true" />
+              新增规则 / 知识
+            </CardTitle>
+            <span className="text-xs text-faint">
+              手动写入审核规则或仓库知识，bot 后续的 Issue 分析 / PR 审查会参考
             </span>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <select
-              className="input"
-              style={{ flex: "0 0 110px" }}
-              value={draft.kind}
-              onChange={(event) =>
-                setDraft((prev) => ({ ...prev, kind: event.target.value as "rule" | "knowledge" }))
-              }
-              title="记忆类型"
-            >
-              <option value="rule">规则</option>
-              <option value="knowledge">知识</option>
-            </select>
-            <select
-              className="input"
-              style={{ flex: "0 0 170px" }}
-              value={draft.repositoryId}
-              onChange={(event) =>
-                setDraft((prev) => ({ ...prev, repositoryId: event.target.value }))
-              }
-              title="适用仓库（留空 = 全局）"
-            >
-              <option value="">全局（所有仓库）</option>
-              {repos.map((repo) => (
-                <option key={repo.id} value={repo.id}>{repo.fullName}</option>
-              ))}
-            </select>
-            <input
-              className="input"
-              style={{ flex: "1 1 220px" }}
-              placeholder="标题，如：本项目禁止直接改数据库 schema"
-              value={draft.title}
-              onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))}
+          </CardHeader>
+          <CardBody className="flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                className="w-[110px] shrink-0"
+                value={draft.kind}
+                onChange={(event) =>
+                  setDraft((prev) => ({ ...prev, kind: event.target.value as "rule" | "knowledge" }))
+                }
+                title="记忆类型"
+              >
+                <option value="rule">规则</option>
+                <option value="knowledge">知识</option>
+              </Select>
+              <Select
+                className="w-[190px] shrink-0"
+                value={draft.repositoryId}
+                onChange={(event) =>
+                  setDraft((prev) => ({ ...prev, repositoryId: event.target.value }))
+                }
+                title="适用仓库（留空 = 全局）"
+              >
+                <option value="">全局（所有仓库）</option>
+                {repos.map((repo) => (
+                  <option key={repo.id} value={repo.id}>{repo.fullName}</option>
+                ))}
+              </Select>
+              <Input
+                className="min-w-[220px] flex-1"
+                placeholder="标题，如：本项目禁止直接改数据库 schema"
+                value={draft.title}
+                onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))}
+              />
+            </div>
+            <Textarea
+              rows={3}
+              className="w-full resize-y"
+              placeholder="内容，如：schema 变更必须先生成正式 Drizzle migration，再提交。"
+              value={draft.content}
+              onChange={(event) => setDraft((prev) => ({ ...prev, content: event.target.value }))}
             />
-          </div>
-          <textarea
-            className="input"
-            rows={3}
-            style={{ width: "100%", marginTop: 8, resize: "vertical" }}
-            placeholder="内容，如：schema 变更必须先生成正式 Drizzle migration，再提交。"
-            value={draft.content}
-            onChange={(event) => setDraft((prev) => ({ ...prev, content: event.target.value }))}
-          />
-          <div style={{ marginTop: 8, display: "flex", justifyContent: "flex-end" }}>
-            <button className="btn btn-primary" onClick={create} disabled={busy === "create"}>
-              {busy === "create" ? "写入中…" : "写入记忆"}
-            </button>
-          </div>
-        </section>
+            <div className="flex justify-end">
+              <Button variant="primary" onClick={create} disabled={busy === "create"}>
+                {busy === "create" ? "写入中…" : "写入记忆"}
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
       ) : null}
 
       {error ? (
         <ErrorPanel error={error} onRetry={load} />
       ) : loading ? (
-        <div className="panel"><LoadingRows /></div>
+        <Card><LoadingRows /></Card>
       ) : (
-        <div className="stack">
-          <div className="kpi-grid">
-            <Kpi value={counts.reflection} label="反思" tone="info" />
-            <Kpi value={counts.rule} label="规则" tone="ok" />
-            <Kpi value={counts.knowledge} label="知识" tone="vio" />
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <StatCard label="反思" value={counts.reflection} tone="info" />
+            <StatCard label="规则" value={counts.rule} tone="ok" />
+            <StatCard label="知识" value={counts.knowledge} tone="violet" />
           </div>
 
-          <section className="panel">
-            <div className="panel-title">
-              <h2><SparkleIcon size={14} /> 记忆条目</h2>
-              <span className="count">{items.length}</span>
-            </div>
-
-            <div className="filters" style={{ marginBottom: 10 }}>
-              <select
-                className="input"
-                value={repoFilter}
-                onChange={(event) => setRepoFilter(event.target.value)}
-                aria-label="按仓库筛选"
-              >
-                <option value="">全部仓库</option>
-                {repos.map((repo) => (
-                  <option key={repo.id} value={repo.id}>{repo.fullName}</option>
-                ))}
-              </select>
-              <div className="seg">
-                {(["", "reflection", "rule", "knowledge"] as const).map((k) => (
-                  <button key={k} className={kindFilter === k ? "on" : ""} onClick={() => setKindFilter(k)}>
-                    {k === "" ? "全部类型" : KIND_LABEL[k]}
-                  </button>
-                ))}
+          <Card>
+            <CardHeader className="justify-between gap-3">
+              <CardTitle className="flex items-center gap-2">
+                <Sparkles className="size-3.5 text-faint" aria-hidden="true" />
+                记忆条目
+              </CardTitle>
+              <Badge tone="neutral" className="font-mono">{items.length}</Badge>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  className="w-[200px] max-w-full"
+                  value={repoFilter}
+                  onChange={(event) => setRepoFilter(event.target.value)}
+                  aria-label="按仓库筛选"
+                >
+                  <option value="">全部仓库</option>
+                  {repos.map((repo) => (
+                    <option key={repo.id} value={repo.id}>{repo.fullName}</option>
+                  ))}
+                </Select>
+                <Segmented
+                  ariaLabel="按类型筛选"
+                  value={kindFilter}
+                  onChange={setKindFilter}
+                  options={[
+                    { value: "", label: "全部类型" },
+                    { value: "reflection", label: KIND_LABEL.reflection ?? "反思" },
+                    { value: "rule", label: KIND_LABEL.rule ?? "规则" },
+                    { value: "knowledge", label: KIND_LABEL.knowledge ?? "知识" },
+                  ]}
+                />
               </div>
-            </div>
 
-            {items.length === 0 ? (
-              <p className="faint" style={{ margin: 0, fontSize: 12 }}>
-                暂无记忆。完成 Issue 分析或 PR 审查后会自动沉淀反思；管理员可点击「触发合并」将其合并为规则/知识。
-              </p>
-            ) : (
-              <div className="tablewrap" style={{ marginTop: 10 }}>
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>时间</th>
-                      <th>类型</th>
-                      <th>标题</th>
-                      <th>内容预览</th>
-                      <th>仓库</th>
-                      <th>来源</th>
-                      {isAdmin ? <th>操作</th> : null}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((item) => (
-                      <tr key={item.id}>
-                        <td className="mono" style={{ fontSize: 12 }}>{fmtTime(item.createdAt)}</td>
-                        <td>
-                          <span className={`pill ${KIND_TONE[item.kind] ?? "pill-dim"}`}>
-                            {KIND_LABEL[item.kind] ?? item.kind}
-                          </span>
-                        </td>
-                        <td style={{ fontWeight: 600 }}>
-                          {item.title}
-                          {item.kind === "reflection" && item.consolidated ? (
-                            <span className="chip" style={{ marginLeft: 6 }}>已合并</span>
-                          ) : null}
-                        </td>
-                        <td className="faint" style={{ fontSize: 12, maxWidth: 320 }}>
-                          {item.content.length > 120 ? `${item.content.slice(0, 120)}…` : item.content}
-                        </td>
-                        <td className="mono" style={{ fontSize: 12 }}>{repoName(item.repositoryId)}</td>
-                        <td>
-                          <span className="chip">{SOURCE_LABEL[item.sourceType ?? ""] ?? item.sourceType ?? "—"}</span>
-                        </td>
-                        {isAdmin ? (
-                          <td>
-                            <button
-                              className="btn"
-                              style={{ padding: "4px 10px", fontSize: 12 }}
-                              disabled={busy === item.id}
-                              onClick={() => remove(item)}
-                            >
-                              {busy === item.id ? "删除中…" : "删除"}
-                            </button>
-                          </td>
-                        ) : null}
+              {items.length === 0 ? (
+                <Empty
+                  title="暂无记忆"
+                  hint="完成 Issue 分析或 PR 审查后会自动沉淀反思；管理员可点击「触发合并」将其合并为规则/知识。"
+                />
+              ) : (
+                <div className="overflow-x-auto rounded-lg border border-line">
+                  <table className="w-full text-[13px]">
+                    <thead className="bg-surface-2 text-[11px] tracking-wide text-faint">
+                      <tr>
+                        <th className="px-3 py-2 text-left font-medium">时间</th>
+                        <th className="px-3 py-2 text-left font-medium">类型</th>
+                        <th className="px-3 py-2 text-left font-medium">标题</th>
+                        <th className="px-3 py-2 text-left font-medium">内容预览</th>
+                        <th className="px-3 py-2 text-left font-medium">仓库</th>
+                        <th className="px-3 py-2 text-left font-medium">来源</th>
+                        {isAdmin ? <th className="px-3 py-2 text-right font-medium">操作</th> : null}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {items.map((item) => (
+                        <tr key={item.id} className="align-top hover:bg-surface-2/50">
+                          <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap text-muted">{fmtTime(item.createdAt)}</td>
+                          <td className="px-3 py-2.5">
+                            <Badge tone={KIND_TONE[item.kind] ?? "neutral"}>
+                              {KIND_LABEL[item.kind] ?? item.kind}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-2.5 font-medium text-text">
+                            {item.title}
+                            {item.kind === "reflection" && item.consolidated ? (
+                              <Badge tone="neutral" className="ml-1.5">已合并</Badge>
+                            ) : null}
+                          </td>
+                          <td className="max-w-[320px] px-3 py-2.5 text-xs text-muted">
+                            {item.content.length > 120 ? `${item.content.slice(0, 120)}…` : item.content}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono text-xs text-muted">{repoName(item.repositoryId)}</td>
+                          <td className="px-3 py-2.5">
+                            <Badge tone="neutral">{SOURCE_LABEL[item.sourceType ?? ""] ?? item.sourceType ?? "—"}</Badge>
+                          </td>
+                          {isAdmin ? (
+                            <td className="px-3 py-2.5 text-right">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-err hover:bg-err/10"
+                                disabled={busy === item.id}
+                                onClick={() => remove(item)}
+                              >
+                                <Trash2 className="size-3.5" aria-hidden="true" />
+                                {busy === item.id ? "删除中…" : "删除"}
+                              </Button>
+                            </td>
+                          ) : null}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
-            {hasMore ? (
-              <div ref={sentinelRef} className="load-more-hint">
-                向下滚动加载更多
-              </div>
-            ) : null}
+              {hasMore ? (
+                <div ref={sentinelRef} className="py-2 text-center text-xs text-faint">
+                  向下滚动加载更多
+                </div>
+              ) : null}
 
-            <p className="faint" style={{ marginTop: 12, fontSize: 12 }}>
-              {isAdmin
-                ? "反思（reflection）来自每次完成的 Issue 分析 / PR 审查；合并 Agent 定期（每 10 分钟）把未合并反思提炼为规则/知识，并回灌进后续分析上下文。手动写入的规则/知识（consolidated=true）立即生效，无需等待合并。"
-                : "当前账号无管理员权限，只能查看；写入规则/知识、合并与删除需要管理员。"}
-            </p>
-          </section>
+              <p className="text-[11px] leading-relaxed text-faint">
+                {isAdmin
+                  ? "反思（reflection）来自每次完成的 Issue 分析 / PR 审查；合并 Agent 定期（每 10 分钟）把未合并反思提炼为规则/知识，并回灌进后续分析上下文。手动写入的规则/知识（consolidated=true）立即生效，无需等待合并。"
+                  : "当前账号无管理员权限，只能查看；写入规则/知识、合并与删除需要管理员。"}
+              </p>
+            </CardBody>
+          </Card>
         </div>
       )}
-    </div>
-  );
-}
-
-function Kpi(props: { value: number; label: string; tone: string }) {
-  return (
-    <div className={`kpi ${props.tone}`}>
-      <div className="kpi-value">{props.value}</div>
-      <div className="kpi-label">{props.label}</div>
     </div>
   );
 }

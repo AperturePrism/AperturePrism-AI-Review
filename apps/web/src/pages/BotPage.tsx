@@ -16,8 +16,13 @@ import {
   type BotStatus,
   type RuntimeConfig,
 } from "../lib/api";
-import { BotIcon, CheckCircleIcon, InfoIcon, RefreshIcon, XCircleIcon } from "../components/icons";
-import { ErrorPanel, LoadingRows } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { Input } from "../ui/input";
+import { ErrorPanel, LoadingRows } from "../ui/states";
+import { Bot as BotGlyph, CheckCircle2, Info, RefreshCw, XCircle } from "lucide-react";
 import { useToast } from "../components/Toast";
 import { isLocalRuntime } from "../lib/api-base";
 import { LocalBotPanel } from "./LocalBotPage";
@@ -74,10 +79,10 @@ function emptyDrafts(): Record<string, ProtocolDraft> {
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <label style={{ display: "block", marginBottom: 12 }}>
-      <span style={{ fontWeight: 600, fontSize: 13, display: "block", marginBottom: 6 }}>{label}</span>
+    <label className="flex flex-col gap-1.5">
+      <span className="text-xs font-medium text-muted">{label}</span>
       {children}
-      {hint ? <span className="faint" style={{ display: "block", fontSize: 12, marginTop: 4 }}>{hint}</span> : null}
+      {hint ? <span className="text-xs text-faint">{hint}</span> : null}
     </label>
   );
 }
@@ -222,243 +227,249 @@ function ServerBotPage() {
   };
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">机器人</h1>
-          <p className="page-desc">配置官方 QQ 开放平台机器人与第三方协议网关，直接收发群 / 私聊命令</p>
-        </div>
-        <div className="actions">
-          <button className="btn" onClick={() => { bumpCache(); load(); }} disabled={loading}>
-            <RefreshIcon size={16} />
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="机器人"
+        description="配置官方 QQ 开放平台机器人与第三方协议网关，直接收发群 / 私聊命令"
+        actions={
+          <Button onClick={() => { bumpCache(); load(); }} disabled={loading}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
             刷新
-          </button>
-        </div>
-      </div>
+          </Button>
+        }
+      />
 
       {error ? (
         <ErrorPanel error={error} onRetry={load} />
       ) : loading ? (
-        <div className="panel"><LoadingRows /></div>
+        <Card><LoadingRows /></Card>
       ) : (
-        <div className="stack">
+        <div className="flex flex-col gap-4">
           {/* 接入状态 */}
-          <section className="panel">
-            <div className="panel-title"><h2><BotIcon size={14} /> 接入状态</h2></div>
-            <div className="dist" style={{ marginTop: 6 }}>
-              <div className="dist-row">
-                <span className="dist-label">官方 QQ 开放平台</span>
-                <span>
-                  {cfg?.qqOfficialConfigured ? (
-                    <span className="pill pill-ok"><CheckCircleIcon size={12} /> 已配置</span>
-                  ) : (
-                    <span className="pill pill-dim"><XCircleIcon size={12} /> 未配置</span>
-                  )}
-                  <span className="faint" style={{ fontSize: 12, marginLeft: 8 }}>
-                    api-v2（AppID + AppSecret）
-                  </span>
-                </span>
-              </div>
-              <div className="dist-row">
-                <span className="dist-label">第三方协议</span>
-                <span>
-                  {cfg && cfg.qqBotProtocols.length > 0 ? (
-                    <span className="tag-row">
-                      {cfg.qqBotProtocols.map((p) => (
-                        <span key={p} className="tag">{PROTOCOL_META[p]?.label ?? p}</span>
-                      ))}
-                    </span>
-                  ) : (
-                    <span className="faint" style={{ fontSize: 12 }}>未配置（OneBot 11 / Satori / Milky）</span>
-                  )}
-                </span>
-              </div>
-              <div className="dist-row">
-                <span className="dist-label">qq-bot 容器</span>
-                <span>
-                  {bot ? (
-                    bot.status === "running" ? (
-                      <span className="pill pill-ok"><CheckCircleIcon size={12} /> 运行中</span>
-                    ) : bot.status === "absent" ? (
-                      <span className="pill pill-dim"><XCircleIcon size={12} /> 未创建</span>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <BotGlyph className="size-3.5 text-faint" aria-hidden="true" />
+                接入状态
+              </CardTitle>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-1.5 border-b border-line pb-2.5 sm:flex-row sm:items-center sm:gap-3">
+                  <span className="w-[132px] shrink-0 text-xs text-faint">官方 QQ 开放平台</span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {cfg?.qqOfficialConfigured ? (
+                      <Badge tone="ok" dot><CheckCircle2 className="size-3" aria-hidden="true" /> 已配置</Badge>
                     ) : (
-                      <span className="pill pill-warn"><XCircleIcon size={12} /> 已停止（{bot.status}）</span>
-                    )
-                  ) : (
-                    <span className="pill pill-dim">未知</span>
-                  )}
-                  <span className="faint" style={{ fontSize: 12, marginLeft: 8 }}>
-                    {cfg?.qqOfficialConfigured ? "已配置凭据" : "未配置凭据"}
+                      <Badge tone="neutral" dot><XCircle className="size-3" aria-hidden="true" /> 未配置</Badge>
+                    )}
+                    <span className="text-xs text-faint">api-v2（AppID + AppSecret）</span>
                   </span>
-                </span>
+                </div>
+                <div className="flex flex-col gap-1.5 border-b border-line pb-2.5 sm:flex-row sm:items-center sm:gap-3">
+                  <span className="w-[132px] shrink-0 text-xs text-faint">第三方协议</span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {cfg && cfg.qqBotProtocols.length > 0 ? (
+                      cfg.qqBotProtocols.map((p) => (
+                        <Badge key={p} tone="info">{PROTOCOL_META[p]?.label ?? p}</Badge>
+                      ))
+                    ) : (
+                      <span className="text-xs text-faint">未配置（OneBot 11 / Satori / Milky）</span>
+                    )}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                  <span className="w-[132px] shrink-0 text-xs text-faint">qq-bot 容器</span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {bot ? (
+                      bot.status === "running" ? (
+                        <Badge tone="ok" dot><CheckCircle2 className="size-3" aria-hidden="true" /> 运行中</Badge>
+                      ) : bot.status === "absent" ? (
+                        <Badge tone="neutral" dot><XCircle className="size-3" aria-hidden="true" /> 未创建</Badge>
+                      ) : (
+                        <Badge tone="warn" dot><XCircle className="size-3" aria-hidden="true" /> 已停止（{bot.status}）</Badge>
+                      )
+                    ) : (
+                      <Badge tone="neutral" dot>未知</Badge>
+                    )}
+                    <span className="text-xs text-faint">
+                      {cfg?.qqOfficialConfigured ? "已配置凭据" : "未配置凭据"}
+                    </span>
+                  </span>
+                </div>
               </div>
-            </div>
-            <div className="actions" style={{ marginTop: 14 }}>
-              <button
-                className="btn btn-primary"
-                disabled={botBusy || bot?.status === "running"}
-                onClick={() => toggleBot("start")}
-              >
-                {botBusy ? "处理中…" : "启动机器人"}
-              </button>
-              <button
-                className="btn"
-                disabled={botBusy || bot?.status !== "running"}
-                onClick={() => toggleBot("stop")}
-              >
-                {botBusy ? "处理中…" : "停止机器人"}
-              </button>
-            </div>
-            <p className="faint" style={{ marginTop: 12, fontSize: 12 }}>
-              配置保存在数据库（覆盖环境变量）。启动/停止会操作 qq-bot 容器（compose --profile qq），
-              配置变更后建议「停止 → 启动」一次以加载最新配置。
-            </p>
-          </section>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="primary"
+                  disabled={botBusy || bot?.status === "running"}
+                  onClick={() => toggleBot("start")}
+                >
+                  {botBusy ? "处理中…" : "启动机器人"}
+                </Button>
+                <Button
+                  disabled={botBusy || bot?.status !== "running"}
+                  onClick={() => toggleBot("stop")}
+                >
+                  {botBusy ? "处理中…" : "停止机器人"}
+                </Button>
+              </div>
+              <p className="text-[11px] leading-relaxed text-faint">
+                配置保存在数据库（覆盖环境变量）。启动/停止会操作 qq-bot 容器（compose --profile qq），
+                配置变更后建议「停止 → 启动」一次以加载最新配置。
+              </p>
+            </CardBody>
+          </Card>
 
           {/* 官方 QQ */}
-          <section className="panel">
-            <div className="panel-title">
-              <h2>官方 QQ 开放平台</h2>
-              <span className="count">api-v2 机器人</span>
-            </div>
-            <div className="grid2" style={{ marginTop: 6 }}>
-              <Field label="AppID" hint="开放平台机器人 AppID；留空则回退到环境变量 QQ_OFFICIAL_APP_ID">
-                <input
-                  className="input"
-                  value={official.appId}
-                  onChange={(e) => setOfficial((p) => ({ ...p, appId: e.target.value }))}
-                  placeholder="QQ_OFFICIAL_APP_ID"
-                  data-lpignore="true"
-                />
-              </Field>
-              <Field label="AppSecret" hint={secretConfigured ? "已设置密钥；留空保留当前值" : "开放平台机器人 AppSecret，用于换取访问令牌"}>
-                <input
-                  className="input"
-                  type="password"
-                  value={official.appSecret}
-                  onChange={(e) => setOfficial((p) => ({ ...p, appSecret: e.target.value }))}
-                  placeholder={secretConfigured ? "••••••••（已设置）" : "QQ_OFFICIAL_APP_SECRET"}
-                  data-lpignore="true"
-                />
-              </Field>
-              <Field label="网关地址" hint="默认官方 WebSocket 网关；沙箱 / 企业环境可覆盖">
-                <input
-                  className="input"
-                  value={official.gateway}
-                  onChange={(e) => setOfficial((p) => ({ ...p, gateway: e.target.value }))}
-                  placeholder={DEFAULT_GATEWAY}
-                />
-              </Field>
-              <Field label="订阅 Intents" hint={`事件位掩码，默认 ${DEFAULT_INTENTS}（C2C 私聊 + 群 @）`}>
-                <input
-                  className="input"
-                  value={official.intents}
-                  onChange={(e) => setOfficial((p) => ({ ...p, intents: e.target.value }))}
-                  placeholder={DEFAULT_INTENTS}
-                />
-              </Field>
-            </div>
-            <div className="actions" style={{ marginTop: 4 }}>
-              <button className="btn btn-primary" onClick={saveOfficial} disabled={saving === "official"}>
-                {saving === "official" ? "保存中…" : "保存官方配置"}
-              </button>
-            </div>
-          </section>
+          <Card>
+            <CardHeader className="justify-between gap-3">
+              <CardTitle>官方 QQ 开放平台</CardTitle>
+              <span className="text-xs text-faint">api-v2 机器人</span>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="AppID" hint="开放平台机器人 AppID；留空则回退到环境变量 QQ_OFFICIAL_APP_ID">
+                  <Input
+                    value={official.appId}
+                    onChange={(e) => setOfficial((p) => ({ ...p, appId: e.target.value }))}
+                    placeholder="QQ_OFFICIAL_APP_ID"
+                    data-lpignore="true"
+                  />
+                </Field>
+                <Field label="AppSecret" hint={secretConfigured ? "已设置密钥；留空保留当前值" : "开放平台机器人 AppSecret，用于换取访问令牌"}>
+                  <Input
+                    type="password"
+                    value={official.appSecret}
+                    onChange={(e) => setOfficial((p) => ({ ...p, appSecret: e.target.value }))}
+                    placeholder={secretConfigured ? "••••••••（已设置）" : "QQ_OFFICIAL_APP_SECRET"}
+                    data-lpignore="true"
+                  />
+                </Field>
+                <Field label="网关地址" hint="默认官方 WebSocket 网关；沙箱 / 企业环境可覆盖">
+                  <Input
+                    value={official.gateway}
+                    onChange={(e) => setOfficial((p) => ({ ...p, gateway: e.target.value }))}
+                    placeholder={DEFAULT_GATEWAY}
+                  />
+                </Field>
+                <Field label="订阅 Intents" hint={`事件位掩码，默认 ${DEFAULT_INTENTS}（C2C 私聊 + 群 @）`}>
+                  <Input
+                    value={official.intents}
+                    onChange={(e) => setOfficial((p) => ({ ...p, intents: e.target.value }))}
+                    placeholder={DEFAULT_INTENTS}
+                  />
+                </Field>
+              </div>
+              <div>
+                <Button variant="primary" onClick={saveOfficial} disabled={saving === "official"}>
+                  {saving === "official" ? "保存中…" : "保存官方配置"}
+                </Button>
+              </div>
+            </CardBody>
+          </Card>
 
           {/* 第三方协议 */}
-          <section className="panel">
-            <div className="panel-title">
-              <h2>第三方协议</h2>
-              <span className="count">OneBot 11 / Satori / Milky</span>
-            </div>
-            <p className="faint" style={{ margin: "0 0 12px", fontSize: 12 }}>
-              开启后请填写网关地址与基础地址；无需手写 JSON，保存时自动生成 <code className="mono">qq_bot_protocols</code>。
-            </p>
-            <div className="stack">
-              {PROTOCOL_KEYS.map((key) => {
-                const meta = PROTOCOL_META[key]!;
-                const d = protocols[key]!;
-                return (
-                  <div key={key} className="result-card" style={{ borderStyle: d.enabled ? "solid" : "dashed" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                      <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-                        <input
-                          type="checkbox"
-                          checked={d.enabled}
-                          onChange={(e) =>
-                            setProtocols((prev) => ({ ...prev, [key]: { ...prev[key]!, enabled: e.target.checked } }))
-                          }
-                        />
-                        {meta.label}
-                      </label>
-                      {d.enabled ? <span className="pill pill-info">已启用</span> : <span className="pill pill-dim">未启用</span>}
+          <Card>
+            <CardHeader className="justify-between gap-3">
+              <CardTitle>第三方协议</CardTitle>
+              <span className="text-xs text-faint">OneBot 11 / Satori / Milky</span>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-3">
+              <p className="text-xs leading-relaxed text-faint">
+                开启后请填写网关地址与基础地址；无需手写 JSON，保存时自动生成 <code className="rounded bg-surface-2 px-1 py-0.5 font-mono text-[11px] text-muted">qq_bot_protocols</code>。
+              </p>
+              <div className="flex flex-col gap-3">
+                {PROTOCOL_KEYS.map((key) => {
+                  const meta = PROTOCOL_META[key]!;
+                  const d = protocols[key]!;
+                  return (
+                    <div
+                      key={key}
+                      className={`rounded-xl border p-3 ${d.enabled ? "border-accent/30 bg-surface-2/40" : "border-dashed border-line bg-surface-2/20"}`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <label className="flex cursor-pointer items-center gap-2 text-[13px] font-semibold text-text">
+                          <input
+                            type="checkbox"
+                            className="accent-accent"
+                            checked={d.enabled}
+                            onChange={(e) =>
+                              setProtocols((prev) => ({ ...prev, [key]: { ...prev[key]!, enabled: e.target.checked } }))
+                            }
+                          />
+                          {meta.label}
+                        </label>
+                        {d.enabled ? <Badge tone="info" dot>已启用</Badge> : <Badge tone="neutral" dot>未启用</Badge>}
+                      </div>
+                      <p className="mt-1.5 mb-2.5 text-xs text-faint">{meta.desc}</p>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <Field label="网关地址（WebSocket）" hint="bot 连接该网关接收消息，必填">
+                          <Input
+                            value={d.gatewayUrl}
+                            disabled={!d.enabled}
+                            onChange={(e) =>
+                              setProtocols((prev) => ({ ...prev, [key]: { ...prev[key]!, gatewayUrl: e.target.value } }))
+                            }
+                            placeholder="ws://127.0.0.1:3001"
+                          />
+                        </Field>
+                        <Field label="基础地址（API）" hint="发送消息用的 HTTP 地址，必填">
+                          <Input
+                            value={d.baseUrl}
+                            disabled={!d.enabled}
+                            onChange={(e) =>
+                              setProtocols((prev) => ({ ...prev, [key]: { ...prev[key]!, baseUrl: e.target.value } }))
+                            }
+                            placeholder="http://127.0.0.1:3000"
+                          />
+                        </Field>
+                        <Field label="访问令牌" hint="网关要求的 accessToken，无则留空">
+                          <Input
+                            value={d.accessToken}
+                            disabled={!d.enabled}
+                            onChange={(e) =>
+                              setProtocols((prev) => ({ ...prev, [key]: { ...prev[key]!, accessToken: e.target.value } }))
+                            }
+                            placeholder="accessToken"
+                            data-lpignore="true"
+                          />
+                        </Field>
+                      </div>
                     </div>
-                    <p className="faint" style={{ margin: "6px 0 10px", fontSize: 12 }}>{meta.desc}</p>
-                    <div className="grid3" style={{ alignItems: "end", gap: 10 }}>
-                      <Field label="网关地址（WebSocket）" hint="bot 连接该网关接收消息，必填">
-                        <input
-                          className="input"
-                          value={d.gatewayUrl}
-                          disabled={!d.enabled}
-                          onChange={(e) =>
-                            setProtocols((prev) => ({ ...prev, [key]: { ...prev[key]!, gatewayUrl: e.target.value } }))
-                          }
-                          placeholder="ws://127.0.0.1:3001"
-                        />
-                      </Field>
-                      <Field label="基础地址（API）" hint="发送消息用的 HTTP 地址，必填">
-                        <input
-                          className="input"
-                          value={d.baseUrl}
-                          disabled={!d.enabled}
-                          onChange={(e) =>
-                            setProtocols((prev) => ({ ...prev, [key]: { ...prev[key]!, baseUrl: e.target.value } }))
-                          }
-                          placeholder="http://127.0.0.1:3000"
-                        />
-                      </Field>
-                      <Field label="访问令牌" hint="网关要求的 accessToken，无则留空">
-                        <input
-                          className="input"
-                          value={d.accessToken}
-                          disabled={!d.enabled}
-                          onChange={(e) =>
-                            setProtocols((prev) => ({ ...prev, [key]: { ...prev[key]!, accessToken: e.target.value } }))
-                          }
-                          placeholder="accessToken"
-                          data-lpignore="true"
-                        />
-                      </Field>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="actions" style={{ marginTop: 12 }}>
-              <button className="btn btn-primary" onClick={saveProtocols} disabled={saving === "protocols"}>
-                {saving === "protocols" ? "保存中…" : "保存第三方协议"}
-              </button>
-            </div>
-          </section>
+                  );
+                })}
+              </div>
+              <div>
+                <Button variant="primary" onClick={saveProtocols} disabled={saving === "protocols"}>
+                  {saving === "protocols" ? "保存中…" : "保存第三方协议"}
+                </Button>
+              </div>
+            </CardBody>
+          </Card>
 
           {/* 机器人命令 */}
-          <section className="panel">
-            <div className="panel-title">
-              <h2><InfoIcon size={14} /> 机器人命令</h2>
-              <span className="count">群内 @ 机器人或私聊发送</span>
-            </div>
-            <p className="faint" style={{ margin: "0 0 10px", fontSize: 12 }}>
-              配置并重启 qq-bot 后，机器人会自动执行任务并回复任务 ID，可用 /status 跟进、/retry 重跑。
-            </p>
-            <div className="dist" style={{ marginTop: 4 }}>
-              {BOT_COMMANDS.map((item) => (
-                <div key={item.cmd} className="dist-row">
-                  <span className="dist-label"><code className="mono">{item.cmd}</code></span>
-                  <span className="faint" style={{ fontSize: 13 }}>{item.desc}</span>
-                </div>
-              ))}
-            </div>
-          </section>
+          <Card>
+            <CardHeader className="justify-between gap-3">
+              <CardTitle className="flex items-center gap-2">
+                <Info className="size-3.5 text-faint" aria-hidden="true" />
+                机器人命令
+              </CardTitle>
+              <span className="text-xs text-faint">群内 @ 机器人或私聊发送</span>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-3">
+              <p className="text-xs text-faint">
+                配置并重启 qq-bot 后，机器人会自动执行任务并回复任务 ID，可用 /status 跟进、/retry 重跑。
+              </p>
+              <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
+                {BOT_COMMANDS.map((item) => (
+                  <div key={item.cmd} className="flex flex-col gap-1 px-3 py-2 sm:flex-row sm:items-center sm:gap-4">
+                    <code className="w-[230px] shrink-0 font-mono text-xs text-accent">{item.cmd}</code>
+                    <span className="text-[13px] text-muted">{item.desc}</span>
+                  </div>
+                ))}
+              </div>
+            </CardBody>
+          </Card>
         </div>
       )}
     </div>

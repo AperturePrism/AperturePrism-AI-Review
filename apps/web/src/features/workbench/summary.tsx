@@ -60,7 +60,7 @@ export function Summary({ repository }: { repository: string }) {
         title="仓库审查概况"
         actions={
           <button
-            className="btn"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
             type="button"
             disabled={loading}
             onClick={refresh}
@@ -125,7 +125,7 @@ export function Summary({ repository }: { repository: string }) {
           title="质量门禁"
           description="门禁由生效策略、基线和当前发现计算；具体阻止原因保持可见。"
         >
-          <div className={`wb-gate wb-gate-${summary.gate.decision}`}>
+          <div className={`wb-gate wb-gate- ${summary.gate.decision}`}>
             <span className="wb-gate-mark" aria-hidden="true">
               {summary.gate.decision === "pass"
                 ? "✓"
@@ -153,7 +153,7 @@ export function Summary({ repository }: { repository: string }) {
           <ul className="wb-checks">
             {summary.gate.checks.map((check, index) => (
               <li key={`${check.name}:${index}`}>
-                <span className={`pill wb-gate-${check.decision}`}>
+                <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium wb-gate- ${check.decision}`}>
                   {DECISION_LABEL[check.decision]}
                 </span>
                 <div>
@@ -179,11 +179,11 @@ export function Summary({ repository }: { repository: string }) {
         title="导出审查报告"
         description="报告包含当前仓库的审查状态。CSV 可用于表格分析，SARIF 可导入支持该格式的工具。"
       >
-        <div className="actions">
+        <div className="flex flex-wrap items-center gap-2">
           <label className="wb-inline-label">
             格式{" "}
             <select
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={format}
               onChange={(event) =>
                 setFormat(event.target.value as ReportFormat)
@@ -196,7 +196,7 @@ export function Summary({ repository }: { repository: string }) {
             </select>
           </label>
           <button
-            className="btn btn-primary"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
             type="button"
             disabled={mutation.busy}
             onClick={() =>

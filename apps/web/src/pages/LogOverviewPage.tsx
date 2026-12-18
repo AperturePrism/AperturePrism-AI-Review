@@ -21,24 +21,18 @@ import { useSse } from "../hooks/useSse";
 import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
 import { eventsUrl } from "../lib/auth";
 import { navigate } from "../hooks/useHash";
-import { ActivityIcon, ArrowPathIcon, DatabaseIcon, RefreshIcon } from "../components/icons";
+import { Activity, Database, RefreshCw } from "lucide-react";
 import { Empty, ErrorPanel, LoadingRows, fmtTime } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { NoticeBanner } from "../ui/notice-banner";
+import { Segmented } from "../ui/segmented";
 import { explainUnknown } from "../lib/errors";
 
 const BOOKMARK_KEY = "ap.logview.bookmark";
 const PROBLEM_EVENTS = new Set(["task.failed", "task.retry_scheduled", "task.lease_recovered"]);
-
-const EVENT_TONE: Record<string, string> = {
-  "task.completed": "pill-ok",
-  "task.failed": "pill-err",
-  "task.retry_scheduled": "pill-warn",
-  "task.publishing": "pill-vio",
-  "task.analysis_usage": "pill-info",
-  "task.started": "pill-info",
-  "task.leased": "pill-info",
-  "task.created": "pill-dim",
-  "task.heartbeat": "pill-dim",
-};
 
 const FILTERS = [
   { key: "task", label: "任务事件" },
@@ -184,132 +178,192 @@ export function LogOverviewPage() {
   };
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">日志总览</h1>
-          <p className="page-desc">任务事件历史 + 实时推送，支持断点续传与翻阅以往日志</p>
-        </div>
-        <div className="actions">
-          <button className="btn btn-primary" onClick={copyDiagnostics} disabled={loading}>
-            {copied ? "已复制到剪贴板 ✓" : "复制诊断包"}
-          </button>
-          <button className="btn" onClick={() => { bumpCache(); loadInitial(); }} disabled={loading}>
-            <RefreshIcon size={16} />
-            刷新
-          </button>
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="日志总览"
+        description="任务事件历史 + 实时推送，支持断点续传与翻阅以往日志"
+        actions={
+          <>
+            <Button onClick={copyDiagnostics} disabled={loading}>
+              {copied ? "已复制到剪贴板 ✓" : "复制诊断包"}
+            </Button>
+            <Button onClick={() => { bumpCache(); loadInitial(); }} disabled={loading}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              刷新
+            </Button>
+          </>
+        }
+      />
 
       {resumed ? (
-        <div className="gap-banner">
-          <ArrowPathIcon size={14} />
-          已从上次断点继续，补齐了你离开期间的事件
-        </div>
+        <NoticeBanner tone="info" title="已从上次断点继续，补齐了你离开期间的事件" />
       ) : null}
 
       {problems.length > 0 ? (
-        <section className="panel" style={{ borderColor: "rgba(239,68,68,.35)" }}>
-          <div className="panel-title">
-            <h2 style={{ color: "var(--err)" }}>失败与重试</h2>
-            <span className="count">{problems.length}</span>
-          </div>
-          <div className="tablewrap">
-            <table className="table">
-              <thead><tr><th>事件</th><th>任务</th><th>时间</th></tr></thead>
-              <tbody>
-                {problems.map((e, i) => (
-                  <tr key={i} className="clickable" onClick={() => e.taskId && navigate(`/tasks/${e.taskId}`)}>
-                    <td><span className={`pill ${EVENT_TONE[e.eventType] ?? "pill-warn"}`}>{e.eventType}</span></td>
-                    <td className="mono faint">{short(e.taskId)}</td>
-                    <td className="mono muted">{fmtTime(e.createdAt)}</td>
+        <Card className="border-err/30">
+          <CardHeader className="justify-between">
+            <CardTitle className="text-err">失败与重试</CardTitle>
+            <span className="text-xs text-faint tabular-nums">{problems.length}</span>
+          </CardHeader>
+          <CardBody>
+            <div className="overflow-x-auto rounded-lg border border-line">
+              <table className="w-full min-w-[520px] text-[13px]">
+                <thead className="bg-surface-2 text-[11px] tracking-wide text-faint">
+                  <tr>
+                    {["事件", "任务", "时间"].map((h) => (
+                      <th key={h} className="px-3 py-2 text-left font-semibold">{h}</th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                </thead>
+                <tbody>
+                  {problems.map((e, i) => (
+                    <tr
+                      key={i}
+                      className="cursor-pointer border-t border-line hover:bg-surface-2/60"
+                      onClick={() => e.taskId && navigate(`/tasks/${e.taskId}`)}
+                    >
+                      <td className="px-3 py-2"><Badge tone="warn" className="rounded-md font-mono">{e.eventType}</Badge></td>
+                      <td className="px-3 py-2 font-mono text-xs text-faint">{short(e.taskId)}</td>
+                      <td className="px-3 py-2 font-mono text-xs text-muted">{fmtTime(e.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardBody>
+        </Card>
       ) : null}
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2><ActivityIcon size={14} /> 事件日志</h2>
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <span className="count">{visible.length} 条</span>
-            <div className="seg">
-              {FILTERS.map((f) => (
-                <button key={f.key} className={filter === f.key ? "on" : ""} onClick={() => setFilter(f.key)}>
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            <span className={`status-badge status-${sse.status}`}>
-              <span className="dot-pulse" /> {sse.status === "online" ? "实时" : sse.status}
+      <Card>
+        <CardHeader className="flex-wrap items-center justify-between gap-3">
+          <CardTitle className="flex items-center gap-2">
+            <Activity className="size-3.5 text-accent" aria-hidden="true" />
+            事件日志
+            <span className="text-[11px] font-normal text-faint tabular-nums">
+              {visible.length} 条
             </span>
-          </div>
+          </CardTitle>
+          <span className={`status-badge status-${sse.status}`}>
+            <span className="dot-pulse" /> {sse.status === "online" ? "实时" : sse.status}
+          </span>
+        </CardHeader>
+        <div className="border-b border-line px-4 pb-3 sm:px-5">
+          <Segmented
+            ariaLabel="事件日志筛选"
+            value={filter}
+            onChange={setFilter}
+            options={FILTERS.map((f) => ({ value: f.key, label: f.label }))}
+          />
         </div>
-
-        {loading ? (
-          <LoadingRows />
-        ) : error ? (
-          <ErrorPanel error={error} onRetry={loadInitial} />
-        ) : visible.length === 0 ? (
-          <Empty icon={<ActivityIcon size={34} />} title="暂无日志" hint="发送 Webhook 或运行 Worker 后，任务事件将出现在这里" />
-        ) : (
-          <div className="tablewrap" style={{ maxHeight: "62vh", overflow: "auto" }}>
-            <table className="table">
-              <thead>
-                <tr><th>事件</th><th>任务</th><th>时间</th></tr>
-              </thead>
-              <tbody>
-                {visible.map((e, i) => (
-                  <tr key={`${eventKey(e)}-${i}`} className={e.taskId ? "clickable" : ""} onClick={() => e.taskId && navigate(`/tasks/${e.taskId}`)}>
-                    <td>
-                      <span className={`pill ${EVENT_TONE[e.eventType] ?? "pill-dim"}`}>{e.eventType}</span>
-                      {sseHasDetail(e) ? <span className="faint" style={{ marginLeft: 8, fontSize: 11 }}>{usageSummary(e)}</span> : null}
-                    </td>
-                    <td className="mono faint">{e.taskId ? short(e.taskId) : "—"}</td>
-                    <td className="mono muted">{fmtTime(e.createdAt)}</td>
+        <CardBody className="flex flex-col gap-3">
+          {loading ? (
+            <LoadingRows />
+          ) : error ? (
+            <ErrorPanel error={error} onRetry={loadInitial} />
+          ) : visible.length === 0 ? (
+            <Empty
+              icon={<Activity className="size-5" aria-hidden="true" />}
+              title="暂无日志"
+              hint="发送 Webhook 或运行 Worker 后，任务事件将出现在这里"
+            />
+          ) : (
+            <div className="max-h-[62vh] overflow-auto rounded-lg border border-line">
+              <table className="w-full min-w-[520px] text-[13px]">
+                <thead className="sticky top-0 bg-surface-2 text-[11px] tracking-wide text-faint">
+                  <tr>
+                    {["事件", "任务", "时间"].map((h) => (
+                      <th key={h} className="px-3 py-2 text-left font-semibold">{h}</th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody>
+                  {visible.map((e, i) => (
+                    <tr
+                      key={`${eventKey(e)}-${i}`}
+                      className={e.taskId ? "cursor-pointer border-t border-line hover:bg-surface-2/60" : "border-t border-line"}
+                      onClick={() => e.taskId && navigate(`/tasks/${e.taskId}`)}
+                    >
+                      <td className="px-3 py-2">
+                        <Badge
+                          tone={
+                            e.eventType === "task.completed"
+                              ? "ok"
+                              : e.eventType === "task.failed"
+                                ? "err"
+                                : e.eventType === "task.retry_scheduled"
+                                  ? "warn"
+                                  : e.eventType === "task.publishing"
+                                    ? "violet"
+                                    : e.eventType.startsWith("task.started") || e.eventType === "task.leased" || e.eventType === "task.analysis_usage"
+                                      ? "info"
+                                      : "neutral"
+                          }
+                          className="rounded-md font-mono"
+                        >
+                          {e.eventType}
+                        </Badge>
+                        {sseHasDetail(e) ? (
+                          <span className="ml-2 font-mono text-[11px] text-faint">{usageSummary(e)}</span>
+                        ) : null}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-xs text-faint">{e.taskId ? short(e.taskId) : "—"}</td>
+                      <td className="px-3 py-2 font-mono text-xs text-muted">{fmtTime(e.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-        {hasMore || loadingMore ? (
-          <div ref={sentinelRef} className="load-more-hint">
-            {loadingMore
-              ? "加载中…"
-              : moreError
-                ? `加载更早日志失败：${moreError}`
-                : "向下滚动加载更早日志"}
-          </div>
-        ) : null}
-      </section>
+          {hasMore || loadingMore ? (
+            <div ref={sentinelRef} className="load-more-hint text-center text-xs text-faint">
+              {loadingMore
+                ? "加载中…"
+                : moreError
+                  ? `加载更早日志失败：${moreError}`
+                  : "向下滚动加载更早日志"}
+            </div>
+          ) : null}
+        </CardBody>
+      </Card>
 
-      <section className="panel">
-        <div className="panel-title"><h2>Webhook 投递</h2><span className="count">{deliveries.length}</span></div>
-        {deliveries.length === 0 ? (
-          <Empty icon={<DatabaseIcon size={30} />} title="暂无 Webhook 投递" hint="GitHub 事件到达时会记录在这里" />
-        ) : (
-          <div className="tablewrap">
-            <table className="table">
-              <thead><tr><th>事件</th><th>状态</th><th>说明</th><th>时间</th></tr></thead>
-              <tbody>
-                {deliveries.map((d, i) => (
-                  <tr key={i}>
-                    <td><span className="chip">{d.eventName}</span></td>
-                    <td><DeliveryPill status={d.status} /></td>
-                    <td className="muted">{d.outcomeReason ?? "—"}</td>
-                    <td className="mono muted">{fmtTime(d.receivedAt)}</td>
+      <Card>
+        <CardHeader className="justify-between">
+          <CardTitle>Webhook 投递</CardTitle>
+          <span className="text-xs text-faint tabular-nums">{deliveries.length}</span>
+        </CardHeader>
+        <CardBody>
+          {deliveries.length === 0 ? (
+            <Empty
+              icon={<Database className="size-5" aria-hidden="true" />}
+              title="暂无 Webhook 投递"
+              hint="GitHub 事件到达时会记录在这里"
+            />
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-line">
+              <table className="w-full min-w-[560px] text-[13px]">
+                <thead className="bg-surface-2 text-[11px] tracking-wide text-faint">
+                  <tr>
+                    {["事件", "状态", "说明", "时间"].map((h) => (
+                      <th key={h} className="px-3 py-2 text-left font-semibold">{h}</th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {deliveries.map((d, i) => (
+                    <tr key={i} className="border-t border-line">
+                      <td className="px-3 py-2"><Badge tone="neutral" className="rounded-md font-mono">{d.eventName}</Badge></td>
+                      <td className="px-3 py-2"><DeliveryPill status={d.status} /></td>
+                      <td className="px-3 py-2 text-muted">{d.outcomeReason ?? "—"}</td>
+                      <td className="px-3 py-2 font-mono text-xs text-muted">{fmtTime(d.receivedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardBody>
+      </Card>
     </div>
   );
 }
@@ -340,7 +394,7 @@ function usageSummary(e: LogEvent): string {
 
 function DeliveryPill({ status }: { status: string }) {
   const tone = status === "completed" || status === "processed" ? "ok" : status === "failed" ? "err" : "warn";
-  return <span className={`pill pill-${tone}`}>{status}</span>;
+  return <Badge tone={tone} dot>{status}</Badge>;
 }
 
 function buildBundle(

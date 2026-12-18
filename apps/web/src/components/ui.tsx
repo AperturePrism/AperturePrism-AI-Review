@@ -1,16 +1,8 @@
 import type { ReactNode } from "react";
+import { Badge, type Tone } from "../ui/badge";
+import { Empty, ErrorPanel, LoadingRows } from "../ui/states";
 
-/** status → pill tone + label */
-const STATUS_STYLE: Record<string, string> = {
-  running: "pill-info",
-  leased: "pill-info",
-  publishing: "pill-vio",
-  queued: "pill-warn",
-  completed: "pill-ok",
-  failed: "pill-err",
-  retry_wait: "pill-vio-err",
-  canceled: "pill-dim",
-};
+export { Empty, ErrorPanel, LoadingRows };
 
 /** JSON 词法高亮：匹配字符串(含 key)、布尔/null、数字；避免 dangerouslySetInnerHTML。 */
 const JSON_TOKEN_RE =
@@ -28,31 +20,31 @@ export function JsonBlock({ data }: { data: unknown }) {
     if (str) {
       if (colon) {
         nodes.push(
-          <span key={key++} className="j-key">
+          <span key={key++} className="text-[color:var(--j-key)]">
             {str}
           </span>,
         );
         nodes.push(
-          <span key={key++} className="j-colon">
+          <span key={key++} className="text-faint">
             :
           </span>,
         );
       } else {
         nodes.push(
-          <span key={key++} className="j-str">
+          <span key={key++} className="text-[color:var(--j-str)]">
             {str}
           </span>,
         );
       }
     } else if (full === "true" || full === "false" || full === "null") {
       nodes.push(
-        <span key={key++} className="j-bool">
+        <span key={key++} className="text-[color:var(--j-bool)]">
           {full}
         </span>,
       );
     } else {
       nodes.push(
-        <span key={key++} className="j-num">
+        <span key={key++} className="text-[color:var(--j-num)]">
           {full}
         </span>,
       );
@@ -60,16 +52,30 @@ export function JsonBlock({ data }: { data: unknown }) {
     last = match.index + full.length;
   }
   if (last < text.length) nodes.push(text.slice(last));
-  return <pre className="jsonbox">{nodes}</pre>;
+  return (
+    <pre className="overflow-x-auto rounded-lg border border-line bg-surface-2 p-3 font-mono text-xs leading-relaxed text-muted">
+      {nodes}
+    </pre>
+  );
 }
 
 export function StatusPill({ status }: { status: string }) {
-  return <span className={`pill ${STATUS_STYLE[status] ?? "pill-dim"}`}>{status}</span>;
+  const tone: Record<string, Tone> = {
+    running: "info",
+    leased: "info",
+    publishing: "violet",
+    queued: "warn",
+    completed: "ok",
+    failed: "err",
+    retry_wait: "violet",
+    canceled: "neutral",
+  };
+  return <Badge tone={tone[status] ?? "neutral"}>{status}</Badge>;
 }
 
 export function TypeChip({ type }: { type: string }) {
-  const cls = type === "repository_index" ? "chip chip-type-index" : "chip chip-type";
-  return <span className={cls}>{TYPE_LABEL[type] ?? type}</span>;
+  const tone: Tone = type === "repository_index" ? "violet" : type === "pr_review" ? "violet" : "info";
+  return <Badge tone={tone} className="rounded-md">{TYPE_LABEL[type] ?? type}</Badge>;
 }
 
 export const TYPE_LABEL: Record<string, string> = {
@@ -78,23 +84,22 @@ export const TYPE_LABEL: Record<string, string> = {
   repository_index: "索引",
 };
 
-/** Pill for severity S0-S3 / unknown (`.s0`..`.sunknown` provide the tones). */
+/** Pill for severity S0-S3 / unknown. */
 export function SeverityPill({ value }: { value: string }) {
-  return <span className={`pill ${clsOf("s", value)}`}>{value}</span>;
+  const k = (value || "").toLowerCase();
+  const tone: Tone = k === "s0" || k === "s1" || k === "critical" || k === "high" ? "err" : k === "s2" || k === "medium" ? "warn" : k === "s3" || k === "low" ? "info" : "neutral";
+  return <Badge tone={tone}>{value}</Badge>;
 }
 
 export function PriorityPill({ value }: { value: string }) {
-  return <span className={`pill ${clsOf("p", value)}`}>{value}</span>;
+  const k = (value || "").toLowerCase();
+  const tone: Tone = k === "p0" || k === "p1" ? "err" : k === "p2" ? "warn" : k === "p3" ? "info" : "neutral";
+  return <Badge tone={tone}>{value}</Badge>;
 }
 
 export function QualityPill({ value }: { value: string }) {
-  return <span className={`pill ${clsOf("q", value)}`}>{value}</span>;
-}
-
-/** Maps a value to its css tint class: s0/s1/…, p0/p1/…, qcomplete/… */
-function clsOf(prefix: string, value: string): string {
-  const key = String(value || "").toLowerCase();
-  return `${prefix}${key === "needs_triage" || key.includes(" ") || !key ? key.replace(/ /g, "_") : key}`;
+  const tone: Tone = /\b(high|good|complete)\b/i.test(value) ? "ok" : /\b(low|poor)\b/i.test(value) ? "err" : "info";
+  return <Badge tone={tone}>{value}</Badge>;
 }
 
 /** Compact human time, relative for <1h else absolute. */
@@ -117,48 +122,4 @@ export function fmtTime(iso: string): string {
 
 export function shortText(value: string, max = 12): string {
   return value.length > max ? `${value.slice(0, max)}…` : value;
-}
-
-export function Empty(props: { icon?: ReactNode; title: string; hint?: string }) {
-  return (
-    <div className="state" style={{ flexDirection: "column", textAlign: "center", padding: "26px 0" }}>
-      {props.icon}
-      <div>
-        <div style={{ fontWeight: 600, color: "var(--text)" }}>{props.title}</div>
-        {props.hint ? <div style={{ fontSize: 12, marginTop: 3, color: "var(--faint)" }}>{props.hint}</div> : null}
-      </div>
-    </div>
-  );
-}
-
-/** 统一的加载失败面板：错误信息 + 可选的重试按钮。 */
-export function ErrorPanel({ error, onRetry }: { error: string; onRetry?: () => void }) {
-  return (
-    <div className="panel err-panel">
-      <div className="err-panel-row">
-        <span className="err-panel-mark" aria-hidden="true">
-          !
-        </span>
-        <div style={{ minWidth: 0 }}>
-          <div className="err-panel-title">加载失败</div>
-          <p className="err-panel-detail">{error}</p>
-        </div>
-        {onRetry ? (
-          <button className="btn" onClick={onRetry} style={{ marginLeft: "auto", flexShrink: 0 }}>
-            重试
-          </button>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-export function LoadingRows() {
-  return (
-    <div>
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="skeleton sk-row" />
-      ))}
-    </div>
-  );
 }

@@ -10,7 +10,7 @@ export function ExplanationTree({
     <div className="auto-explanation">
       <div>
         <span
-          className={`pill ${explanation.passed ? "pill-ok" : "pill-warn"}`}
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${explanation.passed ? "border-ok/25 bg-ok/10 text-ok" : "border-warn/25 bg-warn/10 text-warn"}`}
         >
           {explanation.passed ? "满足" : "不满足"}
         </span>
@@ -54,14 +54,14 @@ export function AutomationPager(props: {
         共 {props.total} 条 · 第 {Math.floor(props.offset / 50) + 1} 页
       </span>
       <button
-        className="btn"
+        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
         disabled={props.loading || !props.hasPrevious}
         onClick={props.previous}
       >
         上一页记录
       </button>
       <button
-        className="btn"
+        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
         disabled={props.loading || !props.hasNext}
         onClick={props.next}
       >

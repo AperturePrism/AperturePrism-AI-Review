@@ -117,12 +117,12 @@ export function ManualReviewBatch({
       }}
     >
       <h3 style={{ fontSize: 14, marginTop: 0 }}>多选批量审查</h3>
-      <p className="faint" style={{ fontSize: 12 }}>
+      <p className="text-faint" style={{ fontSize: 12 }}>
         勾选同一仓库的多个 {type === "issue" ? "Issue" : "PR"}
         ，保存为持久批次并启动。关闭页面后任务仍会执行，可在批量审查页查看真实进度。
       </p>
       {!repository ? (
-        <p className="faint">请先选择仓库。</p>
+        <p className="text-faint">请先选择仓库。</p>
       ) : loading ? (
         <p role="status">正在加载可选对象…</p>
       ) : listError ? (
@@ -130,15 +130,15 @@ export function ManualReviewBatch({
           无法读取可选对象：{listError}
         </p>
       ) : !available.length ? (
-        <p className="faint">
+        <p className="text-faint">
           当前列表没有可选的 {type === "issue" ? "Issue" : "PR"}
           ，仍可在上方输入单个编号。
         </p>
       ) : (
         <>
-          <div className="actions" style={{ marginBottom: 10 }}>
+          <div className="flex flex-wrap items-center gap-2" style={{ marginBottom: 10 }}>
             <button
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               type="button"
               disabled={busy || disabled}
               onClick={() => {
@@ -149,14 +149,14 @@ export function ManualReviewBatch({
               选择当前列表
             </button>
             <button
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               type="button"
               disabled={busy || disabled || !selected.size}
               onClick={() => setSelection(new Set())}
             >
               清空选择
             </button>
-            <span className="faint">
+            <span className="text-faint">
               已选 {selected.size} / {MAX_MANUAL_REVIEW_BATCH_ITEMS}
             </span>
           </div>
@@ -204,7 +204,7 @@ export function ManualReviewBatch({
             ))}
           </div>
           <form
-            className="actions"
+            className="flex flex-wrap items-center gap-2"
             style={{ marginTop: 12 }}
             onSubmit={(event) => {
               event.preventDefault();
@@ -212,12 +212,12 @@ export function ManualReviewBatch({
             }}
           >
             <label
-              className="faint"
+              className="text-faint"
               style={{ display: "flex", alignItems: "center", gap: 8 }}
             >
               批次并发数
               <input
-                className="input"
+                className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
                 type="number"
                 min={1}
                 max={100}
@@ -230,7 +230,7 @@ export function ManualReviewBatch({
               />
             </label>
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               type="submit"
               disabled={busy || disabled || !selected.size}
             >
@@ -269,11 +269,11 @@ export function ManualReviewBatch({
               批次已创建，启动未确认：{receipt.error}。重试只会启动这个批次。
             </p>
           ) : null}
-          <div className="actions">
+          <div className="flex flex-wrap items-center gap-2">
             {receipt.error ? (
               <button
                 type="button"
-                className="btn"
+                className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
                 disabled={busy || disabled}
                 onClick={() => {
                   changeBusy(true);

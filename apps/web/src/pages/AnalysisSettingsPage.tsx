@@ -7,23 +7,25 @@ export const consolePages: ConsolePage[] = [{ path: "/analysis", label: "分析�
 import { navigate } from "../hooks/useHash";
 import { isLocalRuntime } from "../lib/api-base";
 import { SettingsSection } from "../components/SettingsSection";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
 
 /** Issue / PR 分析行为的全局默认，单一归属。仓库级覆盖在「已安装仓库」页。 */
 export function AnalysisSettingsPage() {
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">分析设置</h1>
-          <p className="page-desc">Issue 分析与 PR 审查的全局默认行为</p>
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader title="分析设置" description="Issue 分析与 PR 审查的全局默认行为" />
 
-      <section className="panel">
-        <div className="panel-title"><h2>审核规则</h2></div>
-        <p className="faint">全局审核规则、文件与链接导入，以及仓库规则默认开关已集中到「审核规则」页管理。</p>
-        <button className="btn" onClick={() => navigate("/repo-rules")}>前往「审核规则」</button>
-      </section>
+      <Card>
+        <CardHeader><CardTitle>审核规则</CardTitle></CardHeader>
+        <CardBody className="flex flex-col items-start gap-3">
+          <p className="text-xs leading-relaxed text-muted">
+            全局审核规则、文件与链接导入，以及仓库规则默认开关已集中到「审核规则」页管理。
+          </p>
+          <Button onClick={() => navigate("/repo-rules")}>前往「审核规则」</Button>
+        </CardBody>
+      </Card>
 
       <SettingsSection
         keys={[
@@ -52,26 +54,24 @@ export function AnalysisSettingsPage() {
           "pr_auto_merge_enabled",
           "pr_auto_merge_method",
           "pr_auto_merge_required_checks",
-          // 自动修复只在本地单机模式生效（服务器模式不读取该开关），不误导服务器用户。
           ...(isLocalRuntime() ? ["auto_fix_enabled"] : []),
         ]}
         title="PR 审查"
         desc="审查结果如何回写到 Pull Request；自动合并为全局默认，可在「已安装仓库」页按仓库覆盖"
       />
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>仓库级覆盖</h2>
-          <span className="count">按仓库粒度</span>
-        </div>
-        <p className="faint" style={{ margin: "0 0 8px", fontSize: 12 }}>
-          协作仓库可能需要不同的行为（例如不自动改标题、不自动指派）。在
-          「已安装仓库」页打开某个仓库的「分析设置」即可单独覆盖，未覆盖时跟随上面的全局默认。
-        </p>
-        <button className="btn" onClick={() => navigate("/repos")}>
-          前往「已安装仓库」
-        </button>
-      </section>
+      <Card>
+        <CardHeader className="justify-between gap-3">
+          <CardTitle>仓库级覆盖</CardTitle>
+          <span className="text-xs text-faint">按仓库粒度</span>
+        </CardHeader>
+        <CardBody className="flex flex-col items-start gap-3">
+          <p className="text-xs leading-relaxed text-muted">
+            协作仓库可能需要不同的行为（例如不自动改标题、不自动指派）。在「已安装仓库」页打开某个仓库的「分析设置」即可单独覆盖，未覆盖时跟随上面的全局默认。
+          </p>
+          <Button onClick={() => navigate("/repos")}>前往「已安装仓库」</Button>
+        </CardBody>
+      </Card>
     </div>
   );
 }

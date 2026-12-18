@@ -25,7 +25,7 @@ export function AutomationReports(context: AutomationPageContext) {
       title="自动化生成的报告"
       description="报告来自实际完成的 report.create 步骤；创建规则本身不会预生成报告。"
       actions={
-        <button className="btn" disabled={list.loading} onClick={list.refresh}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" disabled={list.loading} onClick={list.refresh}>
           刷新报告
         </button>
       }
@@ -44,11 +44,11 @@ export function AutomationReports(context: AutomationPageContext) {
                 <h3>{artifact.format.toUpperCase()} 审查报告</h3>
                 <p>运行 {artifact.runId}</p>
               </div>
-              <span className="chip">{formatDate(artifact.createdAt)}</span>
+              <span className="inline-flex items-center rounded-md border border-line bg-surface-2 px-2 py-0.5 text-[11px] leading-4 text-muted data-[on=true]:border-info/25 data-[on=true]:bg-info/10 data-[on=true]:text-info">{formatDate(artifact.createdAt)}</span>
             </div>
-            <div className="actions">
+            <div className="flex flex-wrap items-center gap-2">
               <button
-                className="btn"
+                className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
                 disabled={mutation.busy}
                 onClick={() =>
                   void mutation.run(
@@ -66,7 +66,7 @@ export function AutomationReports(context: AutomationPageContext) {
                 纯文本预览
               </button>
               <button
-                className="btn btn-primary"
+                className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
                 disabled={mutation.busy}
                 onClick={() =>
                   void mutation.run(async () => {
@@ -101,7 +101,7 @@ export function AutomationReports(context: AutomationPageContext) {
         <section className="auto-report-preview">
           <div className="wb-record-head">
             <h3>报告纯文本预览</h3>
-            <button className="btn" onClick={() => setSelected(null)}>
+            <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={() => setSelected(null)}>
               关闭预览
             </button>
           </div>

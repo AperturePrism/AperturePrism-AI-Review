@@ -19,7 +19,7 @@ function applyTheme(theme: Theme): void {
   if (typeof document === "undefined") return;
   document.documentElement.dataset.theme = theme;
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (meta) meta.content = theme === "light" ? "#f4f7fb" : "#0b1220";
+  if (meta) meta.content = theme === "light" ? "#f6f7f9" : "#0a0c10";
 }
 
 /**

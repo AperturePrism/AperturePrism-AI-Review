@@ -6,8 +6,12 @@ export const consolePages: ConsolePage[] = [{ path: "/users", label: "用户管�
 
 import { useCallback, useEffect, useState } from "react";
 import { bumpCache, fetchMe, fetchUsers, setUserRoles, type UserRow } from "../lib/api";
-import { RefreshIcon, ShieldIcon } from "../components/icons";
+import { RefreshCw, ShieldCheck } from "lucide-react";
 import { ErrorPanel, LoadingRows } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge, MonoTag } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
 import { useToast } from "../components/Toast";
 
 /**
@@ -87,82 +91,74 @@ export function UsersPage() {
   };
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">用户管理</h1>
-          <p className="page-desc">GitHub OAuth 登录用户与角色（管理员 / 只读操作员）</p>
-        </div>
-        <div className="actions">
-          <button className="btn" onClick={() => { bumpCache(); load(); }} disabled={loading}>
-            <RefreshIcon size={16} />
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="用户管理"
+        description="GitHub OAuth 登录用户与角色（管理员 / 只读操作员）"
+        actions={
+          <Button onClick={() => { bumpCache(); load(); }} disabled={loading}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
             刷新
-          </button>
-        </div>
-      </div>
+          </Button>
+        }
+      />
 
       {error ? (
         <ErrorPanel error={error} onRetry={load} />
       ) : loading ? (
-        <div className="panel"><LoadingRows /></div>
+        <Card><CardBody><LoadingRows /></CardBody></Card>
       ) : (
-        <div className="stack">
-          <section className="panel">
-            <div className="panel-title"><h2><ShieldIcon size={14} /> 用户列表</h2><span className="count">{users.length}</span></div>
+        <Card>
+          <CardHeader className="justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <ShieldCheck className="size-3.5 text-accent" aria-hidden="true" />
+              用户列表
+            </CardTitle>
+            <MonoTag>{users.length}</MonoTag>
+          </CardHeader>
+          <CardBody className="flex flex-col gap-3">
             {users.length === 0 ? (
-              <p className="faint" style={{ margin: 0, fontSize: 12 }}>
+              <p className="text-xs text-faint">
                 暂无用户。首次通过 GitHub OAuth 登录的用户会自动成为管理员。
               </p>
             ) : (
-              <div className="stack">
+              <div className="flex flex-col gap-2">
                 {users.map((user) => {
                   const busyUser = busy === user.login;
                   return (
                     <div
                       key={user.login}
-                      className="result-card"
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 12,
-                        flexWrap: "wrap",
-                      }}
+                      className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface-2/40 px-3.5 py-3"
                     >
-                      <div style={{ minWidth: 0, flex: "1 1 180px" }}>
-                        <div className="result-title" style={{ fontSize: 14 }}>
-                          {user.login}
-                        </div>
+                      <div className="min-w-0 flex-1 basis-40">
+                        <div className="truncate text-sm font-semibold text-text">{user.login}</div>
                         {user.displayName ? (
-                          <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
-                            {user.displayName}
-                          </div>
+                          <div className="mt-0.5 text-xs text-faint">{user.displayName}</div>
                         ) : null}
                       </div>
-                      <span
-                        className={`pill ${user.isAdmin ? "pill-ok" : user.isReadOnly ? "pill-warn" : "pill-dim"}`}
-                      >
+                      <Badge tone={user.isAdmin ? "ok" : user.isReadOnly ? "warn" : "neutral"} dot>
                         {roleLabel(user)}
-                      </span>
-                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        <button className="btn" disabled={busyUser} onClick={() => toggleAdmin(user)}>
+                      </Badge>
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" disabled={busyUser} onClick={() => toggleAdmin(user)}>
                           {busyUser ? "保存中…" : user.isAdmin ? "移除管理员" : "设为管理员"}
-                        </button>
-                        <button className="btn" disabled={busyUser} onClick={() => toggleReadOnly(user)}>
+                        </Button>
+                        <Button size="sm" disabled={busyUser} onClick={() => toggleReadOnly(user)}>
                           {user.isReadOnly ? "恢复可写" : "设为只读"}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   );
                 })}
               </div>
             )}
-            <p className="faint" style={{ marginTop: 12, fontSize: 12 }}>
+            <p className="text-xs leading-relaxed text-faint">
               {isAdmin
                 ? "管理员可管理用户、配置与维护；只读操作员仅可登录查看（后端对所有写请求统一 403）；普通用户可登录查看并修改自身显示名。"
                 : "当前账号无管理员权限，只能查看。首个 OAuth 登录用户自动成为管理员。"}
             </p>
-          </section>
-        </div>
+          </CardBody>
+        </Card>
       )}
     </div>
   );

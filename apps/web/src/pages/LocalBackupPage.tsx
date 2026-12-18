@@ -14,8 +14,13 @@ export const consolePages: ConsolePage[] = [
 ];
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DownloadIcon, RefreshIcon, TrashIcon, UploadIcon } from "../components/icons";
+import { Download, RefreshCw, Trash2, Upload } from "lucide-react";
 import { Empty, ErrorPanel, LoadingRows, fmtTime } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge, MonoTag } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { NoticeBanner } from "../ui/notice-banner";
 import { useToast } from "../components/Toast";
 import { isLocalRuntime } from "../lib/api-base";
 import { fetchMe } from "../lib/api/account";
@@ -141,122 +146,108 @@ export function LocalBackupPage() {
 
   if (!local) {
     return (
-      <div className="stack">
-        <section className="panel">
-          <div className="panel-title">
-            <h2>备份与恢复</h2>
-          </div>
-          <p className="state state-empty">
-            本页仅 APP 内嵌本地服务模式可用；服务器模式的备份在「系统配置」页。
-          </p>
-        </section>
+      <div className="flex flex-col gap-5">
+        <PageHeader
+          title="备份与恢复"
+          description="本机 SQLite 快照备份与恢复；服务器模式的备份在「系统配置」页。"
+        />
+        <Card><CardBody>
+          <p className="text-[13px] text-faint">本页仅 APP 内嵌本地服务模式可用；服务器模式的备份在「系统配置」页。</p>
+        </CardBody></Card>
       </div>
     );
   }
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">备份与恢复</h1>
-          <p className="page-desc">
-            本机 SQLite 快照（&lt;数据目录&gt;/backups）。导入会替换当前数据库并在重启后生效。
-          </p>
-        </div>
-        <div className="actions">
-          <button className="btn btn-primary" onClick={() => void create()} disabled={busy || !isAdmin}>
-            立即备份
-          </button>
-          <button
-            className="btn"
-            onClick={() => fileRef.current?.click()}
-            disabled={busy || !isAdmin}
-          >
-            <UploadIcon size={16} />
-            导入备份
-          </button>
-          <button className="btn" onClick={() => { setError(null); load(); }} disabled={busy}>
-            <RefreshIcon size={16} />
-            刷新
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept={IMPORT_ACCEPT}
-            hidden
-            aria-label="选择备份文件"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void importFile(file);
-            }}
-          />
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="备份与恢复"
+        description="本机 SQLite 快照（<数据目录>/backups）。导入会替换当前数据库并在重启后生效。"
+        actions={
+          <>
+            <Button variant="primary" onClick={() => void create()} disabled={busy || !isAdmin}>
+              立即备份
+            </Button>
+            <Button onClick={() => fileRef.current?.click()} disabled={busy || !isAdmin}>
+              <Upload className="size-3.5" aria-hidden="true" />
+              导入备份
+            </Button>
+            <Button onClick={() => { setError(null); load(); }} disabled={busy}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              刷新
+            </Button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept={IMPORT_ACCEPT}
+              hidden
+              aria-label="选择备份文件"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void importFile(file);
+              }}
+            />
+          </>
+        }
+      />
 
       {pendingRestart ? (
-        <section className="panel">
-          <div className="panel-title">
-            <h2>需要重启</h2>
-          </div>
-          <p className="state state-warn">
-            数据库文件已被替换。请退出并重新打开 APP，新的数据才会生效；原库已自动另存为 pre-restore 备份。
-          </p>
-        </section>
+        <NoticeBanner tone="warn" title="需要重启">
+          数据库文件已被替换。请退出并重新打开 APP，新的数据才会生效；原库已自动另存为 pre-restore 备份。
+        </NoticeBanner>
       ) : null}
 
       {!isAdmin && items !== null ? (
-        <p className="faint" style={{ fontSize: 12 }}>
+        <p className="text-xs text-faint">
           备份包含账号与审计数据，仅管理员可以查看、下载和管理。
         </p>
       ) : null}
 
       {isAdmin ? (
-      <section className="panel">
-        <div className="panel-title">
-          <h2>本机备份</h2>
-          <span className="count">{items?.length ?? "–"} 份</span>
-        </div>
-        {error ? (
-          <ErrorPanel error={error} onRetry={load} />
-        ) : items === null ? (
-          <LoadingRows />
-        ) : items.length === 0 ? (
-          <Empty
-            title="还没有备份"
-            hint="点击「立即备份」生成第一份一致性快照"
-          />
-        ) : (
-          <div className="stack">
-            {items.map((item) => (
-              <article key={item.name} className="result-card">
-                <div className="result-top">
-                  <span className="result-title mono">{item.name}</span>
-                  <span className="chip mono">{humanSize(item.size)}</span>
-                  <span className="faint">{fmtTime(item.createdAt)}</span>
-                  <button
-                    className="btn btn-ghost"
-                    style={{ marginLeft: "auto", padding: "4px 10px" }}
-                    onClick={() => void download(item.name)}
+        <Card>
+          <CardHeader className="justify-between">
+            <CardTitle>本机备份</CardTitle>
+            <MonoTag>{items?.length ?? "–"} 份</MonoTag>
+          </CardHeader>
+          <CardBody className="flex flex-col gap-3">
+            {error ? (
+              <ErrorPanel error={error} onRetry={load} />
+            ) : items === null ? (
+              <LoadingRows />
+            ) : items.length === 0 ? (
+              <Empty title="还没有备份" hint="点击「立即备份」生成第一份一致性快照" />
+            ) : (
+              <div className="flex flex-col gap-2">
+                {items.map((item) => (
+                  <article
+                    key={item.name}
+                    className="flex flex-wrap items-center gap-2.5 rounded-lg border border-line bg-surface-2/40 px-3.5 py-2.5"
                   >
-                    <DownloadIcon size={14} />
-                    下载
-                  </button>
-                  <button
-                    className="btn btn-ghost"
-                    style={{ padding: "4px 10px" }}
-                    onClick={() => void remove(item.name)}
-                    disabled={busy || !isAdmin}
-                    aria-label={`删除备份 ${item.name}`}
-                  >
-                    <TrashIcon size={14} />
-                    删除
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
+                    <span className="font-mono text-xs font-semibold text-text">{item.name}</span>
+                    <Badge tone="neutral" className="font-mono">{humanSize(item.size)}</Badge>
+                    <span className="font-mono text-xs text-faint">{fmtTime(item.createdAt)}</span>
+                    <div className="ml-auto flex items-center gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => void download(item.name)}>
+                        <Download className="size-3.5" aria-hidden="true" />
+                        下载
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void remove(item.name)}
+                        disabled={busy || !isAdmin}
+                        aria-label={`删除备份 ${item.name}`}
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                        删除
+                      </Button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </CardBody>
+        </Card>
       ) : null}
     </div>
   );

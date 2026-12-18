@@ -16,8 +16,14 @@ import {
   type ResultList,
   type SubjectResult,
 } from "../lib/api";
-import { ChevronDownIcon, ChevronRightIcon, DownloadIcon, RefreshIcon, SearchIcon, XCircleIcon } from "../components/icons";
 import { Empty, ErrorPanel, JsonBlock, LoadingRows, fmtTime, shortText } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { Input } from "../ui/input";
+import { cn } from "../ui/cn";
+import { ChevronDown, ChevronRight, Download, RefreshCw, Search, XCircle } from "lucide-react";
 import { explainUnknown } from "../lib/errors";
 import {
   issueCategoryLabel,
@@ -248,95 +254,104 @@ export function ResultsPage(props: { type: "issue" | "pr"; label: string }) {
   };
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">{props.label}</h1>
-          <p className="page-desc">已持久化的结构化分析结果</p>
-        </div>
-        <div className="actions">
-          <button
-            className="btn"
-            onClick={exportResults}
-            disabled={loading || filtered.length === 0}
-          >
-            导出
-          </button>
-          <button className="btn" onClick={() => { bumpCache(); refresh(); }} disabled={loading}>
-            <RefreshIcon size={16} />
-            刷新
-          </button>
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title={props.label}
+        description="已持久化的结构化分析结果"
+        actions={
+          <>
+            <Button
+              onClick={exportResults}
+              disabled={loading || filtered.length === 0}
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              导出
+            </Button>
+            <Button onClick={() => { bumpCache(); refresh(); }} disabled={loading}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              刷新
+            </Button>
+          </>
+        }
+      />
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>结果</h2>
-          <span className="count">{list?.items.length ?? "–"} 条</span>
-          {selected.size > 0 ? (
-            <span className="count" style={{ marginLeft: 8 }}>
-              已选 {selected.size} 项
-            </span>
-          ) : null}
-        </div>
-        <div className="filters" style={{ marginBottom: 14, gap: 10 }}>
-          <label className="searchbox">
-            <SearchIcon size={15} />
-            <input
-              className="input"
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="搜索 #编号 / 仓库/摘要…"
-              aria-label="搜索结果"
-            />
-          </label>
-          {filtered.length > 0 ? (
-            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
-              <input type="checkbox" checked={filtered.every((i) => selected.has(resultKey(i))) && selected.size > 0} onChange={toggleAllVisible} />
-              全选本页（{filtered.length}）
-            </label>
-          ) : null}
-          {selected.size > 0 ? (
-            <>
-              <button className="btn btn-primary" onClick={() => void bulkRevoke()} disabled={bulkRevoking}>
-                {bulkRevoking ? "撤回中…" : `批量撤回（${selected.size}）`}
-              </button>
-              <button className="btn" onClick={() => void bulkDelete()} disabled={bulkRevoking}>
-                批量删除
-              </button>
-              <button className="btn" onClick={clearSelected} disabled={bulkRevoking}>
-                取消选择
-              </button>
-            </>
-          ) : null}
-        </div>
-
-        {error ? (
-          <ErrorPanel error={error} onRetry={refresh} />
-        ) : loading || !list ? (
-          loading ? <LoadingRows /> : <Empty title="暂无数据" />
-        ) : filtered.length === 0 ? (
-          <Empty title={search ? "无匹配结果" : "暂无结果"} hint={search ? "换个关键词试试" : "Worker 完成一次分析并发布后，结构化结果将显示在这里"} />
-        ) : (
-          <div className="stack">
-            {filtered.map((item) => (
-              <ResultCard
-                key={item.createdAt + item.subjectNumber}
-                item={item}
-                selected={selected.has(resultKey(item))}
-                onToggleSelect={() => toggleSelected(resultKey(item))}
+      <Card>
+        <CardHeader className="justify-between gap-3">
+          <CardTitle>结果</CardTitle>
+          <div className="flex items-center gap-2">
+            <Badge tone="neutral" className="font-mono">{list?.items.length ?? "–"} 条</Badge>
+            {selected.size > 0 ? (
+              <Badge tone="accent">已选 {selected.size} 项</Badge>
+            ) : null}
+          </div>
+        </CardHeader>
+        <CardBody className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="relative flex min-w-[220px] flex-1 items-center">
+              <Search className="pointer-events-none absolute left-2.5 size-3.5 text-faint" aria-hidden="true" />
+              <Input
+                type="search"
+                className="w-full pl-8"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="搜索 #编号 / 仓库/摘要…"
+                aria-label="搜索结果"
               />
-            ))}
+            </label>
+            {filtered.length > 0 ? (
+              <label className="flex items-center gap-1.5 text-xs text-muted">
+                <input
+                  type="checkbox"
+                  className="accent-accent"
+                  checked={filtered.every((i) => selected.has(resultKey(i))) && selected.size > 0}
+                  onChange={toggleAllVisible}
+                />
+                全选本页（{filtered.length}）
+              </label>
+            ) : null}
+            {selected.size > 0 ? (
+              <>
+                <Button variant="primary" size="sm" onClick={() => void bulkRevoke()} disabled={bulkRevoking}>
+                  {bulkRevoking ? "撤回中…" : `批量撤回（${selected.size}）`}
+                </Button>
+                <Button size="sm" onClick={() => void bulkDelete()} disabled={bulkRevoking}>
+                  批量删除
+                </Button>
+                <Button size="sm" variant="ghost" onClick={clearSelected} disabled={bulkRevoking}>
+                  取消选择
+                </Button>
+              </>
+            ) : null}
           </div>
-        )}
 
-        {hasMore || loadingMore ? (
-          <div ref={sentinelRef} className="load-more-hint">
-            {loadingMore ? "加载中…" : "向下滚动加载更多"}
-          </div>
-        ) : null}
-      </section>
+          {error ? (
+            <ErrorPanel error={error} onRetry={refresh} />
+          ) : loading ? (
+            <LoadingRows />
+          ) : !list ? (
+            <Empty title="暂无数据" />
+          ) : filtered.length === 0 ? (
+            <Empty title={search ? "无匹配结果" : "暂无结果"} hint={search ? "换个关键词试试" : "Worker 完成一次分析并发布后，结构化结果将显示在这里"} />
+          ) : (
+            <div className="flex flex-col gap-3">
+              {filtered.map((item) => (
+                <ResultCard
+                  key={item.createdAt + item.subjectNumber}
+                  item={item}
+                  selected={selected.has(resultKey(item))}
+                  onToggleSelect={() => toggleSelected(resultKey(item))}
+                />
+              ))}
+            </div>
+          )}
+
+          {hasMore || loadingMore ? (
+            <div ref={sentinelRef} className="py-2 text-center text-xs text-faint">
+              {loadingMore ? "加载中…" : "向下滚动加载更多"}
+            </div>
+          ) : null}
+        </CardBody>
+      </Card>
     </div>
   );
 }
@@ -418,25 +433,31 @@ function ResultCard({
   };
 
   return (
-    <article className={`result-card${selected ? " result-card-selected" : ""}`}>
-      <div className="result-top">
-        <label style={{ display: "flex", alignItems: "center" }} title="选择以批量撤回">
+    <article
+      className={cn(
+        "rounded-xl border bg-surface transition-colors",
+        selected ? "border-accent/50 ring-1 ring-accent/30" : "border-line",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
+        <label className="flex items-center" title="选择以批量撤回">
           <input
             type="checkbox"
+            className="accent-accent"
             checked={selected}
             onChange={onToggleSelect}
             aria-label={`选择 #${item.subjectNumber}`}
           />
         </label>
-        <span className="result-title">
-          #{item.subjectNumber} <span className="result-repo">{item.repositoryFullName}</span>
+        <span className="text-sm font-semibold text-text">
+          #{item.subjectNumber}{" "}
+          <span className="font-mono text-xs font-normal text-muted">{item.repositoryFullName}</span>
         </span>
-        <span className="chip mono">{shortText(item.revision, 10)}</span>
-        <span className="faint">{fmtTime(item.createdAt)}</span>
-        <span className="pill pill-ok">已发布</span>
+        <Badge tone="neutral" className="font-mono">{shortText(item.revision, 10)}</Badge>
+        <span className="text-xs text-faint">{fmtTime(item.createdAt)}</span>
+        <Badge tone="ok" dot>已发布</Badge>
         <a
-          className="btn btn-ghost"
-          style={{ marginLeft: "auto", padding: "4px 10px" }}
+          className="ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-text"
           href={githubUrl(item)}
           target="_blank"
           rel="noreferrer"
@@ -445,36 +466,51 @@ function ResultCard({
         </a>
         {localMode && item.subjectType === "pr" ? (
           <button
-            className="btn btn-ghost"
-            style={{ padding: "4px 10px" }}
+            type="button"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-50"
             onClick={() => void exportSarif()}
             disabled={exporting}
             aria-label="导出该 PR 的 SARIF"
           >
-            <DownloadIcon size={14} />
+            <Download className="size-3.5" aria-hidden="true" />
             {exporting ? "导出中…" : "SARIF"}
           </button>
         ) : null}
         <button
-          className="btn btn-ghost"
-          style={{ padding: "4px 10px" }}
+          type="button"
+          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-err transition-colors hover:bg-err/10 disabled:opacity-50"
           onClick={revoke}
           disabled={revoking}
           aria-label="一键撤回已发布的 AI 审查"
         >
-          <XCircleIcon size={14} />
+          <XCircle className="size-3.5" aria-hidden="true" />
           {revoking ? "撤回中…" : "撤回"}
         </button>
       </div>
 
-      {norm.isIssue ? <IssueBody norm={norm} /> : <PrBody norm={norm} />}
+      <div className="flex flex-col gap-3 px-4 py-3.5">
+        {norm.isIssue ? <IssueBody norm={norm} /> : <PrBody norm={norm} />}
 
-      <button className="detail-btn" onClick={() => setOpen((v) => !v)}>
-        {open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
-        {open ? "收起原始数据" : "查看原始数据"}
-      </button>
-      {open ? <JsonBlock data={item.result} /> : null}
+        <button
+          type="button"
+          className="inline-flex w-fit items-center gap-1.5 rounded-md border border-line bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:text-text"
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}
+          {open ? "收起原始数据" : "查看原始数据"}
+        </button>
+        {open ? <JsonBlock data={item.result} /> : null}
+      </div>
     </article>
+  );
+}
+
+function SectionBlock({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+      <h4 className="text-xs font-semibold tracking-wide text-text">{title}</h4>
+      {children}
+    </div>
   );
 }
 
@@ -502,9 +538,9 @@ function IssueBody({ norm }: { norm: NormResult }) {
 
   return (
     <>
-      <p className="result-summary">{norm.summary || "无摘要"}</p>
+      <p className="text-[13px] leading-relaxed text-text">{norm.summary || "无摘要"}</p>
 
-      <div className="result-meta">
+      <div className="flex flex-wrap items-center gap-1.5">
         <SeverityBadge value={str(r.severity)} />
         <PriorityBadge value={str(r.priority)} />
         <QualityBadge value={str(r.quality)} />
@@ -512,92 +548,83 @@ function IssueBody({ norm }: { norm: NormResult }) {
       </div>
 
       {suggestedTitle ? (
-        <div className="section">
-          <h4>建议标题</h4>
-          <p className="action-item">{suggestedTitle}</p>
-        </div>
+        <SectionBlock title="建议标题">
+          <p className="text-[13px] leading-relaxed text-muted">{suggestedTitle}</p>
+        </SectionBlock>
       ) : null}
 
       {probableCause ? (
-        <div className="section">
-          <h4>根因分析</h4>
-          <p className="action-item">{probableCause}</p>
-        </div>
+        <SectionBlock title="根因分析">
+          <p className="text-[13px] leading-relaxed text-muted">{probableCause}</p>
+        </SectionBlock>
       ) : null}
 
       {conf ? (
-        <div className="section">
-          <h4>置信度</h4>
-          <div className="conf">
+        <SectionBlock title="置信度">
+          <div className="flex flex-col gap-2">
             <ConfItem label="Severity" value={conf.severity} />
             <ConfItem label="Root Cause" value={conf.rootCause} />
             <ConfItem label="Suggestion" value={conf.suggestion} />
           </div>
-        </div>
+        </SectionBlock>
       ) : null}
 
       {evidence.length > 0 ? (
-        <div className="section">
-          <h4>依据（Evidence）</h4>
-          <ul>
+        <SectionBlock title="依据（Evidence）">
+          <ul className="flex flex-col gap-1.5">
             {evidence.map((e, i) => (
-              <li key={i} className="action-item mono">
+              <li key={i} className="rounded-md bg-surface-2 px-2.5 py-1.5 font-mono text-xs break-words text-muted">
                 {str(e?.kind ?? "")} — {str(e?.excerpt ?? "")}
               </li>
             ))}
           </ul>
-        </div>
+        </SectionBlock>
       ) : null}
 
       {troubleshooting.length > 0 ? (
-        <div className="section">
-          <h4>排查步骤</h4>
-          <ol className="missing-list" style={{ paddingLeft: 20 }}>
+        <SectionBlock title="排查步骤">
+          <ol className="list-decimal space-y-1 pl-5 text-[13px] leading-relaxed text-muted">
             {troubleshooting.map((t, i) => (
               <li key={i}>{t}</li>
             ))}
           </ol>
-        </div>
+        </SectionBlock>
       ) : null}
 
       {missing.length > 0 ? (
-        <div className="section">
-          <h4>缺失信息</h4>
-          <ul className="missing-list">
+        <SectionBlock title="缺失信息">
+          <ul className="list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-muted">
             {missing.map((m, i) => (
               <li key={i}>{m}</li>
             ))}
           </ul>
-        </div>
+        </SectionBlock>
       ) : null}
 
       {suggestedAssignee.length > 0 ? (
-        <div className="section">
-          <h4>建议指派人</h4>
-          <p className="action-item">
+        <SectionBlock title="建议指派人">
+          <p className="text-[13px] text-muted">
             {suggestedAssignee.map((login) => `@${login}`).join(" ")}
           </p>
-        </div>
+        </SectionBlock>
       ) : null}
 
       {labels.length > 0 ? (
-        <div className="section">
-          <h4>建议标签</h4>
-          <div className="tag-row">
+        <SectionBlock title="建议标签">
+          <div className="flex flex-wrap gap-1.5">
             {labels.map((l, i) => (
-              <span key={i} className="tag">{suggestedLabelLabel(l)}</span>
+              <Badge key={i} tone="neutral">{suggestedLabelLabel(l)}</Badge>
             ))}
           </div>
-        </div>
+        </SectionBlock>
       ) : null}
 
       {proposedChanges.length > 0 ? (
-        <div className="section">
-          <h4>建议改动</h4>
-          <ul>
+        <SectionBlock title="建议改动">
+          <ul className="flex flex-col gap-1.5">
             {proposedChanges.map((p, i) => (
-              <li key={i} className="action-item">
-                <code className="mono">
+              <li key={i} className="text-[13px] leading-relaxed text-muted">
+                <code className="rounded bg-surface-2 px-1 py-0.5 font-mono text-xs text-text">
                   {p.path}
                   {p.locator ? `:${p.locator}` : ""}
                 </code>
@@ -606,45 +633,44 @@ function IssueBody({ norm }: { norm: NormResult }) {
             ))}
           </ul>
           {proposedChanges.every((p) => !p.locator) ? (
-            <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>
+            <p className="text-xs text-faint">
               提示：开启「分析设置 → Issue 深度分析（读取源码）」后，建议改动会精确到文件行号。
             </p>
           ) : null}
-        </div>
+        </SectionBlock>
       ) : null}
 
       {actions.length > 0 ? (
-        <div className="section">
-          <h4>建议动作</h4>
-          <ul>
+        <SectionBlock title="建议动作">
+          <ul className="list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-muted">
             {actions.map((a, i) => (
-              <li key={i} className="action-item">{a}</li>
+              <li key={i}>{a}</li>
             ))}
           </ul>
-        </div>
+        </SectionBlock>
       ) : null}
 
       {norm.related.length > 0 ? (
-        <div className="section">
-          <h4>语义关联 Issue</h4>
-          <ul className="missing-list">
+        <SectionBlock title="语义关联 Issue">
+          <ul className="flex flex-col gap-1.5 text-[13px]">
             {norm.related.slice(0, 5).map((rel, i) => (
               <li key={i}>
                 <a
+                  className="font-medium text-accent hover:underline"
                   href={`https://github.com/${rel.repositoryFullName ?? "unknown/repo"}/issues/${rel.issueNumber}`}
                   target="_blank"
                   rel="noreferrer"
                 >
                   #{rel.issueNumber}
                 </a>
-                <span className="faint">
+                <span className="text-xs text-faint">
                   {" "}· {rel.repositoryFullName ?? "unknown/repo"}（{Math.round(rel.score * 100)}%
                   {rel.reasons.includes("signal") ? " 信号" : " 文本"}相似）
                 </span>
               </li>
             ))}
           </ul>
-        </div>
+        </SectionBlock>
       ) : null}
     </>
   );
@@ -701,43 +727,48 @@ export function parsePrResult(root: Record<string, unknown>): PrParsed | null {
 
 function PrBody({ norm }: { norm: NormResult }) {
   const pr = parsePrResult(norm.root);
-  if (!pr) return <p className="result-summary">{norm.summary || "查看原始数据以展开分析内容"}</p>;
+  if (!pr) return <p className="text-[13px] leading-relaxed text-text">{norm.summary || "查看原始数据以展开分析内容"}</p>;
 
   return (
     <>
-      <div className="result-meta">
+      <div className="flex flex-wrap items-center gap-1.5">
         {pr.overallTone ? <ToneBadge tone={pr.overallTone} /> : null}
         {pr.stats ? (
-          <span className="chip mono">
+          <Badge tone="neutral" className="font-mono">
             {pr.stats.files} 文件 · +{pr.stats.additions}/-{pr.stats.deletions}
-          </span>
+          </Badge>
         ) : null}
-        <span className="pill pill-dim">{pr.findings.length} 条发现</span>
+        <Badge tone="neutral">{pr.findings.length} 条发现</Badge>
       </div>
 
-      {pr.summary ? <p className="result-summary">{pr.summary}</p> : null}
+      {pr.summary ? <p className="text-[13px] leading-relaxed text-text">{pr.summary}</p> : null}
 
       {pr.findings.length > 0 ? (
-        <div className="section">
-          <h4>审查发现（Findings）</h4>
-          <ul className="finding-list">
+        <SectionBlock title="审查发现（Findings）">
+          <ul className="flex flex-col gap-2">
             {pr.findings.map((f, i) => (
-              <li key={i} className="finding">
-                <div className="finding-head">
-                  <span className={`pill ${prSeverityCls(f.severity)}`}>{f.severity}</span>
-                  <span className="finding-rule mono">{f.rule}</span>
-                  <span className="finding-file mono">
+              <li key={i} className="rounded-lg border border-line bg-surface-2/40 px-3 py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={findingTone(f.severity)}>{f.severity}</Badge>
+                  <span className="font-mono text-xs font-medium text-text">{f.rule}</span>
+                  <span className="font-mono text-xs text-faint">
                     {f.file}
                     {f.afterLine ? `:${f.afterLine}` : ""}
                   </span>
                 </div>
-                {f.message ? <p className="finding-msg">{f.message}</p> : null}
-                {f.evidence ? <pre className="finding-evidence">{f.evidence}</pre> : null}
-                {f.suggestion ? <p className="finding-suggestion">建议：{f.suggestion}</p> : null}
+                {f.message ? <p className="mt-1.5 text-[13px] leading-relaxed text-text">{f.message}</p> : null}
+                {f.evidence ? (
+                  <pre className="mt-1.5 overflow-x-auto rounded-md border border-line bg-surface p-2.5 font-mono text-xs leading-relaxed text-muted">
+                    {f.evidence}
+                  </pre>
+                ) : null}
+                {f.suggestion ? (
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-muted">建议：{f.suggestion}</p>
+                ) : null}
               </li>
             ))}
           </ul>
-        </div>
+        </SectionBlock>
       ) : null}
     </>
   );
@@ -750,64 +781,68 @@ const TONE_LABELS: Record<string, string> = {
 };
 
 function ToneBadge({ tone }: { tone: string }) {
-  const cls =
-    tone === "approve" ? "pill-ok" : tone === "changes_requested" ? "pill-err" : "pill-dim";
-  return <span className={`pill ${cls}`}>{TONE_LABELS[tone] ?? tone}</span>;
+  const t = tone === "approve" ? "ok" : tone === "changes_requested" ? "err" : "neutral";
+  return <Badge tone={t} dot>{TONE_LABELS[tone] ?? tone}</Badge>;
 }
 
-function prSeverityCls(value: string): string {
+function findingTone(value: string): "err" | "warn" | "info" | "neutral" {
   switch (value.toLowerCase()) {
     case "critical":
-      return "s0";
     case "high":
-      return "s1";
+      return "err";
     case "medium":
-      return "s2";
+      return "warn";
     case "low":
-      return "s3";
+      return "info";
     default:
-      return "sunknown";
+      return "neutral";
   }
 }
 
 function ConfItem({ label, value }: { label: string; value?: number }) {
   const pct = value === undefined ? 0 : Math.round(value * 100);
   return (
-    <div className="conf-item">
-      <span className="lab">{label}</span>
-      <span className="conf-bar"><span className="conf-fill" style={{ width: `${pct}%` }} /></span>
-      <span className="pct">{value === undefined ? "—" : `${pct}%`}</span>
+    <div className="flex items-center gap-2.5 text-xs">
+      <span className="w-[88px] shrink-0 text-faint">{label}</span>
+      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+        <span className="block h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+      </span>
+      <span className="w-10 shrink-0 text-right font-mono text-muted">
+        {value === undefined ? "—" : `${pct}%`}
+      </span>
     </div>
   );
 }
 
 function SeverityBadge({ value }: { value: string }) {
   if (!value) return null;
-  return <span className={`pill ${severityCls(value)}`}>严重度 {value}</span>;
+  return <Badge tone={severityTone(value)}>严重度 {value}</Badge>;
 }
 function PriorityBadge({ value }: { value: string }) {
   if (!value) return null;
-  return <span className={`pill ${priorityCls(value)}`}>优先级 {value}</span>;
+  return <Badge tone={priorityTone(value)}>优先级 {value}</Badge>;
 }
 function QualityBadge({ value }: { value: string }) {
   if (!value) return null;
-  return <span className={`pill ${qualityCls(value)}`}>质量 {value}</span>;
+  return <Badge tone="info">质量 {value}</Badge>;
 }
 function CategoryPill({ value }: { value: string }) {
-  return <span className="pill pill-dim">类型 {issueCategoryLabel(value)}</span>;
+  return <Badge tone="neutral">类型 {issueCategoryLabel(value)}</Badge>;
 }
 
-/* ---- class mapping (matches index.css tint classes) ---- */
-function severityCls(v: string): string {
+function severityTone(v: string): "err" | "warn" | "info" | "neutral" {
   const k = v.toLowerCase();
-  return k === "unknown" ? "sunknown" : `s${k.replace(/[^0-9]/g, "")}`;
+  if (k === "critical" || k === "high" || k === "s0" || k === "s1") return "err";
+  if (k === "medium" || k === "s2") return "warn";
+  if (k === "low" || k === "s3") return "info";
+  return "neutral";
 }
-function priorityCls(v: string): string {
+function priorityTone(v: string): "err" | "warn" | "info" | "neutral" {
   const k = v.toLowerCase();
-  return k === "needs_triage" ? "pneeds_triage" : `p${k.replace(/[^0-9]/g, "")}`;
-}
-function qualityCls(v: string): string {
-  return `q${v.toLowerCase().replace(/[^a-z]/g, "")}`;
+  if (k === "p0" || k === "p1" || k === "high") return "err";
+  if (k === "p2" || k === "medium") return "warn";
+  if (k === "p3" || k === "low") return "info";
+  return "neutral";
 }
 
 function str(value: unknown): string {

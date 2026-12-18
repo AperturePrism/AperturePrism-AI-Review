@@ -18,16 +18,13 @@ import {
   type RepoRulesDetail,
 } from "../lib/api";
 import { useToast } from "../components/Toast";
-import {
-  ArrowPathIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  LinkIcon,
-  ShieldIcon,
-  UploadIcon,
-  XCircleIcon,
-} from "../components/icons";
-import { Empty, ErrorPanel, LoadingRows } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { Input, Textarea } from "../ui/input";
+import { Empty as EmptyState, ErrorPanel, LoadingRows } from "../ui/states";
+import { ChevronDown, ChevronRight, Link2, Plus, RefreshCw, Shield, Upload, X } from "lucide-react";
 import { explainUnknown } from "../lib/errors";
 import { GlobalRulesEditor } from "../components/GlobalRulesEditor";
 import { SettingsSection } from "../components/SettingsSection";
@@ -76,18 +73,17 @@ export function RepoRulesPage() {
   };
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">审核规则</h1>
-          <p className="page-desc">
-            集中管理全局审核规则、文件与链接导入，以及各仓库的规则文件。
-          </p>
-        </div>
-        <button className="btn" disabled={loading} onClick={load}>
-          <ArrowPathIcon size={14} /> 刷新仓库列表
-        </button>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="审核规则"
+        description="集中管理全局审核规则、文件与链接导入，以及各仓库的规则文件。"
+        actions={
+          <Button disabled={loading} onClick={load}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            刷新仓库列表
+          </Button>
+        }
+      />
 
       <GlobalRulesEditor />
 
@@ -103,27 +99,35 @@ export function RepoRulesPage() {
         desc="此开关只控制仓库目录和外部链接规则；各仓库可以单独覆盖，关闭不影响上面的全局规则。"
       />
 
-      <section className="panel">
-        <h2>仓库审核规则</h2>
-        <p className="faint">各仓库的 <code>.apertureprism/rules/</code> 目录与规则开关；会与上面的全局规则共同应用。</p>
-      </section>
+      <Card>
+        <CardHeader>
+          <CardTitle>仓库审核规则</CardTitle>
+        </CardHeader>
+        <CardBody>
+          <p className="text-xs leading-relaxed text-faint">
+            各仓库的 <code className="rounded bg-surface-2 px-1 py-0.5 font-mono text-[11px] text-muted">.apertureprism/rules/</code> 目录与规则开关；会与上面的全局规则共同应用。
+          </p>
+        </CardBody>
+      </Card>
 
       {error ? (
         <ErrorPanel error={error} onRetry={load} />
       ) : loading ? (
-        <LoadingRows />
+        <Card><LoadingRows /></Card>
       ) : items.length === 0 ? (
-        <Empty
-          icon={<ShieldIcon size={32} />}
-          title={githubConfigured ? "还没有已安装的仓库" : "GitHub App 尚未配置"}
-          hint={
-            githubConfigured
-              ? "在「已安装仓库」页同步仓库后，即可在此管理各仓库的审核规则"
-              : "先在「GitHub 接入」页配置 GitHub App，才能管理仓库内的规则文件；全局规则不依赖 GitHub"
-          }
-        />
+        <Card>
+          <EmptyState
+            icon={<Shield className="size-5" aria-hidden="true" />}
+            title={githubConfigured ? "还没有已安装的仓库" : "GitHub App 尚未配置"}
+            hint={
+              githubConfigured
+                ? "在「已安装仓库」页同步仓库后，即可在此管理各仓库的审核规则"
+                : "先在「GitHub 接入」页配置 GitHub App，才能管理仓库内的规则文件；全局规则不依赖 GitHub"
+            }
+          />
+        </Card>
       ) : (
-        <div className="stack" style={{ gap: 10 }}>
+        <div className="flex flex-col gap-3">
           {items.map((item) => (
             <RepoRulesCard
               key={item.id}
@@ -289,28 +293,27 @@ function RepoRulesCard({
   const files = detail?.files ?? item.files ?? [];
 
   return (
-    <div className="panel">
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+    <Card>
+      <div className="flex flex-wrap items-center gap-2.5 px-4 py-3">
         <button
-          className="btn btn-ghost"
-          style={{ padding: "2px 6px" }}
+          type="button"
+          className="flex size-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-text"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
         >
-          {open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+          {open ? <ChevronDown className="size-4" aria-hidden="true" /> : <ChevronRight className="size-4" aria-hidden="true" />}
         </button>
-        <strong>{item.fullName}</strong>
+        <strong className="text-sm text-text">{item.fullName}</strong>
         {item.hasRulesDir ? (
-          <span className="tag" style={{ fontSize: 11 }}>有规则目录</span>
+          <Badge tone="ok">有规则目录</Badge>
         ) : (
-          <span className="tag" style={{ fontSize: 11, opacity: 0.6 }}>无规则目录</span>
+          <Badge tone="neutral">无规则目录</Badge>
         )}
-        <span className="faint" style={{ fontSize: 12 }}>
-          {files.length} 个规则文件
-        </span>
-        <label style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+        <span className="text-xs text-faint">{files.length} 个规则文件</span>
+        <label className="ml-auto flex items-center gap-1.5 text-[13px] text-muted">
           <input
             type="checkbox"
+            className="accent-accent"
             checked={item.enabled}
             disabled={busy}
             onChange={(e) => onToggle(e.target.checked)}
@@ -320,100 +323,105 @@ function RepoRulesCard({
       </div>
 
       {open ? (
-        <div style={{ marginTop: 12 }}>
+        <div className="flex flex-col gap-2.5 border-t border-line px-4 py-3">
           {error ? <ErrorPanel error={error} onRetry={loadDetail} /> : null}
-          {loading ? <LoadingRows /> : null}
+          {loading ? <LoadingRows rows={2} /> : null}
           {!loading && detail !== null ? (
             <>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-                <input
-                  className="input"
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  className="min-w-[200px] flex-1"
                   placeholder="新规则文件名，如 hard-rules.md"
                   value={newPath}
                   onChange={(e) => setNewPath(e.target.value)}
-                  style={{ flex: 1, minWidth: 200 }}
                 />
-                <button className="btn" disabled={busyEdit} onClick={createNew}>
-                  ＋ 新建
-                </button>
-                <button className="btn" onClick={() => fileInputRef.current?.click()}>
-                  <UploadIcon size={14} /> 上传文件
-                </button>
+                <Button size="sm" disabled={busyEdit} onClick={createNew}>
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  新建
+                </Button>
+                <Button size="sm" onClick={() => fileInputRef.current?.click()}>
+                  <Upload className="size-3.5" aria-hidden="true" />
+                  上传文件
+                </Button>
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept=".md,.markdown,.txt"
-                  style={{ display: "none" }}
+                  className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     if (f) onUpload(f);
                     e.target.value = "";
                   }}
                 />
-                <button className="btn" onClick={() => setImportOpen((v) => !v)}>
-                  <LinkIcon size={14} /> 从 URL 导入
-                </button>
+                <Button size="sm" onClick={() => setImportOpen((v) => !v)}>
+                  <Link2 className="size-3.5" aria-hidden="true" />
+                  从 URL 导入
+                </Button>
               </div>
 
               {importOpen ? (
-                <div className="stack" style={{ gap: 8, padding: "0 0 10px" }}>
-                  <input
-                    className="input"
+                <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface-2/50 p-3">
+                  <Input
                     placeholder="规则文件 URL（如 https://…/rules.md）"
                     value={importUrl}
                     onChange={(e) => setImportUrl(e.target.value)}
                   />
-                  <input
-                    className="input"
+                  <Input
                     placeholder="目标文件名（如 imported-rules.md）"
                     value={importPath}
                     onChange={(e) => setImportPath(e.target.value)}
                   />
-                  <button className="btn btn-primary" disabled={busyImport} onClick={doImport}>
-                    {busyImport ? "导入中…" : "拉取并写入"}
-                  </button>
+                  <div>
+                    <Button size="sm" variant="primary" disabled={busyImport} onClick={doImport}>
+                      {busyImport ? "导入中…" : "拉取并写入"}
+                    </Button>
+                  </div>
                 </div>
               ) : null}
 
               {editing ? (
-                <div className="stack" style={{ gap: 8, marginBottom: 10 }}>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <strong style={{ fontSize: 13 }}>{editing.path}</strong>
-                    <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => setEditing(null)}>
-                      <XCircleIcon size={14} /> 取消
-                    </button>
+                <div className="flex flex-col gap-2 rounded-lg border border-accent/25 bg-accent/5 p-3">
+                  <div className="flex items-center gap-2">
+                    <strong className="font-mono text-xs text-text">{editing.path}</strong>
+                    <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setEditing(null)}>
+                      <X className="size-3.5" aria-hidden="true" />
+                      取消
+                    </Button>
                   </div>
-                  <textarea
-                    className="input mono"
+                  <Textarea
                     rows={10}
+                    className="w-full resize-y font-mono text-xs"
                     value={editing.content}
                     onChange={(e) => setEditing({ ...editing, content: e.target.value })}
-                    style={{ fontFamily: "monospace", width: "100%" }}
                   />
-                  <button className="btn btn-primary" disabled={busyEdit} onClick={saveEditor}>
-                    {busyEdit ? "保存中…" : "保存"}
-                  </button>
+                  <div>
+                    <Button size="sm" variant="primary" disabled={busyEdit} onClick={saveEditor}>
+                      {busyEdit ? "保存中…" : "保存"}
+                    </Button>
+                  </div>
                 </div>
               ) : null}
 
               {files.length === 0 ? (
-                <p className="faint" style={{ fontSize: 13 }}>该仓库还没有规则文件，可新建、上传或从 URL 导入。</p>
+                <p className="text-xs text-faint">该仓库还没有规则文件，可新建、上传或从 URL 导入。</p>
               ) : (
-                <ul className="stack" style={{ gap: 6 }}>
+                <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
                   {files.map((f) => (
-                    <li key={f.path} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <span className="mono" style={{ fontSize: 13, flex: 1 }}>{f.path}</span>
-                      <button className="btn" style={{ fontSize: 12 }} onClick={() => openEditor(f.path)}>
+                    <li key={f.path} className="flex items-center gap-2 px-3 py-2">
+                      <span className="flex-1 font-mono text-xs text-text">{f.path}</span>
+                      <Button size="sm" onClick={() => openEditor(f.path)}>
                         编辑
-                      </button>
-                      <button
-                        className="btn"
-                        style={{ fontSize: 12, color: "var(--danger, #c0392b)" }}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-err hover:bg-err/10"
                         disabled={busyEdit}
                         onClick={() => remove(f.path)}
                       >
                         删除
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>
@@ -422,6 +430,6 @@ function RepoRulesCard({
           ) : null}
         </div>
       ) : null}
-    </div>
+    </Card>
   );
 }

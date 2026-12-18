@@ -1,4 +1,14 @@
 /* ============================================================
+   LEGACY 样式层：新页面一律写在 src/ui（Tailwind + tokens），
+   本文件只保留两类内容 ——
+     1) 尚未逐页迁移的旧结构类（panel/btn/input/table/pill…）
+     2) 工作台（workbench）的 wb-* 布局辅助类
+   颜色一律走 var(--*) 变量，由 ui/styles.css 桥接到新 tokens；
+   已无硬编码色值（high 严重度除外，走 --warn-strong）。
+   不再往本文件新增页面样式。
+   ============================================================ */
+
+/* ============================================================
    本地托管字体（可变字体 woff2，font-display: swap 不阻塞首屏）
    之前用 Google Fonts @import 会阻塞 CSS 解析，在受限网络下
    首屏可能白屏数秒；改为本地文件后零外部依赖、立即回退渲染。
@@ -1198,7 +1208,7 @@ select.input {
 .wb-severity-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .wb-severity-grid > div { display: flex; align-items: center; justify-content: space-between; padding: 10px; border-bottom: 1px solid var(--border); }
 .wb-severity-critical { color: var(--err); background: var(--err-bg); border-color: var(--err-bd); }
-.wb-severity-high { color: #fb923c; background: rgba(251, 146, 60, .12); border-color: rgba(251, 146, 60, .3); }
+.wb-severity-high { color: var(--warn-strong); background: color-mix(in oklab, var(--warn-strong) 12%, transparent); border-color: color-mix(in oklab, var(--warn-strong) 30%, transparent); }
 .wb-severity-medium { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-bd); }
 .wb-severity-low { color: var(--accent-2); background: var(--info-bg); border-color: var(--info-bd); }
 .wb-severity-info { color: var(--muted); background: var(--dim-bg); border-color: var(--dim-bd); }

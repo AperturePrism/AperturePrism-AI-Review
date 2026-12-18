@@ -116,7 +116,7 @@ describe("review rules have one editing location", () => {
     const panel = heading.closest("section");
     expect(panel).not.toBeNull();
     const labels = Array.from(
-      panel!.querySelectorAll(".result-card > div:first-child > span:first-child"),
+      panel!.querySelectorAll("[data-setting-card] > div:first-child > span:first-child"),
     ).map((node) => node.textContent);
     expect(labels).toEqual([
       "PR Check Run 可视化",

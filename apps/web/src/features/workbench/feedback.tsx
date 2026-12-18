@@ -58,7 +58,7 @@ export function FeedbackPage({ repository }: { repository: string }) {
     <WorkbenchSection
       title="审查反馈"
       actions={
-        <button className="btn" onClick={list.refresh} disabled={list.loading}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={list.refresh} disabled={list.loading}>
           刷新反馈
         </button>
       }
@@ -93,7 +93,7 @@ export function FeedbackPage({ repository }: { repository: string }) {
         >
           <Field label="关联发现" required>
             <select
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={findingId}
               onChange={(event) => setFindingId(event.target.value)}
               required
@@ -111,7 +111,7 @@ export function FeedbackPage({ repository }: { repository: string }) {
           </Field>
           <Field label="判断">
             <select
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={verdict}
               onChange={(event) =>
                 setVerdict(event.target.value as FeedbackVerdict)
@@ -126,7 +126,7 @@ export function FeedbackPage({ repository }: { repository: string }) {
           </Field>
           <Field label="反馈依据" required wide>
             <textarea
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={comment}
               onChange={(event) => setComment(event.target.value)}
               required
@@ -136,7 +136,7 @@ export function FeedbackPage({ repository }: { repository: string }) {
           </Field>
           <div className="wb-form-footer">
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               type="submit"
               disabled={mutation.busy || findings.loading}
             >
@@ -148,7 +148,7 @@ export function FeedbackPage({ repository }: { repository: string }) {
       <label className="wb-inline-label">
         处理状态{" "}
         <select
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         >
@@ -203,7 +203,7 @@ function FeedbackCard({
           <h3>{findingName}</h3>
           <p>{VERDICTS[feedback.verdict]}</p>
         </div>
-        <span className={`pill ${feedback.resolved ? "pill-ok" : "pill-warn"}`}>
+        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${feedback.resolved ? "border-ok/25 bg-ok/10 text-ok" : "border-warn/25 bg-warn/10 text-warn"}`}>
           {feedback.resolved ? "已处理" : "待处理"}
         </span>
       </div>
@@ -241,7 +241,7 @@ function FeedbackCard({
         >
           <Field label="处理结论" required wide>
             <textarea
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               rows={2}
               required
               value={resolution}
@@ -251,7 +251,7 @@ function FeedbackCard({
           </Field>
           <div className="wb-form-footer">
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               disabled={mutation.busy}
               type="submit"
             >

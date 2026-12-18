@@ -12,7 +12,13 @@ import {
   type SetupStatus,
 } from "../lib/api";
 import { navigate } from "../hooks/useHash";
-import { CheckCircleIcon, GearIcon, RefreshIcon, XCircleIcon } from "../components/icons";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge, MonoTag } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { Input, Select } from "../ui/input";
+import { NoticeBanner } from "../ui/notice-banner";
+import { CheckCircle2, Settings2, RefreshCw, XCircle } from "lucide-react";
 
 const STEPS = [
   "欢迎",
@@ -217,318 +223,380 @@ export function SetupPage() {
   const ok = status?.initialized ?? false;
 
   return (
-    <div className="stack" style={{ maxWidth: 820, margin: "0 auto" }}>
-      <div className="page-head">
-        <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
-          <img src="/aprism-logo.png" alt="AperturePrism" className="logo-img-lg" />
-          <div>
-            <h1 className="page-title">安装向导</h1>
-            <p className="page-desc">环境检测、模型接入与 GitHub 接入，一步步完成部署</p>
-          </div>
-        </div>
-      </div>
+    <div className="mx-auto flex max-w-[820px] flex-col gap-5">
+      <PageHeader
+        title={
+          <span className="flex items-center gap-3">
+            <img src="/aprism-logo.png" alt="AperturePrism" className="size-8 rounded-lg object-contain" />
+            安装向导
+          </span>
+        }
+        description="环境检测、模型接入与 GitHub 接入，一步步完成部署"
+      />
 
-      <div className="seg" style={{ alignSelf: "flex-start", flexWrap: "wrap" }}>
+      <div className="flex flex-wrap gap-1.5">
         {STEPS.map((s, i) => (
-          <button key={s} className={step === i ? "on" : ""} disabled>
+          <Badge key={s} tone={step === i ? "accent" : "neutral"}>
             {i + 1}. {s}
-          </button>
+          </Badge>
         ))}
       </div>
 
-      {error ? <div className="panel"><p className="state state-error">错误：{error}</p></div> : null}
+      {error ? (
+        <NoticeBanner tone="err" title="错误">
+          <span>{error}</span>
+        </NoticeBanner>
+      ) : null}
 
       {step === 0 && (
-        <section className="panel">
-          <div className="panel-title"><h2>欢迎使用 AperturePrism</h2></div>
-          <p className="result-summary" style={{ lineHeight: 1.7 }}>
-            向导将依次完成：环境检测（数据库 / 核心表 / 模型账户与策略）→ 配置 LLM 模型接入
-            （API Key 加密入库，自动写入角色策略）→ 配置 Embedding 模型 → 自动生成 GitHub
-            Webhook / OAuth 密钥 → 一键初始化 → 保存访问密钥。
-          </p>
-          {status ? (
-            <p className="state" style={{ color: ok ? "var(--ok)" : "var(--warn)" }}>
-              {ok ? "系统已初始化，各步骤可直接查看或按需调整。" : "检测到系统尚未完全初始化，建议按步骤完成配置。"}
+        <Card>
+          <CardHeader><CardTitle>欢迎使用 AperturePrism</CardTitle></CardHeader>
+          <CardBody className="flex flex-col gap-3">
+            <p className="text-[13px] leading-relaxed text-muted">
+              向导将依次完成：环境检测（数据库 / 核心表 / 模型账户与策略）→ 配置 LLM 模型接入
+              （API Key 加密入库，自动写入角色策略）→ 配置 Embedding 模型 → 自动生成 GitHub
+              Webhook / OAuth 密钥 → 一键初始化 → 保存访问密钥。
             </p>
-          ) : null}
-          <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
-            <button className="btn" onClick={() => { bumpCache(); check(); }}><RefreshIcon size={16} /> 重新检测</button>
-            <button className="btn btn-primary" onClick={() => setStep(1)}>开始 →</button>
-          </div>
-        </section>
+            {status ? (
+              <Badge tone={ok ? "ok" : "warn"} dot className="w-fit">
+                {ok ? "系统已初始化，各步骤可直接查看或按需调整。" : "检测到系统尚未完全初始化，建议按步骤完成配置。"}
+              </Badge>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => { bumpCache(); check(); }}>
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+                重新检测
+              </Button>
+              <Button variant="primary" onClick={() => setStep(1)}>开始 →</Button>
+            </div>
+          </CardBody>
+        </Card>
       )}
 
       {step === 1 && (
-        <section className="panel">
-          <div className="panel-title">
-            <h2><GearIcon size={14} /> 环境检测</h2>
-            <button className="btn btn-ghost" onClick={() => { bumpCache(); check(); }}><RefreshIcon size={14} /> 重新检测</button>
-          </div>
-          {!status ? (
-            <p className="state state-loading">正在检测…</p>
-          ) : (
-            <div className="dist" style={{ marginTop: 6 }}>
-              <CheckRow ok={status.database.ok} label="数据库连接" hint={status.database.ok ? "已连通" : "无法连接 DATABASE_URL"} />
-              <CheckRow ok={status.database.tablesReady === status.database.tablesTotal} label="核心表就绪" hint={`${status.database.tablesReady}/${status.database.tablesTotal} 张核心表`} />
-              <CheckRow ok={status.provider.count > 0} label="模型账户" hint={status.provider.count > 0 ? `${status.provider.count} 个账户（${status.provider.providerKey}）` : "请配置模型接入"} />
-              <CheckRow ok={status.policies.count >= status.policies.required} label="模型策略" hint={`${status.policies.count}/${status.policies.required} 个角色策略`} />
-              <CheckRow ok={status.githubWebhookConfigured} label="GitHub Webhook" hint="自动生成密钥或 GITHUB_WEBHOOK_SECRET" />
-              <CheckRow ok={status.githubAppConfigured} label="GitHub App" hint="GITHUB_APP_ID + 私钥" />
-              <CheckRow ok={status.embeddingConfigured} label="Embedding" hint="EMBEDDING_BASE_URL / KEY" />
-              <CheckRow ok={status.oauthConfigured} label="GitHub OAuth" hint="GITHUB_OAUTH_CLIENT_ID / SECRET" />
+        <Card>
+          <CardHeader className="justify-between gap-3">
+            <CardTitle className="flex items-center gap-2">
+              <Settings2 className="size-3.5 text-faint" aria-hidden="true" />
+              环境检测
+            </CardTitle>
+            <Button size="sm" variant="ghost" onClick={() => { bumpCache(); check(); }}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              重新检测
+            </Button>
+          </CardHeader>
+          <CardBody className="flex flex-col gap-3">
+            {!status ? (
+              <p className="text-xs text-faint">正在检测…</p>
+            ) : (
+              <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
+                <CheckRow ok={status.database.ok} label="数据库连接" hint={status.database.ok ? "已连通" : "无法连接 DATABASE_URL"} />
+                <CheckRow ok={status.database.tablesReady === status.database.tablesTotal} label="核心表就绪" hint={`${status.database.tablesReady}/${status.database.tablesTotal} 张核心表`} />
+                <CheckRow ok={status.provider.count > 0} label="模型账户" hint={status.provider.count > 0 ? `${status.provider.count} 个账户（${status.provider.providerKey}）` : "请配置模型接入"} />
+                <CheckRow ok={status.policies.count >= status.policies.required} label="模型策略" hint={`${status.policies.count}/${status.policies.required} 个角色策略`} />
+                <CheckRow ok={status.githubWebhookConfigured} label="GitHub Webhook" hint="自动生成密钥或 GITHUB_WEBHOOK_SECRET" />
+                <CheckRow ok={status.githubAppConfigured} label="GitHub App" hint="GITHUB_APP_ID + 私钥" />
+                <CheckRow ok={status.embeddingConfigured} label="Embedding" hint="EMBEDDING_BASE_URL / KEY" />
+                <CheckRow ok={status.oauthConfigured} label="GitHub OAuth" hint="GITHUB_OAUTH_CLIENT_ID / SECRET" />
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => setStep(0)}>← 上一步</Button>
+              <Button variant="primary" onClick={() => setStep(2)}>下一步：模型接入 →</Button>
             </div>
-          )}
-          <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
-            <button className="btn" onClick={() => setStep(0)}>← 上一步</button>
-            <button className="btn btn-primary" onClick={() => setStep(2)}>下一步：模型接入 →</button>
-          </div>
-        </section>
+          </CardBody>
+        </Card>
       )}
 
       {step === 2 && (
-        <section className="panel">
-          <div className="panel-title"><h2><GearIcon size={14} /> LLM 模型接入</h2></div>
-          <p className="result-summary" style={{ lineHeight: 1.6 }}>
-            填写 OpenAI 兼容网关的地址与密钥，点击「拉取模型列表」选择模型；保存后 API Key 会用
-            CREDENTIAL_MASTER_KEY 加密入库，并自动写入全部角色策略（原有提供商保留为备选）。
-          </p>
-          <div className="field">
-            <label htmlFor="llm-provider">提供商名称</label>
-            <input id="llm-provider" className="input" value={llmProvider} onChange={(e) => setLlmProvider(e.target.value)} placeholder="如 newapi" />
-          </div>
-          <div className="field">
-            <label htmlFor="llm-base">Base URL</label>
-            <input id="llm-base" className="input" value={llmBaseUrl} onChange={(e) => setLlmBaseUrl(e.target.value)} placeholder="https://你的网关地址/v1" />
-          </div>
-          <div className="field">
-            <label htmlFor="llm-key">API Key</label>
-            <input id="llm-key" className="input" type="password" value={llmApiKey} onChange={(e) => setLlmApiKey(e.target.value)} placeholder="sk-..." />
-          </div>
-          <div className="field">
-            <label>模型</label>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {llmModels.length > 0 ? (
-                <select className="input" style={{ flex: 1 }} value={llmModel} onChange={(e) => setLlmModel(e.target.value)}>
-                  {llmModels.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
-              ) : (
-                <input className="input" style={{ flex: 1 }} value={llmModel} onChange={(e) => setLlmModel(e.target.value)} placeholder="如 gpt-4o" />
-              )}
-              <button className="btn" onClick={fetchLlmModels} disabled={llmBusy}>
-                {llmBusy ? "拉取中…" : "拉取模型列表"}
-              </button>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Settings2 className="size-3.5 text-faint" aria-hidden="true" />
+              LLM 模型接入
+            </CardTitle>
+          </CardHeader>
+          <CardBody className="flex flex-col gap-3">
+            <p className="text-[13px] leading-relaxed text-muted">
+              填写 OpenAI 兼容网关的地址与密钥，点击「拉取模型列表」选择模型；保存后 API Key 会用
+              CREDENTIAL_MASTER_KEY 加密入库，并自动写入全部角色策略（原有提供商保留为备选）。
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="llm-provider" className="text-xs font-medium text-muted">提供商名称</label>
+              <Input id="llm-provider" value={llmProvider} onChange={(e) => setLlmProvider(e.target.value)} placeholder="如 newapi" />
             </div>
-          </div>
-          {llmMsg ? <p className="state" style={{ color: llmMsg.startsWith("已保存") ? "var(--ok)" : "var(--warn)" }}>{llmMsg}</p> : null}
-          <div style={{ display: "flex", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
-            <button className="btn" onClick={() => setStep(1)}>← 上一步</button>
-            <button className="btn" onClick={saveLlm} disabled={llmSaving}>
-              {llmSaving ? "保存中…" : "保存模型接入"}
-            </button>
-            <button className="btn btn-primary" onClick={() => setStep(3)}>下一步：Embedding →</button>
-          </div>
-        </section>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="llm-base" className="text-xs font-medium text-muted">Base URL</label>
+              <Input id="llm-base" value={llmBaseUrl} onChange={(e) => setLlmBaseUrl(e.target.value)} placeholder="https://你的网关地址/v1" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="llm-key" className="text-xs font-medium text-muted">API Key</label>
+              <Input id="llm-key" type="password" value={llmApiKey} onChange={(e) => setLlmApiKey(e.target.value)} placeholder="sk-..." />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-muted">模型</label>
+              <div className="flex flex-wrap items-center gap-2">
+                {llmModels.length > 0 ? (
+                  <Select className="min-w-[200px] flex-1" value={llmModel} onChange={(e) => setLlmModel(e.target.value)}>
+                    {llmModels.map((m) => <option key={m} value={m}>{m}</option>)}
+                  </Select>
+                ) : (
+                  <Input className="min-w-[200px] flex-1" value={llmModel} onChange={(e) => setLlmModel(e.target.value)} placeholder="如 gpt-4o" />
+                )}
+                <Button onClick={fetchLlmModels} disabled={llmBusy}>
+                  {llmBusy ? "拉取中…" : "拉取模型列表"}
+                </Button>
+              </div>
+            </div>
+            {llmMsg ? (
+              <p className={`text-xs ${llmMsg.startsWith("已保存") ? "text-ok" : "text-warn"}`}>{llmMsg}</p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => setStep(1)}>← 上一步</Button>
+              <Button onClick={saveLlm} disabled={llmSaving}>
+                {llmSaving ? "保存中…" : "保存模型接入"}
+              </Button>
+              <Button variant="primary" onClick={() => setStep(3)}>下一步：Embedding →</Button>
+            </div>
+          </CardBody>
+        </Card>
       )}
 
       {step === 3 && (
-        <section className="panel">
-          <div className="panel-title"><h2><GearIcon size={14} /> Embedding 接入</h2></div>
-          <p className="result-summary" style={{ lineHeight: 1.6 }}>
-            配置用于重复检测 / RAG 的 Embedding 模型。保存后索引任务会热加载该配置，无需重启。
-          </p>
-          <div className="field">
-            <label htmlFor="emb-base">Embedding Base URL</label>
-            <input id="emb-base" className="input" value={embBaseUrl} onChange={(e) => setEmbBaseUrl(e.target.value)} placeholder="https://你的网关地址/v1" />
-          </div>
-          <div className="field">
-            <label htmlFor="emb-key">API Key</label>
-            <input id="emb-key" className="input" type="password" value={embApiKey} onChange={(e) => setEmbApiKey(e.target.value)} placeholder="sk-..." />
-          </div>
-          <div className="field">
-            <label>模型</label>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {embModels.length > 0 ? (
-                <select className="input" style={{ flex: 1 }} value={embModel} onChange={(e) => setEmbModel(e.target.value)}>
-                  {embModels.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
-              ) : (
-                <input className="input" style={{ flex: 1 }} value={embModel} onChange={(e) => setEmbModel(e.target.value)} placeholder="nvidia/nv-embed-v1" />
-              )}
-              <button className="btn" onClick={fetchEmbModels} disabled={embBusy}>
-                {embBusy ? "拉取中…" : "拉取模型列表"}
-              </button>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Settings2 className="size-3.5 text-faint" aria-hidden="true" />
+              Embedding 接入
+            </CardTitle>
+          </CardHeader>
+          <CardBody className="flex flex-col gap-3">
+            <p className="text-[13px] leading-relaxed text-muted">
+              配置用于重复检测 / RAG 的 Embedding 模型。保存后索引任务会热加载该配置，无需重启。
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="emb-base" className="text-xs font-medium text-muted">Embedding Base URL</label>
+              <Input id="emb-base" value={embBaseUrl} onChange={(e) => setEmbBaseUrl(e.target.value)} placeholder="https://你的网关地址/v1" />
             </div>
-          </div>
-          {embMsg ? <p className="state" style={{ color: embMsg.startsWith("已保存") ? "var(--ok)" : "var(--warn)" }}>{embMsg}</p> : null}
-          <div style={{ display: "flex", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
-            <button className="btn" onClick={() => setStep(2)}>← 上一步</button>
-            <button className="btn" onClick={saveEmb} disabled={embSaving}>
-              {embSaving ? "保存中…" : "保存 Embedding"}
-            </button>
-            <button className="btn btn-primary" onClick={() => setStep(4)}>下一步：GitHub 接入 →</button>
-          </div>
-        </section>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="emb-key" className="text-xs font-medium text-muted">API Key</label>
+              <Input id="emb-key" type="password" value={embApiKey} onChange={(e) => setEmbApiKey(e.target.value)} placeholder="sk-..." />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-muted">模型</label>
+              <div className="flex flex-wrap items-center gap-2">
+                {embModels.length > 0 ? (
+                  <Select className="min-w-[200px] flex-1" value={embModel} onChange={(e) => setEmbModel(e.target.value)}>
+                    {embModels.map((m) => <option key={m} value={m}>{m}</option>)}
+                  </Select>
+                ) : (
+                  <Input className="min-w-[200px] flex-1" value={embModel} onChange={(e) => setEmbModel(e.target.value)} placeholder="nvidia/nv-embed-v1" />
+                )}
+                <Button onClick={fetchEmbModels} disabled={embBusy}>
+                  {embBusy ? "拉取中…" : "拉取模型列表"}
+                </Button>
+              </div>
+            </div>
+            {embMsg ? (
+              <p className={`text-xs ${embMsg.startsWith("已保存") ? "text-ok" : "text-warn"}`}>{embMsg}</p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => setStep(2)}>← 上一步</Button>
+              <Button onClick={saveEmb} disabled={embSaving}>
+                {embSaving ? "保存中…" : "保存 Embedding"}
+              </Button>
+              <Button variant="primary" onClick={() => setStep(4)}>下一步：GitHub 接入 →</Button>
+            </div>
+          </CardBody>
+        </Card>
       )}
 
       {step === 4 && (
-        <section className="panel">
-          <div className="panel-title"><h2><GearIcon size={14} /> GitHub 接入</h2></div>
-
-          <div className="panel" style={{ borderStyle: "dashed", marginBottom: 10 }}>
-            <div className="panel-title"><h3>Webhook 密钥（自动生成）</h3></div>
-            <p className="state" style={{ marginBottom: 8 }}>
-              生成后请到 GitHub 仓库 Settings → Webhooks 新建 Webhook，Payload URL 填
-              <code className="mono">{window.location.origin}/github/webhook</code>，Secret 粘贴下面密钥，Content type 选 application/json。
-            </p>
-            {whSecret ? (
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                <code className="jsonbox" style={{ flex: "1 1 260px", margin: 0, wordBreak: "break-all" }}>{whSecret}</code>
-                <button className="btn" onClick={() => { void copy(whSecret); setWhMsg("已复制 Webhook 密钥"); }}>复制</button>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Settings2 className="size-3.5 text-faint" aria-hidden="true" />
+              GitHub 接入
+            </CardTitle>
+          </CardHeader>
+          <CardBody className="flex flex-col gap-3">
+            <div className="rounded-xl border border-dashed border-line bg-surface-2/40 p-3">
+              <h3 className="text-sm font-semibold text-text">Webhook 密钥（自动生成）</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                生成后请到 GitHub 仓库 Settings → Webhooks 新建 Webhook，Payload URL 填
+                <MonoTag>{window.location.origin}/github/webhook</MonoTag>，Secret 粘贴下面密钥，Content type 选 application/json。
+              </p>
+              {whSecret ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <code className="min-w-[260px] flex-1 rounded-md border border-line bg-surface px-2.5 py-2 font-mono text-xs break-all text-text">{whSecret}</code>
+                  <Button size="sm" onClick={() => { void copy(whSecret); setWhMsg("已复制 Webhook 密钥"); }}>复制</Button>
+                </div>
+              ) : null}
+              {whMsg ? <p className="mt-2 text-xs text-warn">{whMsg}</p> : null}
+              <div className="mt-2">
+                <Button size="sm" onClick={genWh} disabled={whBusy}>{whBusy ? "生成中…" : "生成 Webhook 密钥"}</Button>
               </div>
-            ) : null}
-            {whMsg ? <p className="state" style={{ color: "var(--warn)" }}>{whMsg}</p> : null}
-            <div style={{ marginTop: 8 }}>
-              <button className="btn" onClick={genWh} disabled={whBusy}>{whBusy ? "生成中…" : "生成 Webhook 密钥"}</button>
             </div>
-          </div>
 
-          <div className="panel" style={{ borderStyle: "dashed", marginBottom: 10 }}>
-            <div className="panel-title"><h3>GitHub OAuth（自动生成 Client Secret）</h3></div>
-            <p className="state" style={{ marginBottom: 8 }}>
-              在 GitHub Settings → Developer settings → OAuth Apps 新建应用，回调地址填
-              <code className="mono">{window.location.origin}/auth/callback</code>；把应用的 Client ID 填到下面，点「生成并保存 Client Secret」。
-            </p>
-            <div className="field">
-              <label htmlFor="oauth-cid">Client ID</label>
-              <input id="oauth-cid" className="input" value={oauthClientId} onChange={(e) => setOauthClientId(e.target.value)} placeholder="Iv1.xxxx" />
-            </div>
-            {oauthSecret ? (
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
-                <code className="jsonbox" style={{ flex: "1 1 260px", margin: 0, wordBreak: "break-all" }}>{oauthSecret}</code>
-                <button className="btn" onClick={() => { void copy(oauthSecret); setOauthMsg("已复制 Client Secret"); }}>复制</button>
+            <div className="rounded-xl border border-dashed border-line bg-surface-2/40 p-3">
+              <h3 className="text-sm font-semibold text-text">GitHub OAuth（自动生成 Client Secret）</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                在 GitHub Settings → Developer settings → OAuth Apps 新建应用，回调地址填
+                <MonoTag>{window.location.origin}/auth/callback</MonoTag>；把应用的 Client ID 填到下面，点「生成并保存 Client Secret」。
+              </p>
+              <div className="mt-2 flex flex-col gap-1.5">
+                <label htmlFor="oauth-cid" className="text-xs font-medium text-muted">Client ID</label>
+                <Input id="oauth-cid" value={oauthClientId} onChange={(e) => setOauthClientId(e.target.value)} placeholder="Iv1.xxxx" />
               </div>
-            ) : null}
-            {callbackUrl ? <p className="state" style={{ color: "var(--muted)", marginBottom: 4 }}>回调地址：<code className="mono">{callbackUrl}</code></p> : null}
-            {oauthMsg ? <p className="state" style={{ color: "var(--warn)" }}>{oauthMsg}</p> : null}
-            <div style={{ marginTop: 8 }}>
-              <button className="btn" onClick={genOAuth} disabled={oauthBusy}>{oauthBusy ? "生成中…" : "生成并保存 Client Secret"}</button>
+              {oauthSecret ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <code className="min-w-[260px] flex-1 rounded-md border border-line bg-surface px-2.5 py-2 font-mono text-xs break-all text-text">{oauthSecret}</code>
+                  <Button size="sm" onClick={() => { void copy(oauthSecret); setOauthMsg("已复制 Client Secret"); }}>复制</Button>
+                </div>
+              ) : null}
+              {callbackUrl ? (
+                <p className="mt-2 text-xs text-muted">回调地址：<MonoTag>{callbackUrl}</MonoTag></p>
+              ) : null}
+              {oauthMsg ? <p className="mt-2 text-xs text-warn">{oauthMsg}</p> : null}
+              <div className="mt-2">
+                <Button size="sm" onClick={genOAuth} disabled={oauthBusy}>{oauthBusy ? "生成中…" : "生成并保存 Client Secret"}</Button>
+              </div>
             </div>
-          </div>
 
-          <div className="panel" style={{ borderStyle: "dashed" }}>
-            <div className="panel-title"><h3>GitHub App</h3></div>
-            <p className="state" style={{ marginBottom: 4 }}>
-              GitHub App 需要在 GitHub 开发者设置里手动创建（获取 App ID 并下载私钥 PEM），无法通过 API 自动创建。
-              创建后在部署环境设置 <code className="mono">GITHUB_APP_ID</code> 与 <code className="mono">GITHUB_APP_PRIVATE_KEY_PATH</code>。
-              {status?.githubAppConfigured
-                ? <span style={{ color: "var(--ok)" }}> 当前：已配置 ✓</span>
-                : <span style={{ color: "var(--warn)" }}> 当前：未配置</span>}
-            </p>
-            <div style={{ marginTop: 8 }}>
-              <button className="btn" onClick={() => { bumpCache(); check(); }}><RefreshIcon size={14} /> 重新检测</button>
+            <div className="rounded-xl border border-dashed border-line bg-surface-2/40 p-3">
+              <h3 className="text-sm font-semibold text-text">GitHub App</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                GitHub App 需要在 GitHub 开发者设置里手动创建（获取 App ID 并下载私钥 PEM），无法通过 API 自动创建。
+                创建后在部署环境设置 <MonoTag>GITHUB_APP_ID</MonoTag> 与 <MonoTag>GITHUB_APP_PRIVATE_KEY_PATH</MonoTag>。
+                {status?.githubAppConfigured
+                  ? <span className="text-ok"> 当前：已配置 ✓</span>
+                  : <span className="text-warn"> 当前：未配置</span>}
+              </p>
+              <div className="mt-2">
+                <Button size="sm" onClick={() => { bumpCache(); check(); }}>
+                  <RefreshCw className="size-3.5" aria-hidden="true" />
+                  重新检测
+                </Button>
+              </div>
             </div>
-          </div>
 
-          <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
-            <button className="btn" onClick={() => setStep(3)}>← 上一步</button>
-            <button className="btn btn-primary" onClick={() => setStep(5)}>下一步：初始化 →</button>
-          </div>
-        </section>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => setStep(3)}>← 上一步</Button>
+              <Button variant="primary" onClick={() => setStep(5)}>下一步：初始化 →</Button>
+            </div>
+          </CardBody>
+        </Card>
       )}
 
       {step === 5 && (
-        <section className="panel">
-          <div className="panel-title"><h2><GearIcon size={14} /> 一键初始化</h2></div>
-          {ok ? (
-            <p className="state state-ok">系统已就绪，可跳过初始化直接进入完成页。</p>
-          ) : (
-            <p className="state">
-              将根据已保存的模型接入，为 4 个默认角色写入模型策略（issue_analysis / pr_review /
-              duplicate_judgment / memory_consolidation）。请先在上一步完成模型接入。
-            </p>
-          )}
-          <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
-            <button className="btn" onClick={() => setStep(4)}>← 上一步</button>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Settings2 className="size-3.5 text-faint" aria-hidden="true" />
+              一键初始化
+            </CardTitle>
+          </CardHeader>
+          <CardBody className="flex flex-col gap-3">
             {ok ? (
-              <button className="btn btn-primary" onClick={() => setStep(6)}>下一步 →</button>
+              <p className="text-xs text-ok">系统已就绪，可跳过初始化直接进入完成页。</p>
             ) : (
-              <button className="btn btn-primary" onClick={runInit} disabled={busy || !status?.database.ok}>
-                {busy ? "正在初始化…" : "一键初始化 →"}
-              </button>
+              <p className="text-[13px] leading-relaxed text-muted">
+                将根据已保存的模型接入，为 4 个默认角色写入模型策略（issue_analysis / pr_review /
+                duplicate_judgment / memory_consolidation）。请先在上一步完成模型接入。
+              </p>
             )}
-          </div>
-        </section>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => setStep(4)}>← 上一步</Button>
+              {ok ? (
+                <Button variant="primary" onClick={() => setStep(6)}>下一步 →</Button>
+              ) : (
+                <Button variant="primary" onClick={runInit} disabled={busy || !status?.database.ok}>
+                  {busy ? "正在初始化…" : "一键初始化 →"}
+                </Button>
+              )}
+            </div>
+          </CardBody>
+        </Card>
       )}
 
       {step === 6 && (
-        <section className="panel">
-          <div className="panel-title"><h2><CheckCircleIcon size={14} /> 完成</h2></div>
-          {initResult ? (
-            <>
-              <p className="state state-ok">
-                初始化成功：{initResult.created > 0 ? `已创建 ${initResult.created} 条模型策略（${initResult.roles?.join(", ") ?? ""}）` : "无需变更"}
-              </p>
-              {initResult.skipped ? <p className="state state-warn">{initResult.skipped}</p> : null}
-            </>
-          ) : (
-            <p className="state state-ok">系统已就绪。</p>
-          )}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <CheckCircle2 className="size-3.5 text-ok" aria-hidden="true" />
+              完成
+            </CardTitle>
+          </CardHeader>
+          <CardBody className="flex flex-col gap-3">
+            {initResult ? (
+              <>
+                <p className="text-xs text-ok">
+                  初始化成功：{initResult.created > 0 ? `已创建 ${initResult.created} 条模型策略（${initResult.roles?.join(", ") ?? ""}）` : "无需变更"}
+                </p>
+                {initResult.skipped ? <p className="text-xs text-warn">{initResult.skipped}</p> : null}
+              </>
+            ) : (
+              <p className="text-xs text-ok">系统已就绪。</p>
+            )}
 
-          {webuiToken ? (
-            <div className="panel" style={{ borderStyle: "dashed", marginTop: 12 }}>
-              <div className="panel-title">
-                <h3>请保存你的访问密钥</h3>
-                <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>WEBUI_API_TOKEN</span>
+            {webuiToken ? (
+              <div className="rounded-xl border border-dashed border-warn/40 bg-warn/5 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-text">请保存你的访问密钥</h3>
+                  <MonoTag>WEBUI_API_TOKEN</MonoTag>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-warn">
+                  密钥只在本次安装期间显示一次，之后登录控制台都需要它。请立即复制并妥善保存。
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <code className="min-w-[260px] flex-1 rounded-md border border-line bg-surface px-2.5 py-2 font-mono text-xs break-all text-text">
+                    {webuiToken}
+                  </code>
+                  <Button size="sm" onClick={() => { void copy(webuiToken); }}>
+                    复制密钥
+                  </Button>
+                </div>
               </div>
-              <p className="state state-warn" style={{ marginBottom: 8 }}>
-                密钥只在本次安装期间显示一次，之后登录控制台都需要它。请立即复制并妥善保存。
+            ) : (
+              <p className="text-xs text-warn">
+                未检测到 WEBUI_API_TOKEN（未配置访问令牌）。请确认部署环境已设置该变量，否则控制台无法鉴权。
               </p>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                <code className="jsonbox" style={{ flex: "1 1 260px", margin: 0, wordBreak: "break-all" }}>
-                  {webuiToken}
-                </code>
-                <button className="btn" onClick={() => { void copy(webuiToken); }}>
-                  复制密钥
-                </button>
-              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => setStep(5)}>← 返回初始化</Button>
+              <Button variant="primary" onClick={() => navigate("/")}>进入系统 →</Button>
             </div>
-          ) : (
-            <p className="state state-warn">
-              未检测到 WEBUI_API_TOKEN（未配置访问令牌）。请确认部署环境已设置该变量，否则控制台无法鉴权。
-            </p>
-          )}
-
-          <div style={{ display: "flex", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
-            <button className="btn" onClick={() => setStep(5)}>← 返回初始化</button>
-            <button className="btn btn-primary" onClick={() => navigate("/")}>进入系统 →</button>
-          </div>
-        </section>
+          </CardBody>
+        </Card>
       )}
 
-      <section className="panel" style={{ borderStyle: "dashed" }}>
-        <div className="panel-title"><h2>手动部署（可选）</h2></div>
-        <pre className="jsonbox" style={{ margin: 0 }}>
+      <Card>
+        <CardHeader><CardTitle>手动部署（可选）</CardTitle></CardHeader>
+        <CardBody>
+          <pre className="overflow-x-auto rounded-lg border border-line bg-surface-2 p-3 font-mono text-xs leading-relaxed text-muted">
 {`npm install
 npm run build
 npm run db:migrate        # 应用数据库迁移
 node apps/api/dist/apps/api/src/main.js
 node apps/analysis-worker/dist/apps/analysis-worker/src/main.js
 cd apps/web && npm run dev # WebUI`}
-        </pre>
-      </section>
+          </pre>
+        </CardBody>
+      </Card>
     </div>
   );
 }
 
 function CheckRow({ ok, label, hint }: { ok: boolean; label: string; hint: string }) {
   return (
-    <div className="dist-row">
-      <span className="dist-label">{label}</span>
-      <span style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--muted)", fontSize: 12 }}>
-        {ok ? <CheckCircleIcon size={15} style={{ color: "var(--ok)" }} /> : <XCircleIcon size={15} style={{ color: "var(--err)" }} />}
-        <span className="mono">{hint}</span>
+    <div className="flex flex-col gap-1.5 px-3 py-2 sm:flex-row sm:items-center sm:gap-3">
+      <span className="w-[132px] shrink-0 text-xs text-faint">{label}</span>
+      <span className="flex flex-1 items-center gap-2 text-xs text-muted">
+        {ok ? <CheckCircle2 className="size-3.5 text-ok" aria-hidden="true" /> : <XCircle className="size-3.5 text-err" aria-hidden="true" />}
+        <span className="font-mono">{hint}</span>
       </span>
-      <span className="dist-val">{ok ? "✓" : "✗"}</span>
+      <span className="text-xs font-mono text-muted">{ok ? "✓" : "✗"}</span>
     </div>
   );
 }

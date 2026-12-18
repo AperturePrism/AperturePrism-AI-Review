@@ -25,7 +25,7 @@ export function AutomationApprovals(context: AutomationPageContext) {
       title="人工审批"
       description="需要独立审批人的步骤，必须由另一位有管理权限的管理员确认；共享管理员令牌使用同一操作者身份。"
       actions={
-        <button className="btn" disabled={list.loading} onClick={list.refresh}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" disabled={list.loading} onClick={list.refresh}>
           刷新审批
         </button>
       }
@@ -33,7 +33,7 @@ export function AutomationApprovals(context: AutomationPageContext) {
       <label className="wb-inline-label">
         审批状态
         <select
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={state}
           onChange={(event) => setState(event.target.value)}
         >
@@ -85,7 +85,7 @@ export function ApprovalCard(
           <p>{approval.reason}</p>
         </div>
         <span
-          className={`pill ${approval.state === "approved" ? "pill-ok" : approval.state === "rejected" ? "pill-err" : "pill-warn"}`}
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${approval.state === "approved" ? "border-ok/25 bg-ok/10 text-ok" : approval.state === "rejected" ? "border-err/25 bg-err/10 text-err" : "border-warn/25 bg-warn/10 text-warn"}`}
         >
           {approval.state === "pending"
             ? "待审批"
@@ -126,7 +126,7 @@ export function ApprovalCard(
           ) : null}
           <Field label="审批附言" help="记录本次决定的依据，最多 2000 字。">
             <textarea
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               rows={3}
               value={note}
               onChange={(event) => setNote(event.target.value)}
@@ -134,7 +134,7 @@ export function ApprovalCard(
               disabled={!allowed || mutation.busy}
             />
           </Field>
-          <div className="actions">
+          <div className="flex flex-wrap items-center gap-2">
             <ConfirmAction
               label="同意审批"
               message="同意后可在执行记录继续运行。请确认已核查事件和执行计划。"

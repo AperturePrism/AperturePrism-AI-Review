@@ -50,7 +50,7 @@ export function Suppressions({ repository }: { repository: string }) {
       title="发现抑制规则"
       description="抑制只影响质量门禁与报告，不删除原发现及处置历史。"
       actions={
-        <button className="btn" disabled={list.loading} onClick={list.refresh}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" disabled={list.loading} onClick={list.refresh}>
           刷新抑制
         </button>
       }
@@ -70,7 +70,7 @@ export function Suppressions({ repository }: { repository: string }) {
       <label className="wb-inline-label">
         显示{" "}
         <select
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         >
@@ -126,7 +126,7 @@ function SuppressionCard({
           <p>{suppression.reason}</p>
         </div>
         <span
-          className={`pill ${expired ? "pill-warn" : suppression.enabled ? "pill-ok" : "pill-dim"}`}
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${expired ? "border-warn/25 bg-warn/10 text-warn" : suppression.enabled ? "border-ok/25 bg-ok/10 text-ok" : "border-line bg-surface-2 text-muted"}`}
         >
           {expired ? "已到期" : suppression.enabled ? "已启用" : "已停用"}
         </span>
@@ -235,7 +235,7 @@ function SuppressionForm({
     >
       <Field label="规则名称" required>
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={name}
           onChange={(event) => setName(event.target.value)}
           required
@@ -244,7 +244,7 @@ function SuppressionForm({
       </Field>
       <Field label="规则标识">
         <input
-          className="input wb-code"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
           value={ruleId}
           onChange={(event) => setRuleId(event.target.value)}
           maxLength={200}
@@ -255,7 +255,7 @@ function SuppressionForm({
         help="例如 src/generated/**；与其他条件共同匹配。"
       >
         <input
-          className="input wb-code"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
           value={pathPattern}
           onChange={(event) => setPathPattern(event.target.value)}
           maxLength={1000}
@@ -263,7 +263,7 @@ function SuppressionForm({
       </Field>
       <Field label="发现指纹" help="只抑制一个发现时填写其稳定指纹。">
         <input
-          className="input wb-code"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
           value={fingerprint}
           onChange={(event) => setFingerprint(event.target.value)}
           maxLength={300}
@@ -274,7 +274,7 @@ function SuppressionForm({
         help="使用本地时间选择，保存时转换为 UTC；留空长期有效。"
       >
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           type="datetime-local"
           value={expires}
           onChange={(event) => setExpires(event.target.value)}
@@ -303,7 +303,7 @@ function SuppressionForm({
       </fieldset>
       <Field label="抑制原因" required wide>
         <textarea
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           required
@@ -317,7 +317,7 @@ function SuppressionForm({
         </div>
       ) : null}
       <div className="wb-form-footer">
-        <button className="btn btn-primary" disabled={busy} type="submit">
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90" disabled={busy} type="submit">
           {busy ? "保存中…" : "创建抑制规则"}
         </button>
       </div>

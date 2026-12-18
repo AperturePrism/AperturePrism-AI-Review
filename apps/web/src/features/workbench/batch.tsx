@@ -59,7 +59,7 @@ export function Batches({ repository }: { repository: string }) {
     <WorkbenchSection
       title="审查批次"
       actions={
-        <button className="btn" onClick={list.refresh} disabled={list.loading}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={list.refresh} disabled={list.loading}>
           刷新批次
         </button>
       }
@@ -82,7 +82,7 @@ export function Batches({ repository }: { repository: string }) {
       <label className="wb-inline-label">
         状态{" "}
         <select
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={status}
           onChange={(event) =>
             setStatus(event.target.value as BatchStatus | "all")
@@ -158,7 +158,7 @@ function BatchCard({
           <p>{batch.note || "未填写说明"}</p>
         </div>
         <span
-          className={`pill ${batch.status === "completed" ? "pill-ok" : batch.status === "running" ? "pill-info" : "pill-dim"}`}
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${batch.status === "completed" ? "border-ok/25 bg-ok/10 text-ok" : batch.status === "running" ? "border-info/25 bg-info/10 text-info" : "border-line bg-surface-2 text-muted"}`}
         >
           {BATCH_LABELS[batch.status]}
         </span>
@@ -183,7 +183,7 @@ function BatchCard({
           ["最近更新", formatDate(batch.updatedAt)],
         ]}
       />
-      <div className="actions">
+      <div className="flex flex-wrap items-center gap-2">
         {batch.status === "draft" ? (
           <ConfirmAction
             label="启动批次"
@@ -194,7 +194,7 @@ function BatchCard({
         ) : null}
         {batch.status === "queued" || batch.status === "running" ? (
           <button
-            className="btn"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
             disabled={mutation.busy}
             onClick={() => void act("pause")}
           >
@@ -203,7 +203,7 @@ function BatchCard({
         ) : null}
         {batch.status === "paused" ? (
           <button
-            className="btn btn-primary"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
             disabled={mutation.busy}
             onClick={() => void act("resume")}
           >
@@ -221,7 +221,7 @@ function BatchCard({
         ) : null}
         {counts.failed > 0 ? (
           <button
-            className="btn"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
             disabled={mutation.busy}
             onClick={() => void act("retry")}
           >
@@ -236,7 +236,7 @@ function BatchCard({
           <label>
             项目状态{" "}
             <select
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={itemStatus}
               onChange={(event) => setItemStatus(event.target.value)}
             >
@@ -250,7 +250,7 @@ function BatchCard({
           </label>
           {selectedFailures.length ? (
             <button
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               disabled={mutation.busy}
               onClick={() => void act("retry", { itemIds: selectedFailures })}
             >
@@ -310,7 +310,7 @@ function BatchItemCard({
           <strong>{item.subject}</strong>
           <code>{item.reference}</code>
         </div>
-        <span className="pill pill-dim">{ITEM_LABELS[item.status]}</span>
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-line bg-surface-2 text-muted">{ITEM_LABELS[item.status]}</span>
       </div>
       <DefinitionList
         values={[
@@ -410,7 +410,7 @@ function BatchForm({
     >
       <Field label="批次名称" required>
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={name}
           onChange={(event) => setName(event.target.value)}
           required
@@ -419,7 +419,7 @@ function BatchForm({
       </Field>
       <Field label="并发上限" required>
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={concurrency}
           onChange={(event) => setConcurrency(event.target.value)}
           type="number"
@@ -431,7 +431,7 @@ function BatchForm({
       </Field>
       <Field label="输入方式">
         <select
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={mode}
           onChange={(event) => setMode(event.target.value as "lines" | "json")}
         >
@@ -441,7 +441,7 @@ function BatchForm({
       </Field>
       <Field label="说明">
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={note}
           onChange={(event) => setNote(event.target.value)}
           maxLength={2000}
@@ -456,7 +456,7 @@ function BatchForm({
             help="例如 pr:12、issue:34 或同仓库 GitHub URL，每行一个；重复行自动合并。"
           >
             <textarea
-              className="input wb-code"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
               value={targets}
               onChange={(event) => setTargets(event.target.value)}
               rows={5}
@@ -469,7 +469,7 @@ function BatchForm({
             help="填写 current、latest、head 或对象的精确修订；PR 可填写提交 SHA，Issue 可填写 ISO 更新时间。"
           >
             <input
-              className="input wb-code"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
               value={reference}
               onChange={(event) => setReference(event.target.value)}
               required
@@ -484,7 +484,7 @@ function BatchForm({
           help="每项包含 subject、reference，可指定 id 和 dependencies（依赖项目 ID）。"
         >
           <textarea
-            className="input wb-code"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
             value={json}
             onChange={(event) => setJson(event.target.value)}
             rows={8}
@@ -499,7 +499,7 @@ function BatchForm({
         </div>
       ) : null}
       <div className="wb-form-footer">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
+        <button type="submit" className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90" disabled={busy}>
           {busy ? "创建中…" : "创建批次草稿"}
         </button>
       </div>
