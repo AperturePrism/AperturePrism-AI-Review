@@ -101,6 +101,18 @@ export function compareVersions(a: string, b: string): number {
 const VERSION_TAG = /^(?:app-)?v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const normalizeTag = (tag: string) => tag.replace(/^app-/, "").replace(/^v/, "");
 
+/** 发行版标题（name）缺失时退回 tag：标题是区分 APP / 网页发布的依据。 */
+function releaseTitle(item: Record<string, unknown>): string {
+  const name = typeof item.name === "string" ? item.name.trim() : "";
+  if (name) return name;
+  return typeof item.tag_name === "string" ? item.tag_name : "";
+}
+
+/** 标题含 app 的发行版属于 APP 安装包；其余都是网页/服务端发布。 */
+function isAppReleaseTitle(title: string): boolean {
+  return /app/i.test(title);
+}
+
 function isGithubDownloadUrl(value: unknown): value is string {
   if (typeof value !== "string") return false;
   try {
@@ -158,6 +170,8 @@ export async function listAppReleases(
   for (const item of list as Array<Record<string, unknown>>) {
     const tag = item.tag_name;
     if (typeof tag !== "string" || !VERSION_TAG.test(tag) || item.draft === true) continue;
+    // 只把标题含 app 的发行版当作 APP 更新；网页发布即使附带了安装包也不参与。
+    if (!isAppReleaseTitle(releaseTitle(item))) continue;
     const prerelease = item.prerelease === true || normalizeTag(tag).includes("-");
     if (prerelease && !includePrerelease) continue;
     const apk = pickApk(item.assets);

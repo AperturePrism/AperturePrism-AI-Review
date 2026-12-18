@@ -313,6 +313,13 @@ const RELEASE_LIST_LIMIT = 30;
 type ReleaseNote = { notes: string; url: string | null; publishedAt: string | null };
 let releaseNotesCache: { at: number; byTag: Map<string, ReleaseNote> } | null = null;
 
+/** 标题（缺失时退回 tag）含 app 的发行版属于 APP；网页更新只认其余发布。 */
+function isAppRelease(item: { tag_name: string; name?: unknown }): boolean {
+  const title =
+    typeof item.name === "string" && item.name.trim() ? item.name.trim() : item.tag_name;
+  return /app/i.test(title);
+}
+
 /** 更新日志取自 GitHub Release，匿名读取并缓存；失败时沿用旧缓存，没有则为空。 */
 async function fetchReleaseNotes(): Promise<Map<string, ReleaseNote> | null> {
   if (releaseNotesCache && Date.now() - releaseNotesCache.at < RELEASE_NOTES_TTL_MS) {
@@ -325,11 +332,13 @@ async function fetchReleaseNotes(): Promise<Map<string, ReleaseNote> | null> {
     });
     if (!response.ok) throw new Error(`github ${response.status}`);
     const list = (await response.json()) as Array<{
-      tag_name?: unknown; body?: unknown; html_url?: unknown; published_at?: unknown; draft?: unknown;
+      tag_name?: unknown; name?: unknown; body?: unknown; html_url?: unknown; published_at?: unknown; draft?: unknown;
     }>;
     const byTag = new Map<string, ReleaseNote>();
     for (const item of list) {
       if (typeof item.tag_name !== "string" || item.draft === true) continue;
+      // APP 发行版只服务 APP 内更新，不能混进网页更新的版本列表与更新日志。
+      if (isAppRelease({ tag_name: item.tag_name, name: item.name })) continue;
       byTag.set(item.tag_name, {
         notes: typeof item.body === "string" ? item.body.slice(0, RELEASE_NOTES_MAX_CHARS) : "",
         url: typeof item.html_url === "string" ? item.html_url : null,

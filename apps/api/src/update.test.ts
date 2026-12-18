@@ -416,7 +416,8 @@ describe("GET /update/releases", () => {
       if (url.host === "api.github.com") {
         if (!githubOk) throw new Error("github down");
         return Response.json([
-          { tag_name: "v1.2.18", body: "- fix a", html_url: "https://example.test/r", published_at: "2026-11-01T00:00:00Z" },
+          { tag_name: "v1.2.18", name: "v1.2.18", body: "- fix a", html_url: "https://example.test/r", published_at: "2026-11-01T00:00:00Z" },
+          { tag_name: "v1.2.17", name: "APP v1.2.17", body: "- app only", html_url: "https://example.test/a", published_at: "2026-10-01T00:00:00Z" },
         ]);
       }
       if (url.pathname === "/token") return Response.json({ token: "t" });
@@ -434,6 +435,13 @@ describe("GET /update/releases", () => {
     expect(body.releases.map((r) => r.version)).toEqual(["v1.2.18", "v1.2.17"]);
     expect(body.releases[0]).toMatchObject({ notes: "- fix a", prerelease: false });
     expect(body.releases[1]).toMatchObject({ notes: null });
+  });
+  it("excludes APP-titled releases from web update notes", async () => {
+    stubWithNotes(true);
+    const res = makeResponse();
+    await api.handleUpdateReleases(res.response, "request-1");
+    const body = res.json() as { releases: Array<{ version: string; notes: string | null }> };
+    expect(body.releases.find((release) => release.version === "v1.2.17")?.notes).toBeNull();
   });
   it("includes prereleases on request and still lists versions when notes are unreachable", async () => {
     stubWithNotes(false);

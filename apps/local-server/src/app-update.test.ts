@@ -18,7 +18,8 @@ const SHA = createHash("sha256").update(APK).digest("hex");
 const APK_URL = "https://github.com/AperturePrism/AperturePrism-AI-Review/releases/download/v1.4.0/app-arm64-debug.apk";
 
 function release(tag: string, assets: unknown[], extra: Record<string, unknown> = {}) {
-  return { tag_name: tag, body: `notes ${tag}`, html_url: `https://example.test/${tag}`, published_at: "2026-12-01T00:00:00Z", assets, ...extra };
+  // APP 更新只认标题含 app 的发行版；默认标题与 CI 的 app-v* 发布保持一致。
+  return { tag_name: tag, name: `APP ${tag}`, body: `notes ${tag}`, html_url: `https://example.test/${tag}`, published_at: "2026-12-01T00:00:00Z", assets, ...extra };
 }
 const arm64 = (url = APK_URL, overrides: Record<string, unknown> = {}) => ({
   name: "app-arm64-debug.apk", size: APK.length, browser_download_url: url, digest: `sha256:${SHA}`, ...overrides,
@@ -66,6 +67,20 @@ describe("checkAppUpdate", () => {
   it("includes prereleases only on request", async () => {
     expect((await checkAppUpdate(fakeFetch(list), "1.4.0", true)).latest?.version).toBe("v1.5.0-beta.1");
     expect((await checkAppUpdate(fakeFetch(list), "1.4.0", false)).updateAvailable).toBe(false);
+  });
+  it("only treats releases whose title contains app as APP updates", async () => {
+    const mixed = [
+      release("v1.9.0", [arm64()], { name: "v1.9.0" }),
+      release("v1.8.0", [arm64()], { name: "AperturePrism APP v1.8.0" }),
+    ];
+    const result = await checkAppUpdate(fakeFetch(mixed), "1.3.0", false);
+    expect(result.latest?.version).toBe("v1.8.0");
+  });
+  it("falls back to the tag when a release has no title", async () => {
+    const untitled = [release("app-v1.9.0", [arm64()], { name: null })];
+    expect((await checkAppUpdate(fakeFetch(untitled), "1.3.0", false)).latest?.version).toBe("app-v1.9.0");
+    const web = [release("v1.9.0", [arm64()], { name: null })];
+    expect((await checkAppUpdate(fakeFetch(web), "1.3.0", false)).latest).toBeNull();
   });
   it("ignores APKs hosted outside github.com", async () => {
     const bad = [release("v9.0.0", [arm64("https://evil.test/a.apk")])];
