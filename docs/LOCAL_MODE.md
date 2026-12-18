@@ -76,6 +76,7 @@ APP 首次启动会先尝试拉起内嵌服务；内嵌 Node 首次启动失败�
 | GET | `/results?type=issue\|pr&limit&offset`、`/results/:type/:number` | 结果查看 |
 | GET/POST/PATCH | `/repositories`、`/repositories/:id` | 仓库列表、添加、启用开关 |
 | GET/POST | `/providers`、`/providers/delete` | 模型账号与角色策略；密钥永不回显 |
+| POST | `/setup/models`、`/setup/provider` | 模型页的列表探活与账号保存（与服务器模式同路径，前端复用同一套调用） |
 | GET/PUT | `/scans/config` | 仓库扫描配置 |
 | GET | `/scans/runs` | 最近扫描记录 |
 | GET | `/logs` | 最近任务事件 / 失败诊断 |

@@ -294,5 +294,72 @@ describe("createLocalServer", () => {
         reason: "not_found",
       });
     }
+
+    // 模型页的写入同样走运行时：没有运行时必须是 404，而不是静默成功。
+    const setup = await fetch(`${baseUrl(port)}/setup/models`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        baseUrl: "https://api.example.com/v1",
+        apiKey: "k",
+      }),
+    });
+    expect(setup.status).toBe(404);
+    expect(await setup.json()).toEqual({
+      status: "error",
+      reason: "not_found",
+    });
+  });
+
+  it("delegates model listing and provider saves to the runtime", async () => {
+    const probeProviderModels = vi.fn(async () => ({
+      status: "ok",
+      models: ["m1"],
+    }));
+    const saveProvider = vi.fn(async () => ({
+      status: "ok",
+      provider: "p",
+      accountName: "a",
+      model: "m1",
+      policiesUpdated: 7,
+    }));
+    const runtime: LocalServerRuntime = {
+      status: stubRuntimeStatus,
+      listEvents: async () => ({
+        events: [],
+        nextCursor: null,
+        hasMore: false,
+      }),
+      probeProviderModels,
+      saveProvider,
+    };
+    const server = makeServer({}, runtime);
+    const { port } = await server.start();
+    const post = async (path: string, body: unknown) =>
+      fetch(`${baseUrl(port)}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const listing = await post("/setup/models", {
+      baseUrl: "https://api.example.com/v1",
+      apiKey: "sk-test",
+    });
+    expect(listing.status).toBe(200);
+    expect(await listing.json()).toEqual({ status: "ok", models: ["m1"] });
+    expect(probeProviderModels).toHaveBeenCalledWith({
+      baseUrl: "https://api.example.com/v1",
+      apiKey: "sk-test",
+    });
+
+    const saved = await post("/setup/provider", {
+      provider: "p",
+      baseUrl: "https://api.example.com/v1",
+      apiKey: "sk-test",
+      model: "m1",
+    });
+    expect(saved.status).toBe(200);
+    expect(saveProvider).toHaveBeenCalledTimes(1);
   });
 });

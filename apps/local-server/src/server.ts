@@ -155,6 +155,8 @@ export interface LocalServerRuntime {
     body: Record<string, unknown>,
     actor?: string,
   ) => Promise<unknown>;
+  /** 模型列表探活（`POST /setup/models`）：不落库，密钥只在本次请求使用。 */
+  probeProviderModels?: (body: Record<string, unknown>) => Promise<unknown>;
   getScansConfig?: () => Promise<unknown>;
   updateScansConfig?: (
     body: Record<string, unknown>,
@@ -896,6 +898,33 @@ export function createLocalServer(
         if (!body) return;
         await respondWithApi(response, origin, () =>
           deleteProvider(body, account.login),
+        );
+        return;
+      }
+      // 模型页与安装向导共用 `/setup/*` 协议：本地服务必须实现，否则前端
+      // 「获取模型列表」「添加模型」会收到 404 not_found（模型本身可以正常调用）。
+      if (pathname === "/setup/models") {
+        const probeModels = runtime?.probeProviderModels;
+        if (!probeModels) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => probeModels(body));
+        return;
+      }
+      if (pathname === "/setup/provider") {
+        // 与服务器模式一致：保存账户等价于 POST /providers。
+        const saveProvider = runtime?.saveProvider;
+        if (!saveProvider) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () =>
+          saveProvider(body, account.login),
         );
         return;
       }
