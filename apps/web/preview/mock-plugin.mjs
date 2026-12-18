@@ -145,7 +145,7 @@ const SETTING_META = {
   issue_result_sections_bug: { label: "缺陷类结果区块", kind: "multicheck", value: "summary,probable_cause,troubleshooting,evidence", options: ["summary", "probable_cause", "troubleshooting", "evidence", "proposed_changes"], hint: "缺陷类 Issue 单独使用的区块组合。" },
   pr_check_run: { label: "PR Check Run 可视化", kind: "boolean", value: "true", hint: "在 PR 的 Checks 里展示审查进度与结论。" },
   pr_auto_review: { label: "PR 自动提交 Review", kind: "boolean", value: "true", hint: "审查完成后直接提交 GitHub Review。" },
-  pr_auto_merge_enabled: { label: "检查通过后自动合并", kind: "boolean", value: false ? "true" : "false", hint: "仅当必需检查全部通过时合并。" },
+  pr_auto_merge_enabled: { label: "检查通过后自动合并", kind: "boolean", value: "false", hint: "仅当必需检查全部通过时合并。" },
   pr_auto_merge_method: { label: "自动合并方式", kind: "enum", value: "squash", options: ["merge", "squash", "rebase"], hint: "自动合并使用的合并策略。" },
   pr_auto_merge_required_checks: { label: "自动合并必需检查", kind: "string", value: "ci/build,ci/test", hint: "逗号分隔的必需检查名。" },
   scan_enabled: { label: "定时扫描", kind: "boolean", value: "true", hint: "按仓库间隔定时扫描新 Issue / PR。" },
