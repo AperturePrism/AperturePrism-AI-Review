@@ -12,30 +12,13 @@ import {
   type MetricsDurationBucket,
   type MetricsSnapshot,
 } from "../lib/api";
-import { AlertIcon, GaugeIcon, RefreshIcon } from "../components/icons";
+import { AlertTriangle, Gauge, RefreshCw } from "lucide-react";
 import { ErrorPanel, LoadingRows, fmtTime } from "../components/ui";
-
-function GaugeCard({
-  label,
-  value,
-  unit,
-}: {
-  label: string;
-  value: number | undefined;
-  unit?: string;
-}) {
-  return (
-    <div className="result-card" style={{ flex: "1 1 180px", textAlign: "center" }}>
-      <div style={{ fontSize: 26, fontWeight: 700 }}>
-        {value === undefined ? "—" : value}
-        {unit ? <span style={{ fontSize: 13, opacity: 0.6 }}> {unit}</span> : null}
-      </div>
-      <div className="faint" style={{ fontSize: 12, marginTop: 4 }}>
-        {label}
-      </div>
-    </div>
-  );
-}
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { StatCard } from "../ui/stat";
 
 function avgMs(bucket?: MetricsDurationBucket): string {
   if (!bucket || bucket.count === 0) return "—";
@@ -88,123 +71,126 @@ export function OpsPage() {
   );
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">运维</h1>
-          <p className="page-desc">
-            运行时指标（进程内计数 + 库内实时量规）；数据从本次启动开始累计
-          </p>
-        </div>
-        <div className="actions">
-          <button className="btn" onClick={load} disabled={loading}>
-            <RefreshIcon size={16} />
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="运维"
+        description="运行时指标（进程内计数 + 库内实时量规）；数据从本次启动开始累计"
+        actions={
+          <Button onClick={load} disabled={loading}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
             刷新
-          </button>
-        </div>
-      </div>
+          </Button>
+        }
+      />
 
       {error ? (
         <ErrorPanel error={error} onRetry={load} />
       ) : loading && !data ? (
-        <div className="panel"><LoadingRows /></div>
+        <Card><CardBody><LoadingRows /></CardBody></Card>
       ) : (
-        <div className="stack">
-          <section className="panel">
-            <div className="panel-title"><h2><GaugeIcon size={14} /> 实时量规</h2></div>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <GaugeCard label="待处理任务（队列）" value={gauges["queue.depth"]} />
-              <GaugeCard label="在途任务" value={gauges["tasks.inflight"]} />
-              <GaugeCard label="已追踪仓库" value={gauges["repositories.count"]} />
-              <GaugeCard label="失败任务（死信）" value={gauges["tasks.failed"]} />
-              <GaugeCard
-                label="滞留任务（心跳超时）"
-                value={gauges["tasks.stale"]}
-              />
-            </div>
-            {(gauges["tasks.failed"] ?? 0) > 0 ||
-            (gauges["tasks.stale"] ?? 0) > 0 ? (
-              <p className="faint" style={{ margin: "8px 0 0", fontSize: 12, color: "var(--warn)" }}>
-                有失败/滞留任务：可到「审查队列」勾选失败任务重新入队；滞留任务会由租约
-                恢复机制自动回收（lease 过期后重新可领取）。
-              </p>
-            ) : null}
-          </section>
+        <div className="flex flex-col gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Gauge className="size-3.5 text-accent" aria-hidden="true" />
+                实时量规
+              </CardTitle>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-3">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+                <StatCard tone="accent" label="待处理任务（队列）" value={gauges["queue.depth"] ?? "—"} />
+                <StatCard tone="info" label="在途任务" value={gauges["tasks.inflight"] ?? "—"} />
+                <StatCard tone="ok" label="已追踪仓库" value={gauges["repositories.count"] ?? "—"} />
+                <StatCard tone="err" label="失败任务（死信）" value={gauges["tasks.failed"] ?? "—"} />
+                <StatCard tone="warn" label="滞留任务（心跳超时）" value={gauges["tasks.stale"] ?? "—"} />
+              </div>
+              {(gauges["tasks.failed"] ?? 0) > 0 || (gauges["tasks.stale"] ?? 0) > 0 ? (
+                <p className="text-xs leading-relaxed text-warn">
+                  有失败/滞留任务：可到「审查队列」勾选失败任务重新入队；滞留任务会由租约恢复机制自动回收（lease 过期后重新可领取）。
+                </p>
+              ) : null}
+            </CardBody>
+          </Card>
 
           {alerts.length > 0 ? (
-            <section className="panel">
-              <div className="panel-title">
-                <h2>
-                  <AlertIcon size={14} /> 系统告警
-                </h2>
-              </div>
-              <div className="stack">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <AlertTriangle className="size-3.5 text-warn" aria-hidden="true" />
+                  系统告警
+                </CardTitle>
+              </CardHeader>
+              <CardBody className="flex flex-col gap-2">
                 {alerts.map((alert) => (
                   <div
                     key={alert.id}
-                    className={`result-card ${
+                    className={
                       alert.status === "active"
                         ? alert.severity === "critical"
-                          ? "status-error"
-                          : "status-warn"
-                        : "status-dim"
-                    }`}
+                          ? "flex flex-wrap items-center gap-3 rounded-lg border border-err/30 bg-err/8 px-3.5 py-3"
+                          : "flex flex-wrap items-center gap-3 rounded-lg border border-warn/30 bg-warn/8 px-3.5 py-3"
+                        : "flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface-2/40 px-3.5 py-3"
+                    }
                   >
-                    <div style={{ flex: "1 1 auto" }}>
-                      <div className="result-title">{alert.message}</div>
-                      <div className="faint" style={{ fontSize: 12 }}>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-semibold text-text">{alert.message}</div>
+                      <div className="mt-0.5 text-xs text-faint">
                         {alert.status === "active" ? "持续中" : "已恢复"} ·{" "}
                         {alert.status === "active" ? "首次出现" : "最后出现"}{" "}
                         {fmtTime(alert.status === "active" ? alert.firstAt : alert.lastAt)}
                       </div>
                     </div>
-                    <span
-                      className={`pill ${
-                        alert.severity === "critical"
-                          ? "pill-error"
-                          : alert.severity === "warning"
-                          ? "pill-warn"
-                          : "pill-info"
-                      }`}
-                    >
+                    <Badge tone={alert.severity === "critical" ? "err" : alert.severity === "warning" ? "warn" : "info"}>
                       {alert.severity}
-                    </span>
+                    </Badge>
                   </div>
                 ))}
-              </div>
-            </section>
+              </CardBody>
+            </Card>
           ) : null}
 
-          <section className="panel">
-            <div className="panel-title"><h2>请求与 Webhook</h2></div>
-            <dl className="kv">
-              <dt>API 请求总数</dt><dd>{counters["http.requests"] ?? 0}</dd>
-              <dt>5xx 错误</dt><dd>{counters["http.errors_5xx"] ?? 0}</dd>
-              <dt>平均请求耗时</dt><dd>{avgMs(durations["http.request_ms"])}</dd>
-              <dt>Webhook 投递</dt><dd>{counters["webhook.deliveries"] ?? 0}</dd>
-            </dl>
-            {webhookOutcomes.length > 0 ? (
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-                {webhookOutcomes.map(([key, value]) => (
-                  <span key={key} className="pill pill-dim">
-                    {key.replace("webhook.outcome.", "")} · {value}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </section>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader><CardTitle>请求与 Webhook</CardTitle></CardHeader>
+              <CardBody className="flex flex-col gap-3">
+                <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-x-4 gap-y-2.5">
+                  <dt className="text-xs text-faint">API 请求总数</dt>
+                  <dd className="font-mono text-[13px] text-text tabular-nums">{counters["http.requests"] ?? 0}</dd>
+                  <dt className="text-xs text-faint">5xx 错误</dt>
+                  <dd className="font-mono text-[13px] text-text tabular-nums">{counters["http.errors_5xx"] ?? 0}</dd>
+                  <dt className="text-xs text-faint">平均请求耗时</dt>
+                  <dd className="font-mono text-[13px] text-text tabular-nums">{avgMs(durations["http.request_ms"])}</dd>
+                  <dt className="text-xs text-faint">Webhook 投递</dt>
+                  <dd className="font-mono text-[13px] text-text tabular-nums">{counters["webhook.deliveries"] ?? 0}</dd>
+                </dl>
+                {webhookOutcomes.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {webhookOutcomes.map(([key, value]) => (
+                      <Badge key={key} tone="neutral" className="font-mono">
+                        {key.replace("webhook.outcome.", "")} · {value}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
+              </CardBody>
+            </Card>
 
-          <section className="panel">
-            <div className="panel-title"><h2>仓库同步</h2></div>
-            <dl className="kv">
-              <dt>同步次数</dt><dd>{counters["repositories.sync_runs"] ?? 0}</dd>
-              <dt>平均同步耗时</dt><dd>{avgMs(durations["repositories.sync_ms"])}</dd>
-              <dt>累计清理仓库（取消授权/移除安装）</dt>
-              <dd>{counters["repositories.sync_removed"] ?? 0}</dd>
-            </dl>
-          </section>
+            <Card>
+              <CardHeader><CardTitle>仓库同步</CardTitle></CardHeader>
+              <CardBody>
+                <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-x-4 gap-y-2.5">
+                  <dt className="text-xs text-faint">同步次数</dt>
+                  <dd className="font-mono text-[13px] text-text tabular-nums">{counters["repositories.sync_runs"] ?? 0}</dd>
+                  <dt className="text-xs text-faint">平均同步耗时</dt>
+                  <dd className="font-mono text-[13px] text-text tabular-nums">{avgMs(durations["repositories.sync_ms"])}</dd>
+                  <dt className="text-xs text-faint">累计清理仓库（取消授权/移除安装）</dt>
+                  <dd className="font-mono text-[13px] text-text tabular-nums">{counters["repositories.sync_removed"] ?? 0}</dd>
+                </dl>
+              </CardBody>
+            </Card>
+          </div>
 
-          <p className="faint" style={{ margin: 0, fontSize: 12 }}>
+          <p className="text-xs text-faint">
             {data
               ? `指标自 ${new Date(data.since).toLocaleString()} 起累计。当前为进程内快照，容器重启会清零。`
               : null}

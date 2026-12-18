@@ -14,7 +14,13 @@ import {
 import { AppBundleRollback } from "../components/AppBundleRollback";
 import { AppUpdatePanel } from "../components/AppUpdatePanel";
 import { useToast } from "../components/Toast";
-import { GitHubIcon, RefreshIcon } from "../components/icons";
+import { RefreshCw } from "lucide-react";
+import { GitHubIcon } from "../components/icons";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { Input } from "../ui/input";
 
 /** PAT 与上面服务端校验保持一致。 */
 const PAT_MAX_LENGTH = 512;
@@ -70,13 +76,13 @@ export function LocalSettingsPage() {
 
   if (!local) {
     return (
-      <div className="stack">
-        <section className="panel">
-          <div className="panel-title">
-            <h2>本地设置</h2>
-          </div>
-          <p className="state state-empty">本地设置仅在 APP 内嵌本地服务模式可用。</p>
-        </section>
+      <div className="flex flex-col gap-5">
+        <PageHeader title="本地设置" />
+        <Card>
+          <CardBody>
+            <p className="text-[13px] text-faint">本地设置仅在 APP 内嵌本地服务模式可用。</p>
+          </CardBody>
+        </Card>
       </div>
     );
   }
@@ -85,81 +91,81 @@ export function LocalSettingsPage() {
   const model = status?.model;
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">本地设置</h1>
-          <p className="page-desc">
-            配置本地单机模式的 GitHub 访问令牌；全部数据保存在本机 SQLite。
-          </p>
-        </div>
-        <div className="actions">
-          <button className="btn" onClick={load}>
-            <RefreshIcon size={16} />
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="本地设置"
+        description="配置本地单机模式的 GitHub 访问令牌；全部数据保存在本机 SQLite。"
+        actions={
+          <Button onClick={load}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
             刷新状态
-          </button>
-        </div>
-      </div>
+          </Button>
+        }
+      />
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>
-            <GitHubIcon size={16} /> GitHub 访问令牌（PAT）
-          </h2>
-          <span className={`state ${githubConfigured ? "state-ok" : "state-empty"}`}>
+      <Card>
+        <CardHeader className="justify-between gap-3">
+          <CardTitle className="flex items-center gap-2">
+            <GitHubIcon size={15} />
+            GitHub 访问令牌（PAT）
+          </CardTitle>
+          <Badge tone={githubConfigured ? "ok" : "neutral"} dot>
             {status === null ? "读取中…" : githubConfigured ? "已配置" : "未配置"}
-          </span>
-        </div>
-        <p className="page-desc">
-          令牌使用 AES-GCM 加密后写入本机数据库，接口不会回显明文或密文。
-        </p>
-        <form className="login" onSubmit={submit}>
-          <div className="field">
-            <label htmlFor="github-pat">GitHub PAT</label>
-            <input
-              id="github-pat"
-              className="input"
-              type="password"
-              value={pat}
-              onChange={(event) => setPat(event.target.value)}
-              placeholder="ghp_... / github_pat_..."
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={PAT_MAX_LENGTH}
-            />
-          </div>
-          {error ? <p className="state state-error">{error}</p> : null}
-          <button className="btn btn-primary" type="submit" disabled={saving}>
-            {saving ? "保存中…" : "保存 PAT"}
-          </button>
-        </form>
-      </section>
+          </Badge>
+        </CardHeader>
+        <CardBody className="flex flex-col gap-3">
+          <p className="text-xs leading-relaxed text-muted">
+            令牌使用 AES-GCM 加密后写入本机数据库，接口不会回显明文或密文。
+          </p>
+          <form className="flex max-w-md flex-col gap-3" onSubmit={submit}>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="github-pat" className="text-xs font-medium text-muted">GitHub PAT</label>
+              <Input
+                id="github-pat"
+                type="password"
+                value={pat}
+                onChange={(event) => setPat(event.target.value)}
+                placeholder="ghp_... / github_pat_..."
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={PAT_MAX_LENGTH}
+              />
+            </div>
+            {error ? (
+              <p role="alert" className="rounded-lg border border-err/25 bg-err/8 px-3 py-2 text-xs text-err">
+                {error}
+              </p>
+            ) : null}
+            <div>
+              <Button variant="primary" type="submit" disabled={saving}>
+                {saving ? "保存中…" : "保存 PAT"}
+              </Button>
+            </div>
+          </form>
+        </CardBody>
+      </Card>
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>运行状态</h2>
-        </div>
-        <div className="dist">
-          <div className="dist-row">
-            <span className="dist-label">本地服务地址</span>
-            <span className="mono">{getApiBase()}</span>
-          </div>
-          <div className="dist-row">
-            <span className="dist-label">模型</span>
-            <span>
+      <Card>
+        <CardHeader><CardTitle>运行状态</CardTitle></CardHeader>
+        <CardBody>
+          <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-4 gap-y-3">
+            <dt className="text-xs text-faint">本地服务地址</dt>
+            <dd className="font-mono text-[13px] text-text">{getApiBase()}</dd>
+            <dt className="text-xs text-faint">模型</dt>
+            <dd className="text-[13px] text-text">
               {model === undefined
                 ? "读取中…"
                 : model.configured
                   ? `${model.provider ?? "model"} / ${model.model ?? ""}`
                   : `未配置（${model.missing.join(", ") || "unknown"}）`}
-            </span>
-          </div>
-          <div className="dist-row">
-            <span className="dist-label">向量嵌入</span>
-            <span>{status?.embedding.configured ? status.embedding.model ?? "已配置" : "未配置（关键词回退）"}</span>
-          </div>
-        </div>
-      </section>
+            </dd>
+            <dt className="text-xs text-faint">向量嵌入</dt>
+            <dd className="text-[13px] text-text">
+              {status?.embedding.configured ? status.embedding.model ?? "已配置" : "未配置（关键词回退）"}
+            </dd>
+          </dl>
+        </CardBody>
+      </Card>
 
       {isAndroidApp() ? <AppUpdatePanel /> : null}
       {isAndroidApp() ? <AppBundleRollback /> : null}

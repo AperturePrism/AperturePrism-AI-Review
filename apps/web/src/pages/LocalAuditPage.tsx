@@ -14,8 +14,13 @@ export const consolePages: ConsolePage[] = [
 ];
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { RefreshIcon, SearchIcon } from "../components/icons";
+import { RefreshCw, Search } from "lucide-react";
 import { Empty, ErrorPanel, LoadingRows, fmtTime } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge, MonoTag } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { Input } from "../ui/input";
 import { isLocalRuntime } from "../lib/api-base";
 import { fetchMe } from "../lib/api/account";
 import { bumpCache } from "../lib/api/http";
@@ -120,30 +125,22 @@ export function LocalAuditPage() {
 
   if (!local) {
     return (
-      <div className="stack">
-        <section className="panel">
-          <div className="panel-title">
-            <h2>操作审计</h2>
-          </div>
-          <p className="state state-empty">
-            本页仅 APP 内嵌本地服务模式可用；服务器模式的审计在「安全」页。
-          </p>
-        </section>
+      <div className="flex flex-col gap-5">
+        <PageHeader title="操作审计" />
+        <Card><CardBody>
+          <p className="text-[13px] text-faint">本页仅 APP 内嵌本地服务模式可用；服务器模式的审计在「安全」页。</p>
+        </CardBody></Card>
       </div>
     );
   }
 
   if (denied) {
     return (
-      <div className="stack">
-        <section className="panel">
-          <div className="panel-title">
-            <h2>仅管理员可见</h2>
-          </div>
-          <p className="state state-empty">
-            操作审计包含全机写操作记录，只有管理员可以查看。
-          </p>
-        </section>
+      <div className="flex flex-col gap-5">
+        <PageHeader title="仅管理员可见" />
+        <Card><CardBody>
+          <p className="text-[13px] text-faint">操作审计包含全机写操作记录，只有管理员可以查看。</p>
+        </CardBody></Card>
       </div>
     );
   }
@@ -153,108 +150,106 @@ export function LocalAuditPage() {
   const hasNext = page?.nextOffset !== undefined;
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">操作审计</h1>
-          <p className="page-desc">
-            本机写操作留痕：任务创建、仓库、模型、设置、机器人、备份与登录。
-          </p>
-        </div>
-        <div className="actions">
-          <button className="btn" onClick={() => { bumpCache(); load(offset); }} disabled={loading}>
-            <RefreshIcon size={16} />
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="操作审计"
+        description="本机写操作留痕：任务创建、仓库、模型、设置、机器人、备份与登录。"
+        actions={
+          <Button onClick={() => { bumpCache(); load(offset); }} disabled={loading}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
             刷新
-          </button>
-        </div>
-      </div>
+          </Button>
+        }
+      />
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>筛选</h2>
-          <span className="count">{page === null ? "–" : `${total} 条`}</span>
-        </div>
-        <form className="filters" onSubmit={submit} style={{ gap: 10, flexWrap: "wrap" }}>
-          <label className="searchbox">
-            <SearchIcon size={15} />
-            <input
-              className="input"
+      <Card>
+        <CardHeader className="justify-between">
+          <CardTitle>筛选</CardTitle>
+          <MonoTag>{page === null ? "–" : `${total} 条`}</MonoTag>
+        </CardHeader>
+        <CardBody>
+          <form className="flex flex-wrap items-center gap-2" onSubmit={submit}>
+            <div className="relative min-w-[170px] flex-[1_1_200px]">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" aria-hidden="true" />
+              <Input
+                className="pl-8"
+                type="text"
+                value={actor}
+                onChange={(event) => setActor(event.target.value)}
+                placeholder="操作者（如 local）"
+                aria-label="操作者"
+              />
+            </div>
+            <Input
+              className="min-w-[170px] flex-[1_1_200px]"
               type="text"
-              value={actor}
-              onChange={(event) => setActor(event.target.value)}
-              placeholder="操作者（如 local）"
-              aria-label="操作者"
+              value={action}
+              onChange={(event) => setAction(event.target.value)}
+              placeholder="动作（如 backup.create）"
+              aria-label="动作"
             />
-          </label>
-          <input
-            className="input"
-            type="text"
-            value={action}
-            onChange={(event) => setAction(event.target.value)}
-            placeholder="动作（如 backup.create）"
-            aria-label="动作"
-          />
-          <input
-            className="input"
-            type="date"
-            value={from}
-            onChange={(event) => setFrom(event.target.value)}
-            aria-label="起始日期"
-          />
-          <input
-            className="input"
-            type="date"
-            value={to}
-            onChange={(event) => setTo(event.target.value)}
-            aria-label="结束日期"
-          />
-          <button className="btn btn-primary" type="submit" disabled={loading}>
-            查询
-          </button>
-        </form>
-      </section>
+            <Input
+              className="w-auto"
+              type="date"
+              value={from}
+              onChange={(event) => setFrom(event.target.value)}
+              aria-label="起始日期"
+            />
+            <Input
+              className="w-auto"
+              type="date"
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+              aria-label="结束日期"
+            />
+            <Button variant="primary" type="submit" disabled={loading}>
+              查询
+            </Button>
+          </form>
+        </CardBody>
+      </Card>
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>审计记录</h2>
-          <span className="count">
+      <Card>
+        <CardHeader className="justify-between">
+          <CardTitle>审计记录</CardTitle>
+          <span className="text-xs text-faint tabular-nums">
             {page === null ? "–" : `${offset + 1}-${offset + page.items.length}`}
           </span>
-        </div>
-        {error ? (
-          <ErrorPanel error={error} onRetry={() => load(offset)} />
-        ) : loading ? (
-          <LoadingRows />
-        ) : page === null || page.items.length === 0 ? (
-          <Empty title="暂无记录" hint="完成一次写操作后即可在此看到留痕" />
-        ) : (
-          <div className="stack">
-            {page.items.map((item) => (
-              <article key={item.id} className="result-card">
-                <div className="result-top">
-                  <span className="pill pill-dim mono">{item.action}</span>
-                  <span className="result-title mono">{item.target ?? "—"}</span>
-                  <span className="faint">{item.actor}</span>
-                  <span className="faint" style={{ marginLeft: "auto" }}>
-                    {fmtTime(item.createdAt)}
-                  </span>
-                </div>
-                <p className="faint" style={{ fontSize: 12, margin: "6px 0 0" }}>
-                  {detailText(item.detail)} · ip {item.ip ?? "—"}
-                </p>
-              </article>
-            ))}
+        </CardHeader>
+        <CardBody className="flex flex-col gap-3">
+          {error ? (
+            <ErrorPanel error={error} onRetry={() => load(offset)} />
+          ) : loading ? (
+            <LoadingRows />
+          ) : page === null || page.items.length === 0 ? (
+            <Empty title="暂无记录" hint="完成一次写操作后即可在此看到留痕" />
+          ) : (
+            <div className="flex flex-col gap-2">
+              {page.items.map((item) => (
+                <article key={item.id} className="rounded-lg border border-line bg-surface-2/40 px-3.5 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="neutral" className="font-mono">{item.action}</Badge>
+                    <span className="font-mono text-xs font-semibold text-text">{item.target ?? "—"}</span>
+                    <span className="text-xs text-muted">{item.actor}</span>
+                    <span className="ml-auto font-mono text-xs text-faint">{fmtTime(item.createdAt)}</span>
+                  </div>
+                  <p className="mt-1.5 text-xs text-faint">
+                    {detailText(item.detail)} · ip {item.ip ?? "—"}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+          <div className="flex justify-end gap-2 border-t border-line pt-3">
+            <Button onClick={() => load(Math.max(0, offset - PAGE_SIZE))} disabled={!hasPrev || loading}>
+              上一页
+            </Button>
+            <Button onClick={() => load(page?.nextOffset ?? offset)} disabled={!hasNext || loading}>
+              下一页
+            </Button>
           </div>
-        )}
-        <div className="actions" style={{ marginTop: 12 }}>
-          <button className="btn" onClick={() => load(Math.max(0, offset - PAGE_SIZE))} disabled={!hasPrev || loading}>
-            上一页
-          </button>
-          <button className="btn" onClick={() => load(page?.nextOffset ?? offset)} disabled={!hasNext || loading}>
-            下一页
-          </button>
-        </div>
-      </section>
+        </CardBody>
+      </Card>
     </div>
   );
 }
