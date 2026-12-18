@@ -24,6 +24,7 @@ import { navigate } from "../hooks/useHash";
 import { ActivityIcon, ArrowPathIcon, DatabaseIcon, RefreshIcon } from "../components/icons";
 import { Empty, ErrorPanel, LoadingRows, fmtTime } from "../components/ui";
 import { explainUnknown } from "../lib/errors";
+import { isLocalRuntime } from "../lib/api-base";
 
 const BOOKMARK_KEY = "ap.logview.bookmark";
 const PROBLEM_EVENTS = new Set(["task.failed", "task.retry_scheduled", "task.lease_recovered"]);
@@ -71,13 +72,15 @@ export function LogOverviewPage() {
   const loadInitial = useCallback(() => {
     setLoading(true);
     setError(null);
-    Promise.all([
-      fetchLogHistory(0),
-      fetchLogs(),
-      fetchConfig(),
-      fetchSummary(),
-    ])
-      .then(([page, bundle, c, s]) => {
+    // 运行配置与任务统计只进入「复制诊断包」，不是日志本体；
+    // 本地单机模式没有实现 /config、/summary（见 docs/LOCAL_MODE.md 的接口表），
+    // 请求只会拿到 404「not found」，把整页日志误报成「加载失败」。
+    const metadata: Promise<[RuntimeConfig | null, Summary | null]> =
+      isLocalRuntime()
+        ? Promise.resolve([null, null])
+        : Promise.all([fetchConfig(), fetchSummary()]);
+    Promise.all([fetchLogHistory(0), fetchLogs(), metadata])
+      .then(([page, bundle, [c, s]]) => {
         setHistory(page.events);
         setNextOffset(page.nextOffset);
         setDeliveries(bundle.deliveries);
