@@ -71,6 +71,7 @@ export const LOCAL_MODE_PATHS: readonly string[] = [
   "/workbench",
   "/automation",
   "/labels",
+  "/about",
 ];
 
 /** 当前路由是否由本地服务实现（/tasks/:id、/workbench/:tab、/automation/:section 复用原页面）。 */
