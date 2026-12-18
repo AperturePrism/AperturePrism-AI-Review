@@ -52,16 +52,16 @@ export function AppUpdatePanel() {
   const latest = result?.latest ?? null;
   const shownVersion = latest ? latest.version.replace(/^app-/, "").replace(/^v/, "") : "";
   return (
-    <section className="panel">
-      <div className="panel-title">
+    <section className="rounded-xl border border-line bg-surface p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2>应用更新</h2>
-        <span className="count mono">v{__APP_VERSION__}</span>
+        <span className="text-xs tabular-nums text-faint font-mono">v{__APP_VERSION__}</span>
       </div>
-      <p className="page-desc">
+      <p className="mt-1 text-[13px] text-muted">
         下载新版安装包后由系统完成安装，原有设置和数据都会保留。若系统提示与已安装的应用冲突，请先在本地备份中导出数据，卸载后再安装新版。
       </p>
       {result ? (
-        <p className="state" style={{ margin: "0 0 8px" }}>
+        <p className="text-[13px] text-muted" style={{ margin: "0 0 8px" }}>
           {result.updateAvailable && latest
             ? `发现新版本 ${shownVersion}`
             : latest
@@ -71,12 +71,12 @@ export function AppUpdatePanel() {
       ) : null}
       {latest?.notes && result?.updateAvailable ? (
         <details style={{ marginBottom: 8 }}>
-          <summary className="faint" style={{ fontSize: 12, cursor: "pointer" }}>查看更新内容</summary>
-          <pre className="jsonbox" style={{ maxHeight: 200, marginTop: 8, whiteSpace: "pre-wrap" }}>{latest.notes}</pre>
+          <summary className="text-faint" style={{ fontSize: 12, cursor: "pointer" }}>查看更新内容</summary>
+          <pre className="rounded-lg border border-line bg-surface-2" style={{ maxHeight: 200, marginTop: 8, whiteSpace: "pre-wrap" }}>{latest.notes}</pre>
         </details>
       ) : null}
-      {result?.updateAvailable && !isAdmin ? <p className="state">安装新版需要管理员权限。</p> : null}
-      {error ? <p className="state state-error" role="alert">{error}</p> : null}
+      {result?.updateAvailable && !isAdmin ? <p className="text-[13px] text-muted">安装新版需要管理员权限。</p> : null}
+      {error ? <p className="text-[13px] text-muted state-error" role="alert">{error}</p> : null}
       <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, margin: "0 0 10px" }}>
         <input
           type="checkbox"
@@ -86,13 +86,13 @@ export function AppUpdatePanel() {
         />
         同时检查测试版
       </label>
-      <div className="filters">
-        <button className="btn" onClick={() => void check()} disabled={busy !== null}>
+      <div className="flex flex-wrap items-center gap-2">
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={() => void check()} disabled={busy !== null}>
           <RefreshIcon size={14} />
           {busy === "check" ? "检查中…" : "检查更新"}
         </button>
         {result?.updateAvailable && latest && isAdmin ? (
-          <button className="btn btn-primary" onClick={() => void install()} disabled={busy !== null}>
+          <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90" onClick={() => void install()} disabled={busy !== null}>
             {busy === "install" ? "下载中…" : "下载并安装"}
           </button>
         ) : null}

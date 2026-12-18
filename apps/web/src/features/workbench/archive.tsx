@@ -53,7 +53,7 @@ export function Archives({ repository }: { repository: string }) {
         description="归档包含当前仓库的策略、发现、批次、预算、评估和审计证据；请保存在可信位置。"
       >
         <button
-          className="btn btn-primary"
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
           type="button"
           disabled={download.busy}
           onClick={() =>
@@ -118,7 +118,7 @@ export function Archives({ repository }: { repository: string }) {
         ) : null}
         <button
           type="button"
-          className="btn"
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
           disabled={!archive || reading || mutation.busy}
           onClick={() =>
             void mutation.run(async () => {
@@ -152,7 +152,7 @@ export function Archives({ repository }: { repository: string }) {
                 ],
               ]}
             />
-            <div className="tablewrap">
+            <div className="overflow-x-auto rounded-xl border border-line bg-surface">
               <table className="table">
                 <thead>
                   <tr>
@@ -197,7 +197,7 @@ export function Archives({ repository }: { repository: string }) {
                   help="将上方完整 SHA-256 校验和粘贴到这里，确认恢复的是这份归档。"
                 >
                   <input
-                    className="input wb-code"
+                    className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
                     value={checksum}
                     onChange={(event) => setChecksum(event.target.value)}
                     autoComplete="off"

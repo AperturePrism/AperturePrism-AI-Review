@@ -62,7 +62,7 @@ export function Baselines({ repository }: { repository: string }) {
       title="仓库审查基线"
       description="基线不是忽略清单：它记录已有问题，新增问题仍由质量门禁决定。"
       actions={
-        <button className="btn" disabled={list.loading} onClick={list.refresh}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" disabled={list.loading} onClick={list.refresh}>
           刷新基线
         </button>
       }
@@ -97,7 +97,7 @@ export function Baselines({ repository }: { repository: string }) {
         >
           <Field label="基线名称" required>
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={name}
               onChange={(event) => setName(event.target.value)}
               maxLength={160}
@@ -110,7 +110,7 @@ export function Baselines({ repository }: { repository: string }) {
             help="建议填写完整提交 SHA，方便日后追溯。"
           >
             <input
-              className="input wb-code"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
               value={reference}
               onChange={(event) => setReference(event.target.value)}
               required
@@ -119,7 +119,7 @@ export function Baselines({ repository }: { repository: string }) {
           </Field>
           <Field label="发现来源">
             <select
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={source}
               onChange={(event) =>
                 setSource(event.target.value as "current" | "json")
@@ -131,7 +131,7 @@ export function Baselines({ repository }: { repository: string }) {
           </Field>
           <Field label="说明">
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={note}
               onChange={(event) => setNote(event.target.value)}
               maxLength={2000}
@@ -145,7 +145,7 @@ export function Baselines({ repository }: { repository: string }) {
               help="每项包含 fingerprint、ruleId、path、line、severity、title。"
             >
               <textarea
-                className="input wb-code"
+                className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
                 rows={8}
                 value={json}
                 onChange={(event) => setJson(event.target.value)}
@@ -185,7 +185,7 @@ export function Baselines({ repository }: { repository: string }) {
           ) : null}
           <div className="wb-form-footer">
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               disabled={
                 mutation.busy || (source === "current" && findings.loading)
               }
@@ -241,7 +241,7 @@ export function Baselines({ repository }: { repository: string }) {
               </div>
             </>
           ) : null}
-          <button className="btn" onClick={() => setSelected([])}>
+          <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={() => setSelected([])}>
             结束对比
           </button>
         </div>
@@ -298,7 +298,7 @@ function BaselineCard({
           <h3>{baseline.name}</h3>
           <p>{baseline.note || "未填写说明"}</p>
         </div>
-        <span className={`pill ${baseline.active ? "pill-ok" : "pill-dim"}`}>
+        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${baseline.active ? "border-ok/25 bg-ok/10 text-ok" : "border-line bg-surface-2 text-muted"}`}>
           {baseline.active ? "当前对照" : "历史快照"}
         </span>
       </div>
@@ -309,7 +309,7 @@ function BaselineCard({
           ["创建时间", formatDate(baseline.createdAt)],
         ]}
       />
-      <div className="actions">
+      <div className="flex flex-wrap items-center gap-2">
         <ConfirmAction
           label="设为当前基线"
           message={`将「${baseline.name}」设为当前对照，替换此前生效的基线。`}
@@ -335,7 +335,7 @@ function BaselineCard({
       <MutationNotice {...mutation} />
       <details className="wb-subdetails">
         <summary>查看基线中的发现（{baseline.findings.length}）</summary>
-        <div className="tablewrap">
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
           <table className="table">
             <thead>
               <tr>

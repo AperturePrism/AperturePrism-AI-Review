@@ -47,7 +47,7 @@ export function Budgets({ repository }: { repository: string }) {
       title="仓库预算"
       description="额度使用独立预占与结算流程；页面中用量由执行端实际结算，不按批次数估算。"
       actions={
-        <button className="btn" onClick={list.refresh} disabled={list.loading}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={list.refresh} disabled={list.loading}>
           刷新预算
         </button>
       }
@@ -100,7 +100,7 @@ export function Budgets({ repository }: { repository: string }) {
         >
           <Field label="预算名称" required>
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={name}
               onChange={(event) => setName(event.target.value)}
               required
@@ -113,7 +113,7 @@ export function Budgets({ repository }: { repository: string }) {
             help="最多六位小数；0 表示不允许消费金额。"
           >
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
               inputMode="decimal"
@@ -123,7 +123,7 @@ export function Budgets({ repository }: { repository: string }) {
           </Field>
           <Field label="开始时间" required>
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               type="datetime-local"
               value={start}
               onChange={(event) => setStart(event.target.value)}
@@ -132,7 +132,7 @@ export function Budgets({ repository }: { repository: string }) {
           </Field>
           <Field label="结束时间" required>
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               type="datetime-local"
               value={end}
               onChange={(event) => setEnd(event.target.value)}
@@ -141,7 +141,7 @@ export function Budgets({ repository }: { repository: string }) {
           </Field>
           <Field label="输入 token 额度" required>
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               type="number"
               min={0}
               step={1}
@@ -152,7 +152,7 @@ export function Budgets({ repository }: { repository: string }) {
           </Field>
           <Field label="输出 token 额度" required>
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               type="number"
               min={0}
               step={1}
@@ -163,7 +163,7 @@ export function Budgets({ repository }: { repository: string }) {
           </Field>
           <Field label="请求次数额度" required>
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               type="number"
               min={0}
               step={1}
@@ -179,7 +179,7 @@ export function Budgets({ repository }: { repository: string }) {
           ) : null}
           <div className="wb-form-footer">
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               type="submit"
               disabled={mutation.busy}
             >
@@ -241,7 +241,7 @@ function BudgetCard({
           </p>
         </div>
         <span
-          className={`pill ${budget.enabled && window === "当前窗口" ? "pill-ok" : "pill-dim"}`}
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${budget.enabled && window === "当前窗口" ? "border-ok/25 bg-ok/10 text-ok" : "border-line bg-surface-2 text-muted"}`}
         >
           {budget.enabled ? window : "已停用"}
         </span>

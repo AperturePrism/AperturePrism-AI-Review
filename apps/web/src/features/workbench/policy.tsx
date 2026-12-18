@@ -62,7 +62,7 @@ export function Policies({ repository }: { repository: string }) {
       title="审查策略"
       description="默认策略阻止严重及高危发现；根据仓库实际需要调整。"
       actions={
-        <button className="btn" onClick={list.refresh} disabled={list.loading}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={list.refresh} disabled={list.loading}>
           刷新策略
         </button>
       }
@@ -128,7 +128,7 @@ function PolicyCard({
           <h3>{policy.name}</h3>
           <p>{policy.description || "未填写说明"}</p>
         </div>
-        <span className={`pill ${policy.enabled ? "pill-ok" : "pill-dim"}`}>
+        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${policy.enabled ? "border-ok/25 bg-ok/10 text-ok" : "border-line bg-surface-2 text-muted"}`}>
           {policy.enabled ? "已启用" : "已停用"}
         </span>
       </div>
@@ -155,7 +155,7 @@ function PolicyCard({
           {active.rules.requireHumanApproval ? <span>要求人工确认</span> : null}
         </div>
       ) : null}
-      <div className="actions">
+      <div className="flex flex-wrap items-center gap-2">
         <ConfirmAction
           label={policy.enabled ? "停用策略" : "启用策略"}
           message={`确认${policy.enabled ? "停用" : "启用"}「${policy.name}」？门禁结果会随之重新计算。`}
@@ -177,7 +177,7 @@ function PolicyCard({
         <label className="wb-inline-label">
           查看版本{" "}
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={selectedVersion}
             onChange={(event) => setSelectedVersion(Number(event.target.value))}
           >
@@ -337,7 +337,7 @@ function PolicyForm({
     >
       <Field label="策略名称" required>
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={name}
           onChange={(event) => setName(event.target.value)}
           required
@@ -346,7 +346,7 @@ function PolicyForm({
       </Field>
       <Field label="说明">
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
           maxLength={2000}
@@ -373,7 +373,7 @@ function PolicyForm({
         help="超过此数量时门禁失败；0 表示不允许新增。"
       >
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           inputMode="numeric"
           type="number"
           min="0"
@@ -389,7 +389,7 @@ function PolicyForm({
         help="范围 0–1；低于该值的发现不会作为阻止依据。"
       >
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           type="number"
           min="0"
           max="1"
@@ -401,7 +401,7 @@ function PolicyForm({
       </Field>
       <Field label="包含路径" help="每行一个路径模式；留空表示全部路径。">
         <textarea
-          className="input wb-code"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
           rows={3}
           value={include}
           onChange={(event) => setInclude(event.target.value)}
@@ -410,7 +410,7 @@ function PolicyForm({
       </Field>
       <Field label="排除路径" help="每行一个路径模式，例如文档或生成文件。">
         <textarea
-          className="input wb-code"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
           rows={3}
           value={exclude}
           onChange={(event) => setExclude(event.target.value)}
@@ -419,7 +419,7 @@ function PolicyForm({
       </Field>
       <Field label="附加标签">
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={labels}
           onChange={(event) => setLabels(event.target.value)}
           placeholder="逗号分隔"
@@ -427,7 +427,7 @@ function PolicyForm({
       </Field>
       <Field label="版本备注">
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={note}
           onChange={(event) => setNote(event.target.value)}
           maxLength={2000}
@@ -461,7 +461,7 @@ function PolicyForm({
         </div>
       ) : null}
       <div className="wb-form-footer">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
+        <button type="submit" className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90" disabled={busy}>
           {busy ? "保存中…" : submitLabel}
         </button>
       </div>

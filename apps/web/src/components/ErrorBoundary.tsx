@@ -28,14 +28,14 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!error) return this.props.children;
     return (
       <div className="page">
-        <section className="panel" style={{ borderColor: "var(--warn-bd)" }}>
-          <div className="panel-title"><h2>页面出错了</h2></div>
+        <section className="rounded-xl border border-line bg-surface p-4" style={{ borderColor: "var(--warn-bd)" }}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2>页面出错了</h2></div>
           <p className="result-summary">
             界面渲染遇到未预期的错误，其余功能不受影响。可尝试「重试」恢复当前页；
             若反复出现，请刷新页面或带着控制台里的报错信息反馈。
           </p>
           <pre
-            className="mono"
+            className="font-mono"
             style={{
               margin: "12px 0",
               padding: "10px 12px",
@@ -49,10 +49,10 @@ export class ErrorBoundary extends Component<Props, State> {
             {error.message}
           </pre>
           <div style={{ display: "flex", gap: 8 }}>
-            <button className="btn btn-primary" onClick={this.reset}>
+            <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90" onClick={this.reset}>
               重试
             </button>
-            <button className="btn" onClick={() => window.location.reload()}>
+            <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={() => window.location.reload()}>
               刷新页面
             </button>
           </div>

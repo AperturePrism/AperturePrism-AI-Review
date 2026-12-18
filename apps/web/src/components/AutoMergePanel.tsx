@@ -41,11 +41,11 @@ const STATUS_LABELS: Record<AutoMergeStatus, string> = {
   canceled: "已取消",
 };
 const STATUS_CLASS: Record<AutoMergeStatus, string> = {
-  pending: "pill-info",
-  waiting: "pill-warn",
-  blocked: "pill-err",
-  merged: "pill-ok",
-  canceled: "pill-dim",
+  pending: "border-info/25 bg-info/10 text-info",
+  waiting: "border-warn/25 bg-warn/10 text-warn",
+  blocked: "border-err/25 bg-err/10 text-err",
+  merged: "border-ok/25 bg-ok/10 text-ok",
+  canceled: "border-line bg-surface-2 text-muted",
 };
 const REASONS: Record<string, string> = {
   awaiting_checks: "等待 GitHub 检查",
@@ -263,15 +263,15 @@ export function AutoMergePanel({
   return (
     <section
       ref={panel}
-      className="panel"
+      className="rounded-xl border border-line bg-surface p-4"
       aria-label={`${repo.fullName} 自动合并`}
     >
-      <div className="panel-title">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2>检查通过自动合并</h2>
-        <div className="actions">
-          <span className="count">{repo.fullName}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs tabular-nums text-faint">{repo.fullName}</span>
           <button
-            className="btn"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
             type="button"
             disabled={saving}
             onClick={onClose}
@@ -280,7 +280,7 @@ export function AutoMergePanel({
           </button>
         </div>
       </div>
-      <p className="faint" style={{ fontSize: 12, lineHeight: 1.7 }}>
+      <p className="text-faint" style={{ fontSize: 12, lineHeight: 1.7 }}>
         默认跟随「分析设置 → PR
         审查」的全局开关；在本仓库保存后按本仓库配置覆盖。
         平台审查与质量门禁通过、所有 GitHub 检查通过时，自动合并已审查的提交。
@@ -293,7 +293,7 @@ export function AutoMergePanel({
       ) : null}
       {!loading && settings ? (
         <form
-          className="stack"
+          className="flex flex-col gap-4"
           style={{ gap: 14 }}
           onSubmit={(event) => {
             event.preventDefault();
@@ -310,7 +310,7 @@ export function AutoMergePanel({
               gap: 14,
             }}
           >
-            <div className="stack" style={{ gap: 6 }}>
+            <div className="flex flex-col gap-4" style={{ gap: 6 }}>
               <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <input
                   type="checkbox"
@@ -332,7 +332,7 @@ export function AutoMergePanel({
                 在本仓库开启检查通过自动合并
               </label>
               <div
-                className="faint"
+                className="text-faint"
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -348,7 +348,7 @@ export function AutoMergePanel({
                 </span>
                 <button
                   type="button"
-                  className="btn"
+                  className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
                   style={{ padding: "2px 8px", fontSize: 12 }}
                   onClick={() =>
                     setFollowGlobal({
@@ -363,7 +363,7 @@ export function AutoMergePanel({
                 </button>
               </div>
             </div>
-            <div className="field">
+            <div className="flex flex-col gap-1.5">
               <div
                 style={{
                   display: "flex",
@@ -375,7 +375,7 @@ export function AutoMergePanel({
                 <label htmlFor={`${fieldId}-method`}>合并方式</label>
                 <button
                   type="button"
-                  className="btn"
+                  className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
                   style={{ padding: "2px 8px", fontSize: 12 }}
                   onClick={() =>
                     setFollowGlobal({
@@ -390,7 +390,7 @@ export function AutoMergePanel({
                 </button>
               </div>
               <select
-                className="input"
+                className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
                 id={`${fieldId}-method`}
                 value={settings.method}
                 disabled={followGlobal.method}
@@ -408,13 +408,13 @@ export function AutoMergePanel({
                   </option>
                 ))}
               </select>
-              <p className="faint" style={{ fontSize: 12, margin: 0 }}>
+              <p className="text-faint" style={{ fontSize: 12, margin: 0 }}>
                 {followGlobal.method
                   ? "当前跟随「分析设置 → PR 审查」的全局合并方式"
                   : "当前使用本仓库的合并方式覆盖"}
               </p>
             </div>
-            <div className="field">
+            <div className="flex flex-col gap-1.5">
               <div
                 style={{
                   display: "flex",
@@ -426,7 +426,7 @@ export function AutoMergePanel({
                 <label htmlFor={`${fieldId}-checks`}>必须通过的检查名称</label>
                 <button
                   type="button"
-                  className="btn"
+                  className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
                   style={{ padding: "2px 8px", fontSize: 12 }}
                   onClick={() =>
                     setFollowGlobal({
@@ -441,7 +441,7 @@ export function AutoMergePanel({
                 </button>
               </div>
               <textarea
-                className="input"
+                className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
                 rows={3}
                 id={`${fieldId}-checks`}
                 value={checksDraft}
@@ -454,13 +454,13 @@ export function AutoMergePanel({
                 }}
                 aria-describedby={`${fieldId}-checks-help`}
               />
-              <p className="faint" style={{ fontSize: 12, margin: 0 }}>
+              <p className="text-faint" style={{ fontSize: 12, margin: 0 }}>
                 {followGlobal.requiredChecks
                   ? "当前跟随「分析设置 → PR 审查」的全局检查名单"
                   : "当前使用本仓库的检查名单覆盖"}
               </p>
               <p
-                className="faint"
+                className="text-faint"
                 id={`${fieldId}-checks-help`}
                 style={{ fontSize: 12, margin: 0 }}
               >
@@ -471,7 +471,7 @@ export function AutoMergePanel({
             </div>
             {canManage ? (
               <button
-                className="btn btn-primary"
+                className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
                 type="submit"
                 disabled={saving}
               >
@@ -480,7 +480,7 @@ export function AutoMergePanel({
             ) : null}
           </fieldset>
           {!canManage ? (
-            <p className="faint">
+            <p className="text-faint">
               当前账号不能修改本仓库自动合并配置；需要仓库管理权限。
             </p>
           ) : null}
@@ -496,10 +496,10 @@ export function AutoMergePanel({
           ) : null}
         </form>
       ) : null}
-      <div className="panel-title" style={{ marginTop: 24 }}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3" style={{ marginTop: 24 }}>
         <h3>自动合并记录</h3>
         <button
-          className="btn"
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
           type="button"
           disabled={loading || refreshing || saving}
           onClick={() => void refreshHistory()}
@@ -518,7 +518,7 @@ export function AutoMergePanel({
           hint="开启后，新完成的审查会在这里显示等待检查、阻止原因或合并结果。"
         />
       ) : history ? (
-        <div className="tablewrap">
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
           <table className="table">
             <thead>
               <tr>
@@ -559,7 +559,7 @@ function AutoMergeRow({
         >
           #{item.pullNumber}
         </a>
-        <div className="faint" style={{ fontSize: 11 }}>
+        <div className="text-faint" style={{ fontSize: 11 }}>
           {METHOD_LABELS[item.method]}
         </div>
       </td>
@@ -567,7 +567,7 @@ function AutoMergeRow({
         <code title={item.headSha}>{item.headSha.slice(0, 12)}</code>
       </td>
       <td>
-        <span className={`pill ${STATUS_CLASS[item.status] ?? "pill-dim"}`}>
+        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${STATUS_CLASS[item.status] ?? "border-line bg-surface-2 text-muted"}`}>
           {STATUS_LABELS[item.status] ?? item.status}
         </span>
       </td>

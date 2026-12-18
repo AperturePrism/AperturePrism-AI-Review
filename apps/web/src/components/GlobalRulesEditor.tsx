@@ -206,12 +206,12 @@ export function GlobalRulesEditor() {
 
   return (
     <>
-      <section className="panel" aria-labelledby={`${id}-title`}>
-        <div className="panel-title">
+      <section className="rounded-xl border border-line bg-surface p-4" aria-labelledby={`${id}-title`}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 id={`${id}-title`}>全局审核规则</h2>
           {!forbidden && (
             <button
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               disabled={loading || busy}
               onClick={() => void reload()}
             >
@@ -219,25 +219,25 @@ export function GlobalRulesEditor() {
             </button>
           )}
         </div>
-        <p id={`${id}-help`} className="faint">
+        <p id={`${id}-help`} className="text-faint">
           统一应用于所有 Issue / PR 分析及 PR
           专家团队，与仓库目录和外部链接规则叠加。旧的全局规则会继续沿用。
         </p>
         {forbidden ? (
-          <p className="faint">
+          <p className="text-faint">
             全局审核规则由管理员维护，已保存规则会自动应用到审查。
           </p>
         ) : loading ? (
           <LoadingRows />
         ) : snapshot ? (
-          <div className="stack" style={{ gap: 12 }}>
+          <div className="flex flex-col gap-4" style={{ gap: 12 }}>
             {!snapshot.canManage && (
-              <p className="faint">当前账号为只读，不能修改或导入全局规则。</p>
+              <p className="text-faint">当前账号为只读，不能修改或导入全局规则。</p>
             )}
             <label htmlFor={`${id}-content`}>全局审核规则</label>
             <textarea
               id={`${id}-content`}
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={draft}
               rows={12}
               maxLength={snapshot.maxChars}
@@ -254,7 +254,7 @@ export function GlobalRulesEditor() {
                 resize: "vertical",
               }}
             />
-            <p id={`${id}-limit`} className="faint" style={{ margin: 0 }}>
+            <p id={`${id}-limit`} className="text-faint" style={{ margin: 0 }}>
               {draft.length.toLocaleString()} /{" "}
               {snapshot.maxChars.toLocaleString()} 字符；UTF-8 文本最多{" "}
               {snapshot.maxBytes.toLocaleString()} 字节。
@@ -264,9 +264,9 @@ export function GlobalRulesEditor() {
             </p>
             {snapshot.canManage && (
               <>
-                <div className="actions" style={{ flexWrap: "wrap" }}>
+                <div className="flex flex-wrap items-center gap-2" style={{ flexWrap: "wrap" }}>
                   <button
-                    className="btn btn-primary"
+                    className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
                     disabled={busy || !dirty}
                     onClick={() => void save()}
                   >
@@ -274,26 +274,26 @@ export function GlobalRulesEditor() {
                   </button>
                   {(dirty || preview) && (
                     <button
-                      className="btn"
+                      className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
                       disabled={busy}
                       onClick={() => void reload(true)}
                     >
                       放弃修改并重新加载
                     </button>
                   )}
-                  <span className="faint">
+                  <span className="text-faint">
                     {dirty ? "有未保存的修改" : "内容与已保存版本一致"}
                   </span>
                 </div>
-                <div className="result-card">
+                <div className="rounded-xl border border-line bg-surface p-4">
                   <h3>导入全局规则</h3>
-                  <p className="faint">
+                  <p className="text-faint">
                     文件和链接先进入预览，追加或替换草稿后，再保存生效。
                   </p>
                   <label htmlFor={`${id}-file`}>选择全局规则文件</label>
                   <input
                     id={`${id}-file`}
-                    className="input"
+                    className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
                     type="file"
                     accept=".md,.markdown,.txt,text/plain,text/markdown"
                     disabled={busy}
@@ -303,13 +303,13 @@ export function GlobalRulesEditor() {
                       void selectFile(file);
                     }}
                   />
-                  <p className="faint">
+                  <p className="text-faint">
                     支持 UTF-8 编码的 .md、.markdown、.txt 文件。
                   </p>
                   <label htmlFor={`${id}-url`}>全局规则 URL</label>
                   <input
                     id={`${id}-url`}
-                    className="input"
+                    className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
                     type="url"
                     value={url}
                     disabled={busy}
@@ -317,7 +317,7 @@ export function GlobalRulesEditor() {
                     onChange={(event) => setUrl(event.target.value)}
                   />
                   <button
-                    className="btn"
+                    className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
                     disabled={busy || !url.trim()}
                     onClick={() => void importUrl()}
                     style={{ marginTop: 8 }}
@@ -326,9 +326,9 @@ export function GlobalRulesEditor() {
                   </button>
                 </div>
                 {preview && (
-                  <section className="result-card" aria-label="导入预览">
+                  <section className="rounded-xl border border-line bg-surface p-4" aria-label="导入预览">
                     <h3>导入预览</h3>
-                    <p className="faint" style={{ overflowWrap: "anywhere" }}>
+                    <p className="text-faint" style={{ overflowWrap: "anywhere" }}>
                       {preview.source}
                     </p>
                     <pre
@@ -341,23 +341,23 @@ export function GlobalRulesEditor() {
                     >
                       {preview.content}
                     </pre>
-                    <div className="actions" style={{ flexWrap: "wrap" }}>
+                    <div className="flex flex-wrap items-center gap-2" style={{ flexWrap: "wrap" }}>
                       <button
-                        className="btn btn-primary"
+                        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
                         disabled={busy}
                         onClick={() => applyImport(false)}
                       >
                         追加到草稿
                       </button>
                       <button
-                        className="btn"
+                        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
                         disabled={busy}
                         onClick={() => applyImport(true)}
                       >
                         替换草稿
                       </button>
                       <button
-                        className="btn"
+                        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
                         disabled={busy}
                         onClick={() => setPreview(null)}
                       >

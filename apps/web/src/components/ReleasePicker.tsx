@@ -67,11 +67,11 @@ export function ReleasePicker({ current, includePrerelease, busy, onSwitch }: Pr
 
   return (
     <details className="update-logs" style={{ marginTop: 12 }} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="faint" style={{ fontSize: 13, cursor: "pointer" }}>切换版本与更新日志</summary>
-      {loading ? <p className="faint" style={{ fontSize: 12 }}>正在获取版本列表…</p> : null}
-      {error ? <p className="faint" role="alert" style={{ fontSize: 12 }}>{error}</p> : null}
+      <summary className="text-faint" style={{ fontSize: 13, cursor: "pointer" }}>切换版本与更新日志</summary>
+      {loading ? <p className="text-faint" style={{ fontSize: 12 }}>正在获取版本列表…</p> : null}
+      {error ? <p className="text-faint" role="alert" style={{ fontSize: 12 }}>{error}</p> : null}
       {list && !list.notesAvailable ? (
-        <p className="faint" style={{ fontSize: 12 }}>暂时无法获取更新日志，仍可切换版本。</p>
+        <p className="text-faint" style={{ fontSize: 12 }}>暂时无法获取更新日志，仍可切换版本。</p>
       ) : null}
       {list ? (
         <ul className="events">
@@ -81,26 +81,26 @@ export function ReleasePicker({ current, includePrerelease, busy, onSwitch }: Pr
             return (
               <li key={release.version} style={{ display: "block" }}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <b className="mono">{release.version}</b>
-                  {isCurrent ? <span className="pill pill-ok">当前版本</span> : null}
-                  {release.prerelease ? <span className="pill pill-warn">预发布</span> : null}
-                  {release.publishedAt ? <span className="faint" style={{ fontSize: 12 }}>{fmtTime(release.publishedAt)}</span> : null}
+                  <b className="font-mono">{release.version}</b>
+                  {isCurrent ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-ok/25 bg-ok/10 text-ok">当前版本</span> : null}
+                  {release.prerelease ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-warn/25 bg-warn/10 text-warn">预发布</span> : null}
+                  {release.publishedAt ? <span className="text-faint" style={{ fontSize: 12 }}>{fmtTime(release.publishedAt)}</span> : null}
                   <span style={{ flex: 1 }} />
                   {confirming === release.version ? (
                     <>
-                      <button className="btn btn-primary" disabled={busy} onClick={() => { setConfirming(null); onSwitch(release.version); }}>
+                      <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90" disabled={busy} onClick={() => { setConfirming(null); onSwitch(release.version); }}>
                         确认切换
                       </button>
-                      <button className="btn btn-ghost" onClick={() => setConfirming(null)}>取消</button>
+                      <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong border-transparent bg-transparent text-muted hover:bg-surface-2 hover:text-text" onClick={() => setConfirming(null)}>取消</button>
                     </>
                   ) : (
-                    <button className="btn" disabled={busy || isCurrent} onClick={() => setConfirming(release.version)}>
+                    <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" disabled={busy || isCurrent} onClick={() => setConfirming(release.version)}>
                       {older ? "回退到此版本" : "切换到此版本"}
                     </button>
                   )}
                 </div>
                 {confirming === release.version ? (
-                  <p className="faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
+                  <p className="text-faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
                     {older
                       ? "这是较旧的版本，数据库不会随之回退，部分功能可能无法使用。更新前会先自动备份。"
                       : "更新前会先自动备份，过程中服务会短暂重启。"}
@@ -108,10 +108,10 @@ export function ReleasePicker({ current, includePrerelease, busy, onSwitch }: Pr
                 ) : null}
                 {release.notes ? (
                   <details style={{ marginTop: 6 }}>
-                    <summary className="faint" style={{ fontSize: 12, cursor: "pointer" }}>查看更新日志</summary>
-                    <pre className="jsonbox" style={{ maxHeight: 220, marginTop: 8, whiteSpace: "pre-wrap" }}>{release.notes}</pre>
+                    <summary className="text-faint" style={{ fontSize: 12, cursor: "pointer" }}>查看更新日志</summary>
+                    <pre className="rounded-lg border border-line bg-surface-2" style={{ maxHeight: 220, marginTop: 8, whiteSpace: "pre-wrap" }}>{release.notes}</pre>
                     {release.url ? (
-                      <a className="faint" style={{ fontSize: 12 }} href={release.url} target="_blank" rel="noreferrer">在 GitHub 查看</a>
+                      <a className="text-faint" style={{ fontSize: 12 }} href={release.url} target="_blank" rel="noreferrer">在 GitHub 查看</a>
                     ) : null}
                   </details>
                 ) : null}

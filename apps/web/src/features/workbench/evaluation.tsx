@@ -43,7 +43,7 @@ export function Evaluations({ repository }: { repository: string }) {
       title="离线审查评估"
       description="填写已经取得的审查结果与人工期望；创建评估不会发起模型调用或产生模型费用。"
       actions={
-        <button className="btn" onClick={list.refresh} disabled={list.loading}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={list.refresh} disabled={list.loading}>
           刷新评估
         </button>
       }
@@ -84,7 +84,7 @@ export function Evaluations({ repository }: { repository: string }) {
         >
           <Field label="评估名称" required>
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={name}
               onChange={(event) => setName(event.target.value)}
               required
@@ -93,7 +93,7 @@ export function Evaluations({ repository }: { repository: string }) {
           </Field>
           <Field label="模型或运行标识" required>
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={model}
               onChange={(event) => setModel(event.target.value)}
               required
@@ -102,7 +102,7 @@ export function Evaluations({ repository }: { repository: string }) {
           </Field>
           <Field label="代码引用">
             <input
-              className="input wb-code"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
               value={reference}
               onChange={(event) => setReference(event.target.value)}
               maxLength={300}
@@ -110,7 +110,7 @@ export function Evaluations({ repository }: { repository: string }) {
           </Field>
           <Field label="备注">
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={note}
               onChange={(event) => setNote(event.target.value)}
               maxLength={2000}
@@ -123,7 +123,7 @@ export function Evaluations({ repository }: { repository: string }) {
             help="每项包含 id、name、expected（期望规则标签）、observed（实际规则标签）、weight（正数权重）。"
           >
             <textarea
-              className="input wb-code"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
               rows={10}
               value={cases}
               onChange={(event) => setCases(event.target.value)}
@@ -138,7 +138,7 @@ export function Evaluations({ repository }: { repository: string }) {
           ) : null}
           <div className="wb-form-footer">
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               type="submit"
               disabled={mutation.busy}
             >
@@ -204,7 +204,7 @@ function EvaluationCard({
             {evaluation.model} · {evaluation.reference || "未指定引用"}
           </p>
         </div>
-        <span className="chip">{evaluation.cases.length} 个样本</span>
+        <span className="inline-flex items-center rounded-md border border-line bg-surface-2 px-2 py-0.5 text-[11px] leading-4 text-muted data-[on=true]:border-info/25 data-[on=true]:bg-info/10 data-[on=true]:text-info">{evaluation.cases.length} 个样本</span>
       </div>
       <p>{evaluation.note}</p>
       {error ? (
@@ -242,7 +242,7 @@ function EvaluationCard({
           />
           <details className="wb-subdetails">
             <summary>逐样本结果</summary>
-            <div className="tablewrap">
+            <div className="overflow-x-auto rounded-xl border border-line bg-surface">
               <table className="table">
                 <thead>
                   <tr>
@@ -263,7 +263,7 @@ function EvaluationCard({
                       </td>
                       <td>
                         <span
-                          className={`pill ${item.passed ? "pill-ok" : "pill-err"}`}
+                          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${item.passed ? "border-ok/25 bg-ok/10 text-ok" : "border-err/25 bg-err/10 text-err"}`}
                         >
                           {item.passed ? "通过" : "未通过"}
                         </span>

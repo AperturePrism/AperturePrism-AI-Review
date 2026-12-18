@@ -42,12 +42,12 @@ describe("StatusPill", () => {
 
   it("maps known statuses to their tone class", () => {
     const { container } = render(<StatusPill status="failed" />);
-    expect(container.querySelector(".pill-err")).not.toBeNull();
+    expect(container.querySelector(".text-err")).not.toBeNull();
   });
 
   it("falls back to pill-dim for unknown statuses", () => {
     const { container } = render(<StatusPill status="mystery" />);
-    expect(container.querySelector(".pill-dim")).not.toBeNull();
+    expect(container.querySelector(".text-muted")).not.toBeNull();
   });
 });
 

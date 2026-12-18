@@ -40,7 +40,7 @@ export function Audit({ repository }: { repository: string }) {
       title="仓库操作审计"
       description="记录按时间倒序展示。哈希和上一条哈希可用于导出后独立核查，页面不把有哈希等同于已经验证完整性。"
       actions={
-        <button className="btn" disabled={list.loading} onClick={list.refresh}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" disabled={list.loading} onClick={list.refresh}>
           刷新审计
         </button>
       }
@@ -49,7 +49,7 @@ export function Audit({ repository }: { repository: string }) {
         <label>
           操作者
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={actor}
             onChange={(event) => setActor(event.target.value)}
           />
@@ -57,7 +57,7 @@ export function Audit({ repository }: { repository: string }) {
         <label>
           操作类型
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={action}
             onChange={(event) => setAction(event.target.value)}
           >
@@ -72,7 +72,7 @@ export function Audit({ repository }: { repository: string }) {
         <label>
           开始时间
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             type="datetime-local"
             value={from}
             onChange={(event) => setFrom(event.target.value)}
@@ -81,14 +81,14 @@ export function Audit({ repository }: { repository: string }) {
         <label>
           结束时间
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             type="datetime-local"
             value={to}
             onChange={(event) => setTo(event.target.value)}
           />
         </label>
         <button
-          className="btn"
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
           onClick={() => {
             setActor("");
             setAction("");
