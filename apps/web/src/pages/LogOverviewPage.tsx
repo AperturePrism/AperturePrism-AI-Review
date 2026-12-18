@@ -17,9 +17,10 @@ import {
   type RuntimeConfig,
   type Summary,
 } from "../lib/api";
-import { useSse } from "../hooks/useSse";
+import { useEventStream } from "../hooks/useSse";
 import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
 import { eventsUrl } from "../lib/auth";
+import { isLocalRuntime } from "../lib/api-base";
 import { navigate } from "../hooks/useHash";
 import { ActivityIcon, ArrowPathIcon, DatabaseIcon, RefreshIcon } from "../components/icons";
 import { Empty, ErrorPanel, LoadingRows, fmtTime } from "../components/ui";
@@ -51,7 +52,7 @@ function eventKey(e: LogEvent): string {
 }
 
 export function LogOverviewPage() {
-  const sse = useSse(eventsUrl());
+  const sse = useEventStream(eventsUrl(), isLocalRuntime());
   const [history, setHistory] = useState<LogEvent[]>([]);
   const [nextOffset, setNextOffset] = useState<number | undefined>(undefined);
   const [deliveries, setDeliveries] = useState<DeliveryEntry[]>([]);
@@ -105,7 +106,7 @@ export function LogOverviewPage() {
     }
   }, [loadInitial]);
 
-  // Convert live SSE task frames into LogEvent rows.
+  // Convert live task frames (SSE 或本地轮询) into LogEvent rows.
   const liveEvents = useMemo<LogEvent[]>(() => {
     return sse.events
       .filter((e) => e.type === "task")
