@@ -28,6 +28,7 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
 import { NoticeBanner } from "../ui/notice-banner";
+import { Segmented } from "../ui/segmented";
 import { explainUnknown } from "../lib/errors";
 
 const BOOKMARK_KEY = "ap.logview.bookmark";
@@ -241,13 +242,12 @@ export function LogOverviewPage() {
           </CardTitle>
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="text-xs text-faint tabular-nums">{visible.length} 条</span>
-            <div className="seg">
-              {FILTERS.map((f) => (
-                <button key={f.key} className={filter === f.key ? "on" : ""} onClick={() => setFilter(f.key)}>
-                  {f.label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              ariaLabel="事件日志筛选"
+              value={filter}
+              onChange={setFilter}
+              options={FILTERS.map((f) => ({ value: f.key, label: f.label }))}
+            />
             <span className={`status-badge status-${sse.status}`}>
               <span className="dot-pulse" /> {sse.status === "online" ? "实时" : sse.status}
             </span>

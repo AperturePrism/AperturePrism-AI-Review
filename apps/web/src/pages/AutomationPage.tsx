@@ -119,7 +119,7 @@ export function AutomationPage() {
       }
     : null;
   return (
-    <div className="stack wb-page auto-page">
+    <div className="wb-page auto-page flex flex-col gap-5">
       <PageHeader
         title="审查自动化"
         description="按真实事件匹配规则，追踪每一步执行、人工确认与报告结果。"
@@ -166,9 +166,9 @@ export function AutomationPage() {
                 autoCapitalize="none"
                 spellCheck={false}
               />
-              <button className="btn btn-primary" type="submit">
+              <Button variant="primary" type="submit">
                 选择仓库
-              </button>
+              </Button>
             </div>
           </Field>
           <datalist id="automation-repositories">
@@ -222,7 +222,7 @@ export function AutomationPage() {
       ) : !context ? (
         <p role="status">读取当前仓库权限与自动化概况…</p>
       ) : (
-        <div key={`${repository}:${section}`} className="stack">
+        <div key={`${repository}:${section}`} className="flex flex-col gap-4">
           {!context.viewer.canWrite ? (
             <p className="wb-notice">
               当前账号只有查看权限；可以查看记录、下载报告和只读试跑规则。
