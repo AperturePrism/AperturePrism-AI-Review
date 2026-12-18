@@ -1,4 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Button } from "../ui/button";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
 
 type Props = { children: ReactNode };
 type State = { error: Error | null };
@@ -27,36 +29,29 @@ export class ErrorBoundary extends Component<Props, State> {
     const { error } = this.state;
     if (!error) return this.props.children;
     return (
-      <div className="page">
-        <section className="rounded-xl border border-line bg-surface p-4" style={{ borderColor: "var(--warn-bd)" }}>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2>页面出错了</h2></div>
-          <p className="result-summary">
-            界面渲染遇到未预期的错误，其余功能不受影响。可尝试「重试」恢复当前页；
-            若反复出现，请刷新页面或带着控制台里的报错信息反馈。
-          </p>
-          <pre
-            className="font-mono"
-            style={{
-              margin: "12px 0",
-              padding: "10px 12px",
-              fontSize: 12,
-              background: "var(--panel-2)",
-              borderRadius: 8,
-              whiteSpace: "pre-wrap",
-              wordBreak: "break-all",
-            }}
-          >
-            {error.message}
-          </pre>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90" onClick={this.reset}>
-              重试
-            </button>
-            <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={() => window.location.reload()}>
-              刷新页面
-            </button>
-          </div>
-        </section>
+      <div className="p-4">
+        <Card className="border-err/25">
+          <CardHeader>
+            <CardTitle>页面出错了</CardTitle>
+          </CardHeader>
+          <CardBody className="flex flex-col gap-3">
+            <p className="text-[13px] leading-relaxed text-muted">
+              界面渲染遇到未预期的错误，其余功能不受影响。可尝试「重试」恢复当前页；
+              若反复出现，请刷新页面或带着控制台里的报错信息反馈。
+            </p>
+            <pre className="rd-scroll max-h-60 overflow-auto rounded-lg border border-line bg-surface-2 p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-muted">
+              {error.message}
+            </pre>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" onClick={this.reset}>
+                重试
+              </Button>
+              <Button variant="secondary" onClick={() => window.location.reload()}>
+                刷新页面
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
       </div>
     );
   }

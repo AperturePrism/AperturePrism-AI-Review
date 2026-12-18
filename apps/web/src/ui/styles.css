@@ -257,19 +257,6 @@ html[data-theme="light"] {
 
 @layer components {
   /* 页面骨架 */
-  .stack { gap: 20px; }
-  .panel {
-    background: var(--rd-surface);
-    border: 1px solid var(--rd-line);
-    border-radius: 12px;
-    padding: 16px;
-    box-shadow: none;
-    transition: border-color 120ms ease;
-  }
-  .panel:hover { border-color: var(--rd-line-strong); }
-  .panel-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-  .panel-title h2 { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; margin: 0; color: var(--rd-text); }
-  .panel-title .count { font-size: 12px; color: var(--rd-faint); font-variant-numeric: tabular-nums; }
   .page-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; }
   .page-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin: 0; color: var(--rd-text); }
   .page-desc { margin-top: 4px; font-size: 13px; color: var(--rd-muted); max-width: 72ch; }
@@ -379,10 +366,8 @@ html[data-theme="light"] {
   .dist-val { font-size: 12px; color: var(--rd-muted); }
   .events li { background: color-mix(in oklab, var(--rd-surface-2) 60%, transparent); border-color: var(--rd-line); border-radius: 8px; padding: 10px 12px; }
   .events .ev-id { color: var(--rd-accent); }
-  .jsonbox { background: var(--rd-surface-2); border: 1px solid var(--rd-line); border-radius: 8px; }
   .tl-item::before { background: var(--rd-line); }
   .err-panel { border-radius: 12px; border-color: color-mix(in oklab, var(--rd-err) 25%, transparent); background: color-mix(in oklab, var(--rd-err) 8%, transparent); }
-  .state { font-size: 13px; }
   .skeleton { background: linear-gradient(90deg, var(--rd-surface-2) 25%, var(--rd-raised) 45%, var(--rd-surface-2) 65%); background-size: 200% 100%; }
 
   /* 浮层 */

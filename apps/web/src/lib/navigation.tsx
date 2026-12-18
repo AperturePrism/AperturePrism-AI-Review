@@ -6,6 +6,8 @@
  */
 import type { ReactElement } from "react";
 import type { SseState } from "../hooks/useSse";
+import { Card, CardBody } from "../ui/card";
+import { Empty } from "../ui/states";
 
 export type PageContext = { route: string; sse: SseState };
 export type PageGroup = "home" | "analysis" | "identity" | "data" | "system";
@@ -111,34 +113,28 @@ export function navForMode(localMode: boolean): NavGroup[] {
 /** 本地模式访问未实现路由时的统一占位。 */
 export function ServerOnlyPage() {
   return (
-    <div className="stack">
-      <section className="panel">
-        <div className="panel-title">
-          <h2>该功能仅服务器模式可用</h2>
-        </div>
-        <p className="state state-empty">
-          当前运行在本地单机模式，该页面依赖服务器端能力。请使用左侧的本地功能，
-          或切换到服务器模式后访问。
-        </p>
-      </section>
-    </div>
+    <Card>
+      <CardBody className="p-0">
+        <Empty
+          title="该功能仅服务器模式可用"
+          hint="当前运行在本地单机模式，该页面依赖服务器端能力。请使用左侧的本地功能，或切换到服务器模式后访问。"
+        />
+      </CardBody>
+    </Card>
   );
 }
 
 /** 本地模式访问根路径（本地暂无仪表盘）时的引导。 */
 function LocalHomePage() {
   return (
-    <div className="stack">
-      <section className="panel">
-        <div className="panel-title">
-          <h2>本地单机模式</h2>
-        </div>
-        <p className="state state-empty">
-          请从左侧选择审查队列、Issue/PR 结果、仓库、扫描、模型路由、日志或本地设置。
-          本地模式暂不提供仪表盘与系统配置页面。
-        </p>
-      </section>
-    </div>
+    <Card>
+      <CardBody className="p-0">
+        <Empty
+          title="本地单机模式"
+          hint="请从左侧选择审查队列、Issue/PR 结果、仓库、扫描、模型路由、日志或本地设置。本地模式暂不提供仪表盘与系统配置页面。"
+        />
+      </CardBody>
+    </Card>
   );
 }
 
