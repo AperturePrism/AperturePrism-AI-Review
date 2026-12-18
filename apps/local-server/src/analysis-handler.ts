@@ -17,6 +17,7 @@ import { ModelInvocationError } from "../../../packages/domain/src/index.js";
 import type { ClaimedTask } from "@apertureprism/database/sqlite/task-store";
 import type { ModelInvocationRequest } from "../../../packages/domain/src/index.js";
 import type { AnalysisOutcome, RuntimeLogger } from "./runtime.js";
+import type { IssueAnalysisResult } from "./analysis-contract.js";
 import {
   buildIssueSystemPrompt,
   buildIssueUserPrompt,
@@ -46,6 +47,8 @@ import {
   upsertSubjectResult,
 } from "./local-store.js";
 import { readGithubPat, resolveModelRuntime } from "./model-runtime.js";
+import { readLabelRules } from "./labels-api.js";
+import { labelsForAnalysis } from "../../../packages/database/src/label-rules-core.js";
 import { isExpertTeamEnabled, reviewWithExpertTeam } from "./expert-review.js";
 import { maybeAutoMergePullRequest } from "./auto-merge.js";
 
@@ -395,6 +398,61 @@ async function recordMemory(
   }
 }
 
+/**
+ * 按「标签配置」给分析过的 Issue 打标签：规则匹配 ∪ 模型建议，最多 15 个。
+ * 打标签只是附加动作：失败只记日志，不让整条分析任务重试或失败。
+ */
+async function applyConfiguredLabels(
+  options: LocalAnalysisHandlerOptions,
+  github: GitHubClient,
+  input: {
+    owner: string;
+    name: string;
+    issueNumber: number;
+    analysis: IssueAnalysisResult;
+    installationId: string;
+    signal: AbortSignal;
+  },
+): Promise<void> {
+  try {
+    const rules = await readLabelRules(options.db);
+    const ruleLabels = labelsForAnalysis(
+      {
+        category: input.analysis.category,
+        severity: input.analysis.severity,
+        priority: input.analysis.priority,
+        quality: input.analysis.quality,
+      },
+      rules,
+    );
+    const labels = [
+      ...new Set(
+        [...ruleLabels, ...input.analysis.suggestedLabels].map((label) => label.trim()),
+      ),
+    ]
+      .filter((label) => label.length > 0)
+      .slice(0, 15);
+    if (labels.length === 0) return;
+    input.signal.throwIfAborted();
+    await github.addIssueLabels(
+      {
+        installationId: input.installationId,
+        owner: input.owner,
+        name: input.name,
+        number: input.issueNumber,
+        labels,
+      },
+      input.signal,
+    );
+  } catch (error) {
+    if (input.signal.aborted) throw error;
+    options.logger?.error("[local-analysis] apply labels skipped", {
+      issueNumber: input.issueNumber,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 async function runIssueAnalysis(
   options: LocalAnalysisHandlerOptions,
   task: ClaimedTask,
@@ -496,6 +554,15 @@ async function runIssueAnalysis(
     name: identity.name,
     issueNumber: issue.number,
     body: commentBody,
+    installationId,
+    signal,
+  });
+
+  await applyConfiguredLabels(options, github, {
+    owner: identity.owner,
+    name: identity.name,
+    issueNumber: issue.number,
+    analysis: graded.result,
     installationId,
     signal,
   });

@@ -46,6 +46,11 @@ import {
   setRepositoryEnabled,
 } from "./repositories-api.js";
 import {
+  deleteLabelRule,
+  listLabelRules,
+  saveLabelRule,
+} from "./labels-api.js";
+import {
   deleteProvider,
   listProviders,
   probeProviderModels,
@@ -217,6 +222,9 @@ export interface LocalRuntime {
     actor?: string,
   ): Promise<unknown>;
   listProviders(): Promise<unknown>;
+  listLabelRules(): Promise<unknown>;
+  saveLabelRule(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  deleteLabelRule(key: string, actor?: string): Promise<unknown>;
   saveProvider(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   deleteProvider(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   probeProviderModels(body: Record<string, unknown>): Promise<unknown>;
@@ -748,6 +756,15 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     listProviders() {
       return listProviders(client.db, options.env);
+    },
+    listLabelRules() {
+      return listLabelRules(client.db);
+    },
+    saveLabelRule(body, actor) {
+      return saveLabelRule(client.db, body, actor);
+    },
+    deleteLabelRule(key, actor) {
+      return deleteLabelRule(client.db, key, actor);
     },
     saveProvider(body, actor) {
       return saveProvider(client.db, options.env ?? process.env, body, actor);

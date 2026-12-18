@@ -362,4 +362,36 @@ describe("createLocalServer", () => {
     expect(saved.status).toBe(200);
     expect(saveProvider).toHaveBeenCalledTimes(1);
   });
+
+  it("delegates label rules to the runtime and 404s without one", async () => {
+    const listLabelRules = vi.fn(async () => ({ items: [], prefixes: ["category"] }));
+    const saveLabelRule = vi.fn(async () => ({ status: "ok" }));
+    const deleteLabelRule = vi.fn(async () => ({ status: "ok" }));
+    const runtime: LocalServerRuntime = {
+      status: stubRuntimeStatus,
+      listEvents: async () => ({ events: [], nextCursor: null, hasMore: false }),
+      listLabelRules,
+      saveLabelRule,
+      deleteLabelRule,
+    };
+    const server = makeServer({}, runtime);
+    const { port } = await server.start();
+    const url = `${baseUrl(port)}/label-rules`;
+
+    expect(await (await fetch(url)).json()).toEqual({ items: [], prefixes: ["category"] });
+    const put = await fetch(url, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key: "category:bug", label: "bug" }),
+    });
+    expect(put.status).toBe(200);
+    expect(saveLabelRule).toHaveBeenCalledWith({ key: "category:bug", label: "bug" }, expect.anything());
+    const del = await fetch(`${url}/${encodeURIComponent("category:bug")}`, { method: "DELETE" });
+    expect(del.status).toBe(200);
+    expect(deleteLabelRule).toHaveBeenCalledWith("category:bug", expect.anything());
+
+    const bare = makeServer();
+    const { port: barePort } = await bare.start();
+    expect((await fetch(`${baseUrl(barePort)}/label-rules`)).status).toBe(404);
+  });
 });

@@ -147,6 +147,9 @@ export interface LocalServerRuntime {
     actor?: string,
   ) => Promise<unknown>;
   listProviders?: () => Promise<unknown>;
+  listLabelRules?: () => Promise<unknown>;
+  saveLabelRule?: (body: Record<string, unknown>, actor?: string) => Promise<unknown>;
+  deleteLabelRule?: (key: string, actor?: string) => Promise<unknown>;
   saveProvider?: (
     body: Record<string, unknown>,
     actor?: string,
@@ -1047,6 +1050,19 @@ export function createLocalServer(
     }
 
     if (request.method === "PUT") {
+      if (pathname === "/label-rules") {
+        const saveLabelRule = runtime?.saveLabelRule;
+        if (!saveLabelRule) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () =>
+          saveLabelRule(body, account.login),
+        );
+        return;
+      }
       if (pathname === "/settings") {
         const saveSetting = runtime?.saveSetting;
         if (!saveSetting) {
@@ -1121,6 +1137,24 @@ export function createLocalServer(
     }
 
     if (request.method === "DELETE") {
+      if (pathname.startsWith("/label-rules/")) {
+        const deleteLabelRule = runtime?.deleteLabelRule;
+        if (!deleteLabelRule) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        let key: string;
+        try {
+          key = decodeURIComponent(pathname.slice("/label-rules/".length));
+        } catch {
+          sendError(response, 400, "invalid_rule_key", origin);
+          return;
+        }
+        await respondWithApi(response, origin, () =>
+          deleteLabelRule(key, account.login),
+        );
+        return;
+      }
       // 删除本机备份：DELETE /backup/<name>。
       if (pathname.startsWith("/backup/")) {
         const raw = pathname.slice("/backup/".length);
@@ -1301,6 +1335,16 @@ export function createLocalServer(
         return;
       }
       await respondWithApi(response, origin, () => listRepositories());
+      return;
+    }
+
+    if (pathname === "/label-rules") {
+      const listLabelRules = runtime?.listLabelRules;
+      if (!listLabelRules) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listLabelRules());
       return;
     }
 
