@@ -423,7 +423,7 @@ function AuthedConsole(props: { onLogout: () => void }) {
       ) : null}
 
       <div className="flex min-h-dvh flex-col lg:pl-60">
-        <header className="sticky top-0 z-20 border-b border-line bg-bg/80 pt-safe backdrop-blur-md">
+        <header className="sticky top-0 z-20 border-b border-line bg-bg/80 pt-app-safe backdrop-blur-md">
           <div className="flex h-13 items-center gap-3 px-4 sm:px-6">
           <button
             type="button"

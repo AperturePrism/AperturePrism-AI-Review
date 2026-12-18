@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ToastProvider } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { initLocalApiBase, initNativePlatform, installApiBaseFetch } from "./lib/api-base";
+import { initLocalApiBase, initNativePlatform, installApiBaseFetch, isTauri } from "./lib/api-base";
 import "./ui/styles.css";
 
 async function bootstrap(): Promise<void> {
@@ -16,6 +16,11 @@ async function bootstrap(): Promise<void> {
   }
   // APP 版没有 Vite 代理：在渲染前接管相对路径请求，统一指向配置的地址。
   installApiBaseFetch();
+
+  // 标记 APP 运行时：WebView 顶部没有地址栏缓冲，样式据此把页首再下移一段，
+  // 避免顶栏贴着屏幕/状态栏显得局促（网页版保持原样）。在首帧渲染前设置，
+  // 不会出现位置跳变。
+  if (isTauri()) document.documentElement.dataset.runtime = "app";
 
   const root = document.getElementById("root");
   if (!root) throw new Error("root element missing");

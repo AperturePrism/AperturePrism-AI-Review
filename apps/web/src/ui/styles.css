@@ -179,6 +179,14 @@ body::before {
 @utility pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
 }
+/* APP 端页首额外留白：APP 版 WebView 顶部没有地址栏缓冲，顶栏贴着状态栏显得局促。
+   main.tsx 在 Tauri 壳内给 <html> 标记 data-runtime="app"，这里把安全区再叠加一段，
+   网页版 --rd-app-top-gap 为 0，与 pt-safe 完全等价。 */
+:root { --rd-app-top-gap: 0px; }
+:root[data-runtime="app"] { --rd-app-top-gap: 16px; }
+@utility pt-app-safe {
+  padding-top: calc(env(safe-area-inset-top, 0px) + var(--rd-app-top-gap));
+}
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
