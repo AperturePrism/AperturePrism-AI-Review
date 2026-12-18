@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LayoutGrid, LogOut, Menu, Moon, Search, Sun, UserCircle } from "lucide-react";
+import { ChevronDown, LayoutGrid, LogOut, Menu, Moon, Search, Sun, UserCircle } from "lucide-react";
 import { useSse } from "./hooks/useSse";
 import { navigate, tabOf, useHashRoute } from "./hooks/useHash";
 import { useTheme } from "./hooks/useTheme";
@@ -31,6 +31,19 @@ const STATUS_TONE: Record<string, string> = {
 
 /** 移动端底部主导航的固定入口（其余页面收进「更多」抽屉）。 */
 const MOBILE_PRIMARY_PATHS = ["/tasks", "/workbench", "/repos", "/logs"];
+
+/** 侧栏分组折叠状态（按分组标题记，纯前端偏好，不跟随账号）。 */
+const SIDEBAR_COLLAPSED_KEY = "ap.sidebar.collapsed";
+
+function readCollapsedGroups(): string[] {
+  try {
+    const raw = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 export function App() {
   const [token, setTokenState] = useState<string>(() => getToken());
@@ -172,6 +185,7 @@ export function App() {
 function AuthedConsole(props: { onLogout: () => void }) {
   const route = useHashRoute();
   const active = tabOf(route);
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>(readCollapsedGroups);
   const localMode = isLocalRuntime();
   const nav = useMemo(() => navForMode(localMode), [localMode]);
   const sse = useSse(eventsUrl());
@@ -196,6 +210,18 @@ function AuthedConsole(props: { onLogout: () => void }) {
   }, [drawerOpen]);
 
   const closeDrawer = () => setDrawerOpen(false);
+
+  const toggleNavGroup = (key: string) => {
+    setCollapsedGroups((prev) => {
+      const next = prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key];
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, JSON.stringify(next));
+      } catch {
+        // 无痕模式写不进去时，至少保留本次会话的选择。
+      }
+      return next;
+    });
+  };
 
   const pageTitle = useMemo(() => {
     if (route.startsWith("/tasks/") && route.length > "/tasks/".length) {
@@ -252,14 +278,34 @@ function AuthedConsole(props: { onLogout: () => void }) {
         </div>
 
         <nav className="rd-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" ref={navRef} aria-label="主导航">
-          {nav.map((group, gi) => (
-            <div key={gi} className="pt-3 first:pt-0.5">
+          {nav.map((group, gi) => {
+            const groupKey = group.title ?? `group-${gi}`;
+            // 当前页所在分组始终展开，避免折叠后找不到自己。
+            const holdsActive = group.items.some((item) => item.path === active);
+            const collapsed =
+              Boolean(group.title) && !holdsActive && collapsedGroups.includes(groupKey);
+            return (
+            <div key={groupKey} className="pt-2 first:pt-0.5">
               {group.title ? (
-                <div className="px-2 pb-1 text-[10.5px] font-semibold tracking-[0.12em] text-faint uppercase">
-                  {group.title}
-                </div>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10.5px] font-semibold tracking-[0.12em] text-faint uppercase transition-colors hover:bg-surface-2/60 hover:text-muted"
+                  aria-expanded={!collapsed}
+                  aria-controls={`nav-group-${gi}`}
+                  onClick={() => toggleNavGroup(groupKey)}
+                >
+                  <span>{group.title}</span>
+                  <ChevronDown
+                    className={cn("size-3 transition-transform", collapsed && "-rotate-90")}
+                    aria-hidden="true"
+                  />
+                </button>
               ) : null}
-              <div className="flex flex-col gap-0.5">
+              <div
+                id={`nav-group-${gi}`}
+                hidden={collapsed}
+                className={cn("flex flex-col gap-0.5 pt-0.5", collapsed && "hidden")}
+              >
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const isActive = active === item.path;
@@ -293,7 +339,8 @@ function AuthedConsole(props: { onLogout: () => void }) {
                 })}
               </div>
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         {/* 导航超出视口时可滚动：用一条渐隐提示下方还有分组。 */}

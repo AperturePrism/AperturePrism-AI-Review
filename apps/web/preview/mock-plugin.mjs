@@ -677,6 +677,46 @@ export function previewMockPlugin() {
           const days = Number(url.searchParams.get("days") ?? 30);
           return sendJson(res, 200, buildTrends(days));
         }
+        // 工作台其余端点：列表类返回空集合、门禁返回一次通过与警告混合的结论，
+        // 让预览能走通 13 个 tab 的空态，而不是整页 404。
+        if (path.startsWith("/api/workbench/")) {
+          const rest = path.slice("/api/workbench/".length);
+          const seg = rest.split("/")[0];
+          const repository = url.searchParams.get("repository") ?? "acme/prism-demo";
+          const COLLECTIONS = [
+            "policies",
+            "baselines",
+            "findings",
+            "suppressions",
+            "batches",
+            "feedback",
+            "budgets",
+            "evaluations",
+            "audit",
+          ];
+          if (COLLECTIONS.includes(seg)) {
+            return sendJson(res, 200, { items: [], total: 0 });
+          }
+          if (seg === "gate") {
+            return sendJson(res, 200, {
+              repository,
+              decision: "warn",
+              policyId: null,
+              policyVersion: null,
+              baselineId: null,
+              checks: [
+                { name: "新增高风险发现", decision: "pass", message: "没有新增未处置的高风险发现", findingIds: [] },
+                { name: "基线偏离", decision: "warn", message: "2 个发现不在当前基线内，建议人工确认", findingIds: [] },
+              ],
+              counts: { total: 6, new: 2, existing: 3, suppressed: 1, resolved: 0 },
+              evaluatedAt: iso(5),
+            });
+          }
+          if (seg === "reports") {
+            return sendJson(res, 200, { format: "markdown", content: "# 审查报告（预览）\n\n当前仓库 6 个发现，2 个新增。\n" });
+          }
+          return sendJson(res, 200, {});
+        }
 
         next();
       });

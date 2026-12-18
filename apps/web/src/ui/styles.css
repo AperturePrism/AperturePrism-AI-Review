@@ -34,6 +34,7 @@ html[data-theme="dark"] {
   --rd-violet: #a78bfa;
   --rd-ok: #4ade80;
   --rd-warn: #fbbf24;
+  --rd-warn-strong: #fb923c;
   --rd-err: #f87171;
   --rd-info: #38bdf8;
   --rd-elev: 0 18px 48px -20px rgba(0, 0, 0, 0.65);
@@ -56,6 +57,7 @@ html[data-theme="light"] {
   --rd-violet: #7c3aed;
   --rd-ok: #16a34a;
   --rd-warn: #d97706;
+  --rd-warn-strong: #c2410c;
   --rd-err: #dc2626;
   --rd-info: #0284c7;
   --rd-elev: 0 16px 40px -24px rgba(16, 24, 40, 0.28);
@@ -225,6 +227,7 @@ html[data-theme="light"] {
   --violet: var(--rd-violet);
   --ok: var(--rd-ok);
   --warn: var(--rd-warn);
+  --warn-strong: var(--rd-warn-strong);
   --err: var(--rd-err);
   --prism-1: var(--rd-accent);
   --prism-2: var(--rd-accent-2);
