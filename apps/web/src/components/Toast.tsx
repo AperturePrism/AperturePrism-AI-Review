@@ -57,7 +57,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <button
             key={t.id}
             type="button"
-            className={`toast toast-${t.kind}`}
+            className={`toast toast- ${t.kind}`}
             onClick={() => dismiss(t.id)}
             title="点击关闭"
           >

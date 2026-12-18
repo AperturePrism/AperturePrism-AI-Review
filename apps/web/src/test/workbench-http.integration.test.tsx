@@ -352,7 +352,8 @@ describe("DOM → HTTP → 真实文件事务", () => {
     await user.type(screen.getByLabelText(/^原因/), "真实HTTP确认记录");
     await user.click(screen.getByRole("button", { name: "保存处置" }));
     expect(
-      await screen.findByText("已确认", { selector: ".pill" }),
+      // 新 UI 的状态徽标不再使用 .pill 类，改由 data-finding-status 标识。
+      await screen.findByText("已确认", { selector: '[data-finding-status="acknowledged"]' }),
     ).toBeInTheDocument();
     const saved = (await engine.execute(actor, {
       action: "findings.get",

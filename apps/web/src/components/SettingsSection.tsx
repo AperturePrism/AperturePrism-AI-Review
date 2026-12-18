@@ -16,15 +16,15 @@ import { enumOptionLabel } from "../lib/labels";
  */
 export function SourceBadge({ item }: { item: SettingItem }) {
   if (item.source === "database")
-    return <span className="pill pill-info">已覆盖 · 数据库</span>;
+    return <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-info/25 bg-info/10 text-info">已覆盖 · 数据库</span>;
   if (item.source === "env")
     return (
-      <span className="pill pill-ok" title={item.envVar ?? undefined}>
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-ok/25 bg-ok/10 text-ok" title={item.envVar ?? undefined}>
         来自环境变量{item.envVar ? ` · ${item.envVar}` : ""}
       </span>
     );
   return (
-    <span className="pill pill-dim" title={`应用默认：${item.defaultValue || "空"}`}>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-line bg-surface-2 text-muted" title={`应用默认：${item.defaultValue || "空"}`}>
       应用默认{item.defaultValue ? ` · ${item.defaultValue}` : ""}
     </span>
   );
@@ -96,7 +96,7 @@ function MultiCheckField({
               role="checkbox"
               aria-checked={on}
               disabled={busy || option === "summary"}
-              className="chip"
+              className="inline-flex items-center rounded-md border border-line bg-surface-2 px-2 py-0.5 text-[11px] leading-4 text-muted data-[on=true]:border-info/25 data-[on=true]:bg-info/10 data-[on=true]:text-info"
               data-on={on ? "true" : "false"}
               onClick={() => toggle(option)}
               title={option === "summary" ? "总结始终输出，不可关闭" : undefined}
@@ -108,18 +108,18 @@ function MultiCheckField({
       </div>
       <div style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <button
-          className="btn btn-primary"
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
           onClick={() => save(item.key, checked.join(","))}
           disabled={busy}
         >
           {busy ? "保存中…" : `保存（已启用 ${checked.length}/${options.length}）`}
         </button>
         {canRevert ? (
-          <button className="btn" style={{ fontSize: 12 }} disabled={busy} onClick={() => clear(item.key)}>
+          <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" style={{ fontSize: 12 }} disabled={busy} onClick={() => clear(item.key)}>
             {item.envConfigured ? "回落环境变量" : "回落默认"}
           </button>
         ) : null}
-        <span className="faint" style={{ fontSize: 12 }}>
+        <span className="text-faint" style={{ fontSize: 12 }}>
           保存后对新分析的 Issue 生效
         </span>
       </div>
@@ -152,17 +152,17 @@ export function SettingField({
   const on = item.value === "true";
 
   return (
-    <div className="result-card">
+    <div data-setting-card="" className="rounded-xl border border-line bg-surface p-4">
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span style={{ fontWeight: 700, fontSize: 13 }}>{item.label}</span>
         <SourceBadge item={item} />
         {item.repoScoped ? (
-          <span className="pill pill-dim" title="可在「已安装仓库」页为单个仓库覆盖">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-line bg-surface-2 text-muted" title="可在「已安装仓库」页为单个仓库覆盖">
             可按仓库覆盖
           </span>
         ) : null}
         {item.hotReload === "restart" ? (
-          <span className="pill pill-warn">需重启容器</span>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-warn/25 bg-warn/10 text-warn">需重启容器</span>
         ) : null}
       </div>
 
@@ -173,18 +173,18 @@ export function SettingField({
             role="switch"
             aria-checked={on}
             aria-label={item.label}
-            className="switch"
+            className="group relative inline-flex h-5 w-9 items-center rounded-full border border-line-strong bg-surface-2 transition-colors data-[on=true]:border-accent/50 data-[on=true]:bg-accent/80 disabled:opacity-50"
             data-on={on ? "true" : "false"}
             disabled={busy}
             onClick={() => save(item.key, on ? "false" : "true")}
           >
-            <span className="switch-knob" />
+            <span className="inline-block size-3.5 translate-x-0.5 rounded-full bg-white transition-transform group-data-[on=true]:translate-x-4" />
           </button>
-          <span className="faint" style={{ fontSize: 12 }}>
+          <span className="text-faint" style={{ fontSize: 12 }}>
             {busy ? "保存中…" : on ? "已开启" : "已关闭"}
           </span>
           {canRevert ? (
-            <button className="btn" style={{ fontSize: 12 }} disabled={busy} onClick={() => clear(item.key)}>
+            <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" style={{ fontSize: 12 }} disabled={busy} onClick={() => clear(item.key)}>
               {item.envConfigured ? "回落环境变量" : "回落默认"}
             </button>
           ) : null}
@@ -192,7 +192,7 @@ export function SettingField({
       ) : item.kind === "enum" ? (
         <div style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             style={{ flex: "0 1 200px" }}
             value={item.value}
             disabled={busy}
@@ -204,9 +204,9 @@ export function SettingField({
               </option>
             ))}
           </select>
-          {busy ? <span className="faint" style={{ fontSize: 12 }}>保存中…</span> : null}
+          {busy ? <span className="text-faint" style={{ fontSize: 12 }}>保存中…</span> : null}
           {canRevert ? (
-            <button className="btn" style={{ fontSize: 12 }} disabled={busy} onClick={() => clear(item.key)}>
+            <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" style={{ fontSize: 12 }} disabled={busy} onClick={() => clear(item.key)}>
               {item.envConfigured ? "回落环境变量" : "回落默认"}
             </button>
           ) : null}
@@ -220,9 +220,9 @@ export function SettingField({
           canRevert={canRevert}
         />
       ) : item.multiline ? (
-        <div className="stack" style={{ marginTop: 10 }}>
+        <div className="flex flex-col gap-4" style={{ marginTop: 10 }}>
           <textarea
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             aria-label={item.label}
             aria-describedby={`setting-${item.key}-hint`}
             rows={8}
@@ -233,7 +233,7 @@ export function SettingField({
           />
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               onClick={() => save(item.key, draft)}
               disabled={
                 busy ||
@@ -244,12 +244,12 @@ export function SettingField({
               {busy ? "保存中…" : "保存"}
             </button>
             {canRevert ? (
-              <button className="btn" disabled={busy} onClick={() => clear(item.key)}>
+              <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" disabled={busy} onClick={() => clear(item.key)}>
                 {item.envConfigured ? "回落环境变量" : "回落默认"}
               </button>
             ) : null}
             {item.maxLength !== undefined ? (
-              <span className="faint" style={{ fontSize: 12 }}>
+              <span className="text-faint" style={{ fontSize: 12 }}>
                 {draft.length}/{item.maxLength} 字符
               </span>
             ) : null}
@@ -258,7 +258,7 @@ export function SettingField({
       ) : (
         <div style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             style={{ flex: "1 1 260px" }}
             type={item.secret ? "password" : "text"}
             placeholder={
@@ -275,14 +275,14 @@ export function SettingField({
             data-lpignore="true"
           />
           <button
-            className="btn btn-primary"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
             onClick={() => save(item.key, draft.trim())}
             disabled={busy || draft.trim().length === 0}
           >
             {busy ? "保存中…" : "保存"}
           </button>
           {canRevert ? (
-            <button className="btn" style={{ fontSize: 12 }} disabled={busy} onClick={() => clear(item.key)}>
+            <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" style={{ fontSize: 12 }} disabled={busy} onClick={() => clear(item.key)}>
               {item.secret && item.rotation?.hasPrevious
                 ? "回滚旧值"
                 : item.envConfigured
@@ -294,11 +294,11 @@ export function SettingField({
       )}
 
       {item.secret && item.rotation?.hasPrevious ? (
-        <p className="faint" style={{ margin: "8px 0 0", fontSize: 12, color: "var(--warn)" }}>
+        <p className="text-faint" style={{ margin: "8px 0 0", fontSize: 12, color: "var(--warn)" }}>
           已轮换：旧值保留至 {fmtTime(item.rotation.previousExpiresAt ?? "")}，点「回滚旧值」可恢复。
         </p>
       ) : null}
-      <p id={`setting-${item.key}-hint`} className="faint" style={{ margin: "8px 0 0", fontSize: 12 }}>{item.hint}</p>
+      <p id={`setting-${item.key}-hint`} className="text-faint" style={{ margin: "8px 0 0", fontSize: 12 }}>{item.hint}</p>
     </div>
   );
 }
@@ -397,20 +397,20 @@ export function SettingsSection({
   };
 
   return (
-    <section className="panel">
-      <div className="panel-title">
+    <section className="rounded-xl border border-line bg-surface p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2>{title}</h2>
-        <span className="count">{countLabel ? countLabel(items.length) : `${items.length} 项`}</span>
+        <span className="text-xs tabular-nums text-faint">{countLabel ? countLabel(items.length) : `${items.length} 项`}</span>
       </div>
       {desc ? (
-        <p className="faint" style={{ margin: "0 0 12px", fontSize: 12 }}>{desc}</p>
+        <p className="text-faint" style={{ margin: "0 0 12px", fontSize: 12 }}>{desc}</p>
       ) : null}
       {error ? (
         <ErrorPanel error={error} onRetry={load} />
       ) : loading ? (
         <LoadingRows />
       ) : (
-        <div className="stack">
+        <div className="flex flex-col gap-4">
           {items.map((item) => (
             <SettingField
               key={item.key}

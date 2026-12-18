@@ -5,8 +5,11 @@ import type { ConsolePage } from "../lib/navigation";
 export const consolePages: ConsolePage[] = [{ path: "/about", label: "关于", group: "system", order: 53, icon: PageIcon, render: () => <AboutPage /> }];
 
 import { useCallback, useEffect, useState } from "react";
-import { BugIcon, InfoIcon } from "../components/icons";
+import { Bug, Info, RefreshCw } from "lucide-react";
 import { fetchUpdateStatus } from "../lib/api";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
 
 // 构建时由 Vite 注入（vite.config.ts define），用于核验前端是否已更新到新版本。
 declare const __APP_VERSION__: string;
@@ -48,86 +51,116 @@ export function AboutPage() {
   const versionMismatch =
     backendVersion !== null && backendVersion !== frontendVersion;
 
+  const links = [
+    { title: "团队官网 ↗", href: "https://www.aprism.top", text: "https://www.aprism.top" },
+    { title: "GitHub 仓库 ↗", href: "https://github.com/AperturePrism/AperturePrism-AI-Review", text: "AperturePrism/AperturePrism-AI-Review" },
+  ];
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
-          <img src="/aprism-logo.png" alt="AperturePrism" className="logo-img-lg" />
-          <div>
-            <h1 className="page-title">关于</h1>
-            <p className="page-desc">AperturePrism — 独立开发的 GitHub Issue 分析与 PR 审查平台</p>
-          </div>
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title={
+          <span className="flex items-center gap-3">
+            <img src="/aprism-logo.png" alt="AperturePrism" className="h-11 w-11 rounded-xl border border-line bg-surface-2 object-cover" />
+            关于
+          </span>
+        }
+        description="AperturePrism — 独立开发的 GitHub Issue 分析与 PR 审查平台"
+        actions={
+          <Button onClick={loadBackend}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            刷新
+          </Button>
+        }
+      />
 
-      <section className="panel">
-        <div className="panel-title"><h2>功能模块</h2></div>
-        <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))" }}>
-          {MODULES.map((m) => (
-            <div key={m.name} className="result-card">
-              <div className="result-title" style={{ marginBottom: 6 }}>
-                <BugIcon size={15} /> {m.name}
+      <Card>
+        <CardHeader><CardTitle>功能模块</CardTitle></CardHeader>
+        <CardBody>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {MODULES.map((m) => (
+              <div
+                key={m.name}
+                className="flex h-full flex-col rounded-lg border border-line bg-surface-2/40 p-3"
+              >
+                <div className="flex items-center gap-2 text-[13px] font-semibold text-text">
+                  <Bug className="size-3.5 text-accent" aria-hidden="true" />
+                  {m.name}
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted">{m.desc}</p>
               </div>
-              <p className="result-summary" style={{ fontSize: 12 }}>{m.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </CardBody>
+      </Card>
 
-      <section className="panel">
-        <div className="panel-title"><h2>官网与项目</h2></div>
-        <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))" }}>
-          <a className="result-card" href="https://www.aprism.top" target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>
-            <div className="result-title" style={{ marginBottom: 6 }}>团队官网 ↗</div>
-            <p className="result-summary mono" style={{ fontSize: 12.5 }}>https://www.aprism.top</p>
-          </a>
-          <a className="result-card" href="https://github.com/AperturePrism/AperturePrism-AI-Review" target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>
-            <div className="result-title" style={{ marginBottom: 6 }}>GitHub 仓库 ↗</div>
-            <p className="result-summary mono" style={{ fontSize: 12.5 }}>AperturePrism/AperturePrism-AI-Review</p>
-          </a>
-        </div>
-      </section>
+      <Card>
+        <CardHeader><CardTitle>官网与项目</CardTitle></CardHeader>
+        <CardBody>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {links.map((l) => (
+              <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="rounded-lg border border-line bg-surface-2/40 p-3 no-underline transition-colors hover:border-line-strong">
+                <div className="text-[13px] font-semibold text-accent">{l.title}</div>
+                <p className="mt-1.5 truncate font-mono text-xs text-muted" title={l.text}>
+                  {l.text}
+                </p>
+              </a>
+            ))}
+          </div>
+        </CardBody>
+      </Card>
 
-      <section className="panel">
-        <div className="panel-title"><h2>版本</h2></div>
-        <dl className="kv">
-          <dt>前端构建</dt><dd className="mono">{frontendVersion}</dd>
-          <dt>后端运行</dt>
-          <dd className="mono">
-            {backendVersion === null ? "未知" : backendVersion}
-          </dd>
-        </dl>
-        {versionMismatch ? (
-          <p className="faint" style={{ margin: "8px 0 0", fontSize: 12, color: "var(--warn)" }}>
-            前端（{frontendVersion}）与后端（{backendVersion}）版本不一致：
-            请强刷页面（Ctrl+F5）获取最新前端；若仍不一致，请到「系统配置 → 在线更新」升级后端。
+      <Card>
+        <CardHeader><CardTitle>版本</CardTitle></CardHeader>
+        <CardBody className="flex flex-col gap-2">
+          <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-2">
+            <dt className="text-xs text-faint">前端构建</dt>
+            <dd className="font-mono text-[13px] text-text">{frontendVersion}</dd>
+            <dt className="text-xs text-faint">后端运行</dt>
+            <dd className="font-mono text-[13px] text-text">{backendVersion === null ? "未知" : backendVersion}</dd>
+          </dl>
+          {versionMismatch ? (
+            <p className="text-xs leading-relaxed text-warn">
+              前端（{frontendVersion}）与后端（{backendVersion}）版本不一致：
+              请强刷页面（Ctrl+F5）获取最新前端；若仍不一致，请到「系统配置 → 在线更新」升级后端。
+            </p>
+          ) : (
+            <p className="text-xs text-faint">
+              若此处版本落后于最新发布，请强刷页面（Ctrl+F5）以获取最新前端。
+            </p>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>设计参考</CardTitle></CardHeader>
+        <CardBody>
+          <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-2">
+            <dt className="text-xs text-faint">总体设计</dt>
+            <dd className="font-mono text-xs text-text">docs/APERTUREPRISM_AI_REVIEW_PROJECT_DESIGN.md</dd>
+            <dt className="text-xs text-faint">开发计划</dt>
+            <dd className="font-mono text-xs text-text">docs/APERTUREPRISM_MODULAR_DEVELOPMENT_PLAN.md</dd>
+          </dl>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Info className="size-3.5 text-faint" aria-hidden="true" />
+            范围说明
+          </CardTitle>
+        </CardHeader>
+        <CardBody className="flex flex-col gap-3">
+          <p className="text-xs leading-relaxed text-muted">
+            对比参考项目 Sakura-AI，以下能力在本项目暂不在范围，或由更底层的机制替代，不强行伪列出页面：
           </p>
-        ) : (
-          <p className="faint" style={{ margin: 0, fontSize: 12 }}>
-            若此处版本落后于最新发布，请强刷页面（Ctrl+F5）以获取最新前端。
-          </p>
-        )}
-      </section>
-
-      <section className="panel">
-        <div className="panel-title"><h2>设计参考</h2></div>
-        <dl className="kv">
-          <dt>总体设计</dt><dd className="mono">docs/APERTUREPRISM_AI_REVIEW_PROJECT_DESIGN.md</dd>
-          <dt>开发计划</dt><dd className="mono">docs/APERTUREPRISM_MODULAR_DEVELOPMENT_PLAN.md</dd>
-        </dl>
-      </section>
-
-      <section className="panel">
-        <div className="panel-title"><h2><InfoIcon size={14} /> 范围说明</h2></div>
-        <p className="result-summary">
-          对比参考项目 Sakura-AI，以下能力在本项目暂不在范围，或由更底层的机制替代，不强行伪列出页面：
-        </p>
-        <ul className="missing-list" style={{ marginTop: 8 }}>
-          {NOT_IN_SCOPE.map((x) => (
-            <li key={x}>{x}</li>
-          ))}
-        </ul>
-      </section>
+          <ul className="list-disc space-y-1 pl-5 text-xs text-muted">
+            {NOT_IN_SCOPE.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        </CardBody>
+      </Card>
     </div>
   );
 }

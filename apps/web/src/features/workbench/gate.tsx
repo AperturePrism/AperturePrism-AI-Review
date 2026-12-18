@@ -74,7 +74,7 @@ export function GatePreview({ repository }: { repository: string }) {
           help="留空使用最近更新的启用策略；显式选择可重现历史规则。"
         >
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={policyId}
             onChange={(event) => setPolicyId(event.target.value)}
           >
@@ -93,7 +93,7 @@ export function GatePreview({ repository }: { repository: string }) {
           help="留空使用当前生效基线；这里选择不会改变仓库默认基线。"
         >
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={baselineId}
             onChange={(event) => setBaselineId(event.target.value)}
           >
@@ -120,7 +120,7 @@ export function GatePreview({ repository }: { repository: string }) {
         </label>
         <div className="wb-form-footer">
           <button
-            className="btn btn-primary"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
             type="submit"
             disabled={busy || policies.loading || baselines.loading}
           >
@@ -135,7 +135,7 @@ export function GatePreview({ repository }: { repository: string }) {
       ) : null}
       {result ? (
         <div className="wb-gate-preview" aria-live="polite">
-          <div className={`wb-gate wb-gate-${result.decision}`}>
+          <div className={`wb-gate wb-gate- ${result.decision}`}>
             <strong>{DECISIONS[result.decision]}</strong>
             <span>{formatDate(result.evaluatedAt)}</span>
           </div>
@@ -165,7 +165,7 @@ export function GatePreview({ repository }: { repository: string }) {
           <ul className="wb-checks">
             {result.checks.map((check, index) => (
               <li key={`${check.name}:${index}`}>
-                <span className={`pill wb-gate-${check.decision}`}>
+                <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium wb-gate- ${check.decision}`}>
                   {DECISIONS[check.decision]}
                 </span>
                 <div>

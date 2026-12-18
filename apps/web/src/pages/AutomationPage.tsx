@@ -1,7 +1,12 @@
 /** 自动化工作台入口；身份和写权限来自宿主 summary.viewer，不从本地角色名猜测。 */
 import { useCallback, useEffect, useState } from "react";
-import { SparkleIcon } from "../components/icons";
+import { RefreshCw, Sparkles } from "lucide-react";
 import { ErrorPanel } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { StatCard } from "../ui/stat";
+import { Button } from "../ui/button";
+import { Card, CardBody } from "../ui/card";
+import { Input } from "../ui/input";
 import { Field } from "../components/workbench";
 import type { ConsolePage } from "../lib/navigation";
 import { automation, type AutomationSummary } from "../lib/automation";
@@ -20,7 +25,7 @@ export const consolePages: ConsolePage[] = [
     label: "审查自动化",
     group: "analysis",
     order: 24,
-    icon: SparkleIcon,
+    icon: () => <Sparkles className="size-4" aria-hidden="true" />,
     render: () => <AutomationPage />,
   },
 ];
@@ -114,23 +119,18 @@ export function AutomationPage() {
       }
     : null;
   return (
-    <div className="stack wb-page auto-page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">审查自动化</h1>
-          <p className="page-desc">
-            按真实事件匹配规则，追踪每一步执行、人工确认与报告结果。
-          </p>
-        </div>
-        <button
-          className="btn"
-          disabled={!repository || loading}
-          onClick={onChanged}
-        >
-          刷新概况
-        </button>
-      </div>
-      <section className="panel wb-scope">
+    <div className="wb-page auto-page flex flex-col gap-5">
+      <PageHeader
+        title="审查自动化"
+        description="按真实事件匹配规则，追踪每一步执行、人工确认与报告结果。"
+        actions={
+          <Button onClick={onChanged} disabled={!repository || loading}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            刷新概况
+          </Button>
+        }
+      />
+      <Card className="wb-scope"><CardBody>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -157,8 +157,7 @@ export function AutomationPage() {
         >
           <Field label="自动化仓库" required>
             <div className="wb-scope-input">
-              <input
-                className="input"
+              <Input
                 list="automation-repositories"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
@@ -167,9 +166,9 @@ export function AutomationPage() {
                 autoCapitalize="none"
                 spellCheck={false}
               />
-              <button className="btn btn-primary" type="submit">
+              <Button variant="primary" type="submit">
                 选择仓库
-              </button>
+              </Button>
             </div>
           </Field>
           <datalist id="automation-repositories">
@@ -179,38 +178,23 @@ export function AutomationPage() {
           </datalist>
         </form>
         {scopeError ? (
-          <p role="alert" className="wb-notice wb-notice-error">
+          <p role="alert" className="wb-notice wb-notice-error mt-2 text-xs text-err">
             {scopeError}
           </p>
         ) : null}
-      </section>
+        </CardBody>
+      </Card>
       {summary ? (
-        <div className="wb-metrics">
-          <div className="wb-metric">
-            <span>启用规则</span>
-            <strong>
-              {summary.enabledRules}
-              <small> / {summary.rules}</small>
-            </strong>
-          </div>
-          <div className="wb-metric">
-            <span>自动化执行</span>
-            <strong>{summary.runs}</strong>
-          </div>
-          <div className="wb-metric">
-            <span>等待人工审批</span>
-            <strong>{summary.pendingApprovals}</strong>
-          </div>
-          <div className="wb-metric">
-            <span>当前权限</span>
-            <strong className="auto-permission">
-              {summary.viewer.canWrite ? "可管理" : "只读"}
-            </strong>
-            <small>
-              {summary.viewer.userId}
-              {summary.viewer.isAdmin ? " · 管理员" : ""}
-            </small>
-          </div>
+        <div className="wb-metrics grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard tone="accent" label="启用规则" value={<>{summary.enabledRules}<span className="text-sm font-normal text-faint"> / {summary.rules}</span></>} />
+          <StatCard tone="info" label="自动化执行" value={summary.runs} />
+          <StatCard tone="warn" label="等待人工审批" value={summary.pendingApprovals} />
+          <StatCard
+            tone="violet"
+            label="当前权限"
+            value={<span className="auto-permission text-base">{summary.viewer.canWrite ? "可管理" : "只读"}</span>}
+            hint={<>{summary.viewer.userId}{summary.viewer.isAdmin ? " · 管理员" : ""}</>}
+          />
         </div>
       ) : null}
       <nav className="wb-tabs" aria-label="自动化功能">
@@ -226,17 +210,19 @@ export function AutomationPage() {
         ))}
       </nav>
       {!repository ? (
-        <div className="panel wb-welcome">
-          <SparkleIcon size={32} />
-          <h2>选择仓库后管理审查自动化</h2>
-          <p>可以先创建停用规则并试跑，核对匹配条件和动作，再启用正式执行。</p>
-        </div>
+        <Card className="wb-welcome"><CardBody className="flex flex-col items-center gap-2 py-10 text-center">
+          <span className="flex size-11 items-center justify-center rounded-xl border border-line bg-surface-2 text-accent">
+            <Sparkles className="size-5" aria-hidden="true" />
+          </span>
+          <h2 className="text-sm font-semibold text-text">选择仓库后管理审查自动化</h2>
+          <p className="max-w-md text-xs leading-relaxed text-muted">可以先创建停用规则并试跑，核对匹配条件和动作，再启用正式执行。</p>
+        </CardBody></Card>
       ) : error ? (
         <ErrorPanel error={error} onRetry={onChanged} />
       ) : !context ? (
         <p role="status">读取当前仓库权限与自动化概况…</p>
       ) : (
-        <div key={`${repository}:${section}`} className="stack">
+        <div key={`${repository}:${section}`} className="flex flex-col gap-4">
           {!context.viewer.canWrite ? (
             <p className="wb-notice">
               当前账号只有查看权限；可以查看记录、下载报告和只读试跑规则。

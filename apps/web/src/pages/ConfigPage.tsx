@@ -5,6 +5,7 @@ import type { ConsolePage } from "../lib/navigation";
 export const consolePages: ConsolePage[] = [{ path: "/config", label: "系统配置", group: "system", order: 50, icon: PageIcon, render: () => <ConfigPage /> }];
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Download, RefreshCw, Upload } from "lucide-react";
 import {
   bumpCache,
   fetchBackup,
@@ -14,15 +15,19 @@ import {
   type BootstrapStatus,
   type RuntimeConfig,
 } from "../lib/api";
-import { DownloadIcon, RefreshIcon, UploadIcon } from "../components/icons";
 import { ErrorPanel, LoadingRows } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { NoticeBanner } from "../ui/notice-banner";
 import { explainUnknown } from "../lib/errors";
 import { UpdatePanel } from "../components/UpdatePanel";
 import { SettingsSection } from "../components/SettingsSection";
 import { useToast } from "../components/Toast";
 
 function BoolBadge({ ok, yes = "已启用", no = "未配置" }: { ok: boolean; yes?: string; no?: string }) {
-  return <span className={ok ? "pill pill-ok" : "pill pill-dim"}>{ok ? yes : no}</span>;
+  return <Badge tone={ok ? "ok" : "neutral"} dot>{ok ? yes : no}</Badge>;
 }
 
 /**
@@ -32,24 +37,24 @@ function BoolBadge({ ok, yes = "已启用", no = "未配置" }: { ok: boolean; y
 function BootstrapPanel({ status }: { status: BootstrapStatus | null }) {
   if (!status) return null;
   return (
-    <section className="panel">
-      <div className="panel-title">
-        <h2>引导配置</h2>
-        <span className="count">只能由环境变量提供，无法保存到数据库</span>
-      </div>
-      <div className="stack" style={{ gap: 0 }}>
-        {status.items.map((item) => (
-          <div key={item.key} style={{ padding: "10px 0", borderTop: "1px solid var(--border)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span className="mono" style={{ fontSize: 12 }}>{item.key}</span>
+    <Card>
+      <CardHeader className="justify-between gap-3">
+        <CardTitle>引导配置</CardTitle>
+        <span className="text-xs text-faint">只能由环境变量提供，无法保存到数据库</span>
+      </CardHeader>
+      <CardBody className="flex flex-col">
+        {status.items.map((item, index) => (
+          <div key={item.key} className={index > 0 ? "border-t border-line py-2.5" : "pb-2.5"}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-xs text-text">{item.key}</span>
               <BoolBadge ok={item.configured} yes="已配置" no="未配置" />
-              <span style={{ fontSize: 12, fontWeight: 600 }}>{item.label}</span>
+              <span className="text-xs font-semibold text-text">{item.label}</span>
             </div>
-            <p className="faint" style={{ margin: "4px 0 0", fontSize: 11 }}>{item.hint}</p>
+            <p className="mt-1 text-[11px] text-faint">{item.hint}</p>
           </div>
         ))}
-      </div>
-    </section>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -129,39 +134,33 @@ export function ConfigPage() {
   };
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">系统配置</h1>
-          <p className="page-desc">
-            全局运维项；GitHub 接入 / 机器人 / 模型路由 / 分析设置在各自页面维护
-          </p>
-        </div>
-        <div className="actions">
-          <button className="btn" onClick={() => { bumpCache(); load(); }} disabled={loading}>
-            <RefreshIcon size={16} />
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="系统配置"
+        description="全局运维项；GitHub 接入 / 机器人 / 模型路由 / 分析设置在各自页面维护"
+        actions={
+          <Button onClick={() => { bumpCache(); load(); }} disabled={loading}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
             刷新
-          </button>
-        </div>
-      </div>
+          </Button>
+        }
+      />
 
       {error ? (
         <ErrorPanel error={error} onRetry={load} />
       ) : loading ? (
-        <div className="panel"><LoadingRows /></div>
+        <Card><CardBody><LoadingRows /></CardBody></Card>
       ) : (
-        <div className="stack">
+        <div className="flex flex-col gap-4">
           <UpdatePanel />
 
           {bootstrap && !bootstrap.healthy ? (
-            <section className="panel err-panel">
-              <div className="panel-title"><h2>引导配置不完整</h2></div>
-              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.7 }}>
-                凭据主密钥（<span className="mono">CREDENTIAL_MASTER_KEY</span>）未配置：
-                模型 Provider 凭据与 GitHub App 私钥都无法保存。请在部署的环境变量里提供
-                一个 32 字节的 base64 密钥并重启。
+            <NoticeBanner tone="err" title="引导配置不完整">
+              <p className="text-[13px] leading-relaxed text-muted">
+                凭据主密钥（<span className="font-mono text-text">CREDENTIAL_MASTER_KEY</span>）未配置：
+                模型 Provider 凭据与 GitHub App 私钥都无法保存。请在部署的环境变量里提供一个 32 字节的 base64 密钥并重启。
               </p>
-            </section>
+            </NoticeBanner>
           ) : null}
 
           <SettingsSection
@@ -181,56 +180,75 @@ export function ConfigPage() {
 
           <BootstrapPanel status={bootstrap} />
 
-          <section className="panel">
-            <div className="panel-title"><h2>服务</h2></div>
-            {cfg && (
-              <dl className="kv">
-                <dt>监听地址</dt><dd className="mono">{cfg.host}:{cfg.port}</dd>
-                <dt>日志级别</dt><dd><span className="chip">{cfg.logLevel}</span></dd>
-                <dt>WebUI 认证</dt><dd><BoolBadge ok={cfg.webuiAuthEnabled} /></dd>
-                <dt>模型 Provider</dt>
-                <dd>
-                  {cfg.modelProviders.length > 0 ? (
-                    <span className="tag-row">{cfg.modelProviders.map((p) => <span key={p} className="tag">{p}</span>)}</span>
-                  ) : <span className="faint">未配置（前往「模型路由」）</span>}
-                </dd>
-                <dt>GitHub App</dt>
-                <dd>
-                  <BoolBadge ok={Boolean(cfg.githubAppConfigured)} yes="已配置" no="未配置" />
-                  <span className="faint" style={{ fontSize: 11 }}>前往「GitHub 接入」</span>
-                </dd>
-                <dt>Embedding</dt>
-                <dd>
-                  <BoolBadge ok={cfg.embeddingConfigured} yes="已配置" no="未配置" />
-                  <span className="faint" style={{ fontSize: 11 }}>前往「模型路由」</span>
-                </dd>
-              </dl>
-            )}
-          </section>
+          <Card>
+            <CardHeader><CardTitle>服务</CardTitle></CardHeader>
+            <CardBody>
+              {cfg && (
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[150px_minmax(0,1fr)] sm:items-baseline">
+                  <dt className="text-xs text-faint">监听地址</dt>
+                  <dd className="font-mono text-[13px] text-text">{cfg.host}:{cfg.port}</dd>
+                  <dt className="text-xs text-faint">日志级别</dt>
+                  <dd><Badge tone="neutral" className="rounded-md font-mono">{cfg.logLevel}</Badge></dd>
+                  <dt className="text-xs text-faint">WebUI 认证</dt>
+                  <dd><BoolBadge ok={cfg.webuiAuthEnabled} /></dd>
+                  <dt className="text-xs text-faint">模型 Provider</dt>
+                  <dd>
+                    {cfg.modelProviders.length > 0 ? (
+                      <span className="flex flex-wrap gap-1.5">
+                        {cfg.modelProviders.map((p) => (
+                          <Badge key={p} tone="info">{p}</Badge>
+                        ))}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-faint">未配置（前往「模型路由」）</span>
+                    )}
+                  </dd>
+                  <dt className="text-xs text-faint">GitHub App</dt>
+                  <dd className="flex flex-wrap items-center gap-2">
+                    <BoolBadge ok={Boolean(cfg.githubAppConfigured)} yes="已配置" no="未配置" />
+                    <span className="text-[11px] text-faint">前往「GitHub 接入」</span>
+                  </dd>
+                  <dt className="text-xs text-faint">Embedding</dt>
+                  <dd className="flex flex-wrap items-center gap-2">
+                    <BoolBadge ok={cfg.embeddingConfigured} yes="已配置" no="未配置" />
+                    <span className="text-[11px] text-faint">前往「模型路由」</span>
+                  </dd>
+                </dl>
+              )}
+            </CardBody>
+          </Card>
 
-          <section className="panel">
-            <div className="panel-title"><h2><DownloadIcon size={14} /> 配置备份</h2><span className="count">导出 / 导入设置与策略</span></div>
-            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-              <button className="btn btn-primary" onClick={doExport} disabled={backupBusy}>
-                <DownloadIcon size={14} />
-                {backupBusy ? "处理中…" : "导出配置"}
-              </button>
-              <button className="btn" onClick={() => fileRef.current?.click()} disabled={backupBusy}>
-                <UploadIcon size={14} />
-                导入配置
-              </button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="application/json,.json"
-                style={{ display: "none" }}
-                onChange={(event) => onFilePicked(event.target.files?.[0])}
-              />
-            </div>
-            <p className="faint" style={{ marginTop: 12, fontSize: 12 }}>
-              导出包含热更新设置、模型角色策略与 Provider 名称；密钥与未登记的键只导出「是否已配置」，不含值。导入仅恢复非密钥设置与策略。
-            </p>
-          </section>
+          <Card>
+            <CardHeader className="justify-between gap-3">
+              <CardTitle className="flex items-center gap-2">
+                <Download className="size-3.5 text-faint" aria-hidden="true" />
+                配置备份
+              </CardTitle>
+              <span className="text-xs text-faint">导出 / 导入设置与策略</span>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="primary" onClick={doExport} disabled={backupBusy}>
+                  <Download className="size-3.5" aria-hidden="true" />
+                  {backupBusy ? "处理中…" : "导出配置"}
+                </Button>
+                <Button onClick={() => fileRef.current?.click()} disabled={backupBusy}>
+                  <Upload className="size-3.5" aria-hidden="true" />
+                  导入配置
+                </Button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(event) => onFilePicked(event.target.files?.[0])}
+                />
+              </div>
+              <p className="text-xs leading-relaxed text-faint">
+                导出包含热更新设置、模型角色策略与 Provider 名称；密钥与未登记的键只导出「是否已配置」，不含值。导入仅恢复非密钥设置与策略。
+              </p>
+            </CardBody>
+          </Card>
         </div>
       )}
     </div>

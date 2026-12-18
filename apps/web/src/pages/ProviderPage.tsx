@@ -23,13 +23,13 @@ import {
   type ProviderAccount,
   type ProviderOverview,
 } from "../lib/api";
-import {
-  GearIcon,
-  RefreshIcon,
-  TrashIcon,
-  PencilIcon,
-} from "../components/icons";
-import { ErrorPanel, LoadingRows } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { Input, Select } from "../ui/input";
+import { Empty, ErrorPanel, LoadingRows } from "../ui/states";
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { explainUnknown } from "../lib/errors";
 import { modelRoleLabel } from "../lib/labels";
 import { SettingsSection } from "../components/SettingsSection";
@@ -189,47 +189,45 @@ function AddProviderForm({
 
   if (!open) {
     return (
-      <button className="btn btn-primary" onClick={() => setOpen(true)}>
-        <GearIcon size={16} />
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        <Plus className="size-3.5" aria-hidden="true" />
         添加模型
-      </button>
+      </Button>
     );
   }
 
   return (
-    <section className="panel" aria-label={editing ? "编辑模型" : "添加模型"}>
-      <div className="panel-title">
-        <h2>{editing ? "编辑模型" : "添加模型"}</h2>
-        <span className="count">
+    <Card role="region" aria-label={editing ? "编辑模型" : "添加模型"}>
+      <CardHeader className="justify-between gap-3">
+        <CardTitle>{editing ? "编辑模型" : "添加模型"}</CardTitle>
+        <span className="text-xs text-faint">
           {editing
             ? "更新 baseUrl/模型，默认保留原密钥"
             : "保存后自动接入全部分析角色"}
         </span>
-      </div>
-      <div className="stack" style={{ gap: 10 }}>
-        <div className="filters">
-          <input
-            className="input"
+      </CardHeader>
+      <CardBody className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            className="w-[190px] shrink-0"
             placeholder="Provider 标识，如 newapi"
             value={provider}
             disabled={editing || saving || probing}
             onChange={(e) => setProvider(e.target.value)}
           />
-          <input
-            className="input"
-            style={{ flex: "1 1 260px" }}
+          <Input
+            className="min-w-[260px] flex-1"
             placeholder="Base URL，如 https://api.example.com/v1"
             value={baseUrl}
             disabled={saving || probing}
             onChange={(e) => setBaseUrl(e.target.value)}
           />
         </div>
-        <div className="filters">
+        <div className="flex flex-wrap items-center gap-2">
           {keepingSavedKey ? (
             <>
-              <input
-                className="input"
-                style={{ flex: "1 1 260px" }}
+              <Input
+                className="min-w-[260px] flex-1"
                 type="password"
                 aria-label="API Key（已保存）"
                 aria-describedby={`${apiKeyId}-hint`}
@@ -238,20 +236,18 @@ function AddProviderForm({
                 autoComplete="off"
                 data-lpignore="true"
               />
-              <button
-                className="btn"
+              <Button
                 disabled={saving || probing}
                 onClick={() => setReplacingKey(true)}
               >
                 替换密钥
-              </button>
+              </Button>
             </>
           ) : (
             <>
-              <input
+              <Input
                 id={apiKeyId}
-                className="input"
-                style={{ flex: "1 1 260px" }}
+                className="min-w-[260px] flex-1"
                 type={showApiKey ? "text" : "password"}
                 aria-label={editing ? "新 API Key" : "API Key"}
                 aria-describedby={editing ? `${apiKeyId}-hint` : undefined}
@@ -267,18 +263,16 @@ function AddProviderForm({
                 autoComplete="new-password"
                 data-lpignore="true"
               />
-              <button
-                className="btn"
+              <Button
                 aria-controls={apiKeyId}
                 aria-pressed={showApiKey}
                 disabled={!apiKey || saving || probing}
                 onClick={() => setShowApiKey((shown) => !shown)}
               >
                 {showApiKey ? "隐藏新密钥" : "显示新密钥"}
-              </button>
+              </Button>
               {editing ? (
-                <button
-                  className="btn"
+                <Button
                   disabled={saving || probing}
                   onClick={() => {
                     setApiKey("");
@@ -287,12 +281,11 @@ function AddProviderForm({
                   }}
                 >
                   保留原密钥
-                </button>
+                </Button>
               ) : null}
             </>
           )}
-          <button
-            className="btn"
+          <Button
             onClick={probeModels}
             disabled={probing || saving || mustSaveBeforeProbe}
             title={
@@ -302,13 +295,12 @@ function AddProviderForm({
             }
           >
             {probing ? "获取中…" : "获取模型列表"}
-          </button>
+          </Button>
         </div>
         {editing ? (
           <p
             id={`${apiKeyId}-hint`}
-            className="faint"
-            style={{ margin: 0, fontSize: 12 }}
+            className="text-xs leading-relaxed text-faint"
           >
             {keepingSavedKey
               ? mustSaveBeforeProbe
@@ -317,17 +309,20 @@ function AddProviderForm({
               : "仅显示本次输入的新密钥；留空或点「保留原密钥」不会修改已保存的密钥。"}
           </p>
         ) : null}
-        <label htmlFor={modelId}>模型名（必填）</label>
-        <p id={`${modelId}-hint`} className="faint" style={{ margin: 0 }}>
-          {modelMissing
-            ? "请填写模型名，或点击「获取模型列表」后选择模型。"
-            : "可直接输入模型名，也可点击「获取模型列表」后选择。"}
-        </p>
-        <div className="filters">
+        <div className="mt-1 flex flex-col gap-1">
+          <label htmlFor={modelId} className="text-xs font-medium text-text">
+            模型名（必填）
+          </label>
+          <p id={`${modelId}-hint`} className="text-xs text-faint">
+            {modelMissing
+              ? "请填写模型名，或点击「获取模型列表」后选择模型。"
+              : "可直接输入模型名，也可点击「获取模型列表」后选择。"}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           {models.length > 0 ? (
-            <select
-              className="input"
-              style={{ flex: "1 1 260px" }}
+            <Select
+              className="min-w-[260px] flex-1"
               id={modelId}
               ref={(element) => {
                 modelField.current = element;
@@ -343,11 +338,10 @@ function AddProviderForm({
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : (
-            <input
-              className="input"
-              style={{ flex: "1 1 260px" }}
+            <Input
+              className="min-w-[260px] flex-1"
               placeholder="模型名，如 gpt-4o-mini（也可先获取列表）"
               id={modelId}
               ref={(element) => {
@@ -360,24 +354,23 @@ function AddProviderForm({
               onChange={(e) => changeModel(e.target.value)}
             />
           )}
-          <input
-            className="input"
-            placeholder="账户名（可留空，默认 <provider>-main）"
+          <Input
+            className="w-[240px]"
+            placeholder="账户名（可留空，默认 服务商-main）"
             value={accountName}
             disabled={editing}
             onChange={(e) => setAccountName(e.target.value)}
           />
         </div>
-        <div className="filters">
-          <button
-            className="btn btn-primary"
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button
+            variant="primary"
             onClick={submit}
             disabled={saving || probing}
           >
             {saving ? "保存中…" : editing ? "保存修改" : "保存并接入"}
-          </button>
-          <button
-            className="btn"
+          </Button>
+          <Button
             onClick={() => {
               reset();
               onCancel?.();
@@ -385,16 +378,16 @@ function AddProviderForm({
             disabled={saving || probing}
           >
             取消
-          </button>
+          </Button>
         </div>
-        <p className="faint" style={{ margin: 0, fontSize: 12 }}>
+        <p className="text-[11px] leading-relaxed text-faint">
           API Key 加密保存，仅由服务端连接供应商使用，不会回传浏览器。同一
           Provider
           与账户名重复保存会覆盖旧密钥。新模型会被放在各角色候选的首位，原有
           候选保留为故障转移备选。
         </p>
-      </div>
-    </section>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -430,136 +423,147 @@ export function ProviderPage() {
       )?.model ?? "";
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">模型路由</h1>
-          <p className="page-desc">各分析角色的模型候选策略与已配置账户</p>
-        </div>
-        <div className="actions">
-          <AddProviderForm onSaved={load} />
-          <button
-            className="btn"
-            onClick={() => {
-              bumpCache();
-              load();
-            }}
-            disabled={loading}
-          >
-            <RefreshIcon size={16} />
-            刷新
-          </button>
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="模型路由"
+        description="各分析角色的模型候选策略与已配置账户"
+        actions={
+          <>
+            <AddProviderForm onSaved={load} />
+            <Button
+              onClick={() => {
+                bumpCache();
+                load();
+              }}
+              disabled={loading}
+            >
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              刷新
+            </Button>
+          </>
+        }
+      />
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>模型策略</h2>
-          <span className="count">{data?.policies.length ?? "–"} roles</span>
-        </div>
-
-        {error ? (
-          <ErrorPanel error={error} onRetry={load} />
-        ) : loading ? (
-          <LoadingRows />
-        ) : !data ? (
-          <p className="state state-empty">暂无数据</p>
-        ) : data.policies.length === 0 ? (
-          <p className="state state-empty">
-            尚未配置模型策略。点击右上角「添加模型」填写 Provider 与 API Key
-            即可接入。
-          </p>
-        ) : (
-          <div className="tablewrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>角色</th>
-                  <th>版本</th>
-                  <th>候选模型</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.policies.map((policy) => (
-                  <tr key={policy.role}>
-                    <td>
-                      <span className="chip">
-                        {modelRoleLabel(policy.role)}
-                      </span>
-                    </td>
-                    <td>
-                      <span className="chip mono">{policy.version}</span>
-                    </td>
-                    <td>
-                      <span className="tag-row">
-                        {policy.candidates.map((c, i) => (
-                          <span key={i} className="tag">
-                            {c.provider}/{c.model} @ {c.accountName}
-                          </span>
-                        ))}
-                      </span>
-                    </td>
+      <Card>
+        <CardHeader className="justify-between gap-3">
+          <CardTitle>模型策略</CardTitle>
+          <Badge tone="neutral" className="font-mono">
+            {data?.policies.length ?? "–"} 条策略
+          </Badge>
+        </CardHeader>
+        <CardBody>
+          {error ? (
+            <ErrorPanel error={error} onRetry={load} />
+          ) : loading ? (
+            <LoadingRows />
+          ) : !data ? (
+            <Empty title="暂无数据" />
+          ) : data.policies.length === 0 ? (
+            <Empty
+              title="尚未配置模型策略"
+              hint="点击右上角「添加模型」填写 Provider 与 API Key 即可接入。"
+            />
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-line">
+              <table className="w-full text-[13px]">
+                <thead className="bg-surface-2 text-[11px] tracking-wide text-faint">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-medium">角色</th>
+                    <th className="px-3 py-2 text-left font-medium">版本</th>
+                    <th className="px-3 py-2 text-left font-medium">候选模型</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {data.policies.map((policy) => (
+                    <tr key={policy.role} className="hover:bg-surface-2/50">
+                      <td className="px-3 py-2.5">
+                        <Badge tone="info">
+                          {modelRoleLabel(policy.role)}
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <Badge tone="neutral" className="font-mono">{policy.version}</Badge>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span className="flex flex-wrap gap-1.5">
+                          {policy.candidates.map((c, i) => (
+                            <Badge key={i} tone="neutral" className="font-mono">
+                              {c.provider}/{c.model} @ {c.accountName}
+                            </Badge>
+                          ))}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardBody>
+      </Card>
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>Provider 账户</h2>
-          <span className="count">{data?.accounts.length ?? "–"}</span>
-        </div>
-        {data && data.accounts.length > 0 ? (
-          <div className="tag-row" style={{ flexWrap: "wrap", gap: 8 }}>
-            {data.accounts.map((account) => (
-              <span key={`${account.provider}:${account.name}`} className="tag">
-                {account.provider}/{account.name}
-                <button
-                  className="iconbtn"
-                  title="编辑"
-                  aria-label={`编辑 ${account.provider}/${account.name}`}
-                  onClick={() => setEditing(account)}
+      <Card>
+        <CardHeader className="justify-between gap-3">
+          <CardTitle>模型账户</CardTitle>
+          <Badge tone="neutral" className="font-mono">
+            {data?.accounts.length ?? "–"}
+          </Badge>
+        </CardHeader>
+        <CardBody className="flex flex-col gap-3">
+          {data && data.accounts.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {data.accounts.map((account) => (
+                <span
+                  key={`${account.provider}:${account.name}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-2 py-1 pr-1 pl-2.5 font-mono text-xs text-text"
                 >
-                  <PencilIcon size={14} />
-                </button>
-                <button
-                  className="iconbtn danger"
-                  title="删除"
-                  aria-label={`删除 ${account.provider}/${account.name}`}
-                  onClick={async () => {
-                    if (
-                      !window.confirm(
-                        `确定要删除账户 ${account.provider}/${account.name} 吗？该账户将从全部角色策略候选与凭据库中移除。`,
+                  {account.provider}/{account.name}
+                  <button
+                    type="button"
+                    className="flex size-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-text"
+                    title="编辑"
+                    aria-label={`编辑 ${account.provider}/${account.name}`}
+                    onClick={() => setEditing(account)}
+                  >
+                    <Pencil className="size-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="flex size-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-err/10 hover:text-err"
+                    title="删除"
+                    aria-label={`删除 ${account.provider}/${account.name}`}
+                    onClick={async () => {
+                      if (
+                        !window.confirm(
+                          `确定要删除账户 ${account.provider}/${account.name} 吗？该账户将从全部角色策略候选与凭据库中移除。`,
+                        )
                       )
-                    )
-                      return;
-                    try {
-                      await deleteProvider({
-                        provider: account.provider,
-                        accountName: account.name,
-                      });
-                      bumpCache();
-                      load();
-                    } catch (err) {
-                      toast.error(`删除失败：${explainUnknown(err)}`);
-                    }
-                  }}
-                >
-                  <TrashIcon size={14} />
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="state state-empty">无账户</p>
-        )}
-        <p className="faint" style={{ marginTop: 12, fontSize: 12 }}>
-          凭据已加密保存，仅在服务端使用，不会回传浏览器。
-        </p>
-      </section>
+                        return;
+                      try {
+                        await deleteProvider({
+                          provider: account.provider,
+                          accountName: account.name,
+                        });
+                        bumpCache();
+                        load();
+                      } catch (err) {
+                        toast.error(`删除失败：${explainUnknown(err)}`);
+                      }
+                    }}
+                  >
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <Empty title="无账户" className="py-8" />
+          )}
+          <p className="text-[11px] text-faint">
+            凭据已加密保存，仅在服务端使用，不会回传浏览器。
+          </p>
+        </CardBody>
+      </Card>
 
       {editing ? (
         <AddProviderForm
@@ -576,7 +580,7 @@ export function ProviderPage() {
 
       <SettingsSection
         keys={["embedding_base_url", "embedding_api_key", "embedding_model"]}
-        title="Embedding（向量索引）"
+        title="向量嵌入（Embedding）"
         desc="重复检测与相似 issue 召回所用的嵌入服务；留空则用环境变量"
       />
     </div>

@@ -46,7 +46,7 @@ export function AutomationRuns(context: AutomationPageContext) {
       title="自动化执行记录"
       description="状态来自持久执行账本；等待审批的运行只能在审批完成后继续。"
       actions={
-        <button className="btn" disabled={list.loading} onClick={list.refresh}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" disabled={list.loading} onClick={list.refresh}>
           刷新执行记录
         </button>
       }
@@ -54,7 +54,7 @@ export function AutomationRuns(context: AutomationPageContext) {
       <label className="wb-inline-label">
         执行状态
         <select
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={state}
           onChange={(event) => setState(event.target.value)}
         >
@@ -112,7 +112,7 @@ export function AutomationRunCard(
           </p>
         </div>
         <span
-          className={`pill ${run.state === "completed" ? "pill-ok" : run.state === "failed" ? "pill-err" : run.state === "waiting" ? "pill-warn" : "pill-info"}`}
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${run.state === "completed" ? "border-ok/25 bg-ok/10 text-ok" : run.state === "failed" ? "border-err/25 bg-err/10 text-err" : run.state === "waiting" ? "border-warn/25 bg-warn/10 text-warn" : "border-info/25 bg-info/10 text-info"}`}
         >
           {RUN_LABELS[run.state]}
         </span>
@@ -133,10 +133,10 @@ export function AutomationRunCard(
         ]}
       />
       {context.viewer.canWrite ? (
-        <div className="actions">
+        <div className="flex flex-wrap items-center gap-2">
           {canResume ? (
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               disabled={mutation.busy}
               onClick={() =>
                 void mutation.run(
@@ -208,7 +208,7 @@ export function AutomationRunCard(
                   {index + 1}. {step.kind}
                 </strong>
                 <span
-                  className={`pill ${step.state === "completed" ? "pill-ok" : step.state === "failed" ? "pill-err" : "pill-dim"}`}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${step.state === "completed" ? "border-ok/25 bg-ok/10 text-ok" : step.state === "failed" ? "border-err/25 bg-err/10 text-err" : "border-line bg-surface-2 text-muted"}`}
                 >
                   {STEP_LABELS[step.state]}
                 </span>

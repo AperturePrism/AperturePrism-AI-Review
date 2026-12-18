@@ -75,7 +75,7 @@ export function ConditionEditor({
       <label className="wb-inline-label">
         匹配方式{" "}
         <select
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={kind}
           onChange={(event) => {
             const next = event.target.value;
@@ -127,7 +127,7 @@ export function ConditionEditor({
               />
               {kind !== "not" ? (
                 <button
-                  className="btn btn-ghost"
+                  className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong border-transparent bg-transparent text-muted hover:bg-surface-2 hover:text-text"
                   type="button"
                   disabled={disabled || children.length <= 1}
                   onClick={() =>
@@ -143,7 +143,7 @@ export function ConditionEditor({
           ))}
           {kind !== "not" ? (
             <button
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               type="button"
               disabled={disabled || children.length >= 20}
               onClick={() => updateChildren([...children, NEW_CONDITION])}
@@ -179,7 +179,7 @@ function ConditionComparison({
       <label>
         事件字段
         <input
-          className="input wb-code"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
           list={fieldsId}
           value={condition.field}
           onChange={(event) =>
@@ -197,7 +197,7 @@ function ConditionComparison({
       <label>
         操作符
         <select
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={condition.op}
           onChange={(event) => {
             const op = event.target.value as typeof condition.op;
@@ -227,7 +227,7 @@ function ConditionComparison({
         <label>
           比较值类型
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={
               condition.value === null
                 ? "null"
@@ -264,7 +264,7 @@ function ConditionComparison({
         <label>
           是否存在
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={condition.value === false ? "false" : "true"}
             onChange={(event) =>
               onChange({ ...condition, value: event.target.value === "true" })
@@ -279,7 +279,7 @@ function ConditionComparison({
         <label>
           比较值
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={String(condition.value)}
             disabled={disabled}
             onChange={(event) =>
@@ -296,7 +296,7 @@ function ConditionComparison({
         <label>
           比较值 JSON
           <textarea
-            className="input wb-code"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
             value={json}
             onChange={(event) => {
               setJson(event.target.value);
@@ -321,7 +321,7 @@ function ConditionComparison({
         <label>
           比较值
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             type={numericValue ? "number" : "text"}
             value={String(condition.value ?? "")}
             onChange={(event) =>

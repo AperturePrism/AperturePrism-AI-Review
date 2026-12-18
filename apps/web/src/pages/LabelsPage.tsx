@@ -12,8 +12,13 @@ import {
   type LabelRuleItem,
 } from "../lib/api";
 import { useToast } from "../components/Toast";
-import { GearIcon, XCircleIcon } from "../components/icons";
+import { Settings2, X } from "lucide-react";
 import { ErrorPanel, LoadingRows } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { Input, Select } from "../ui/input";
 import { explainUnknown } from "../lib/errors";
 
 const RULE_PREFIXES = ["category", "severity", "priority", "quality"] as const;
@@ -110,78 +115,70 @@ export function LabelsPage() {
   const suggestions = VALUE_SUGGESTIONS[draft.prefix] ?? [];
 
   return (
-    <div className="page">
-      <div className="page-head">
-        <h1>标签配置</h1>
-        <p className="sub">
-          分析结果字段 → GitHub 标签；Issue 分析完成后命中规则由 worker 自动打标（幂等，失败不影响分析任务）。
-        </p>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="标签配置"
+        description="分析结果字段 → GitHub 标签；Issue 分析完成后命中规则由 worker 自动打标（幂等，失败不影响分析任务）。"
+      />
 
-      <div className="stack">
-        <section className="panel">
-          <div className="panel-title">
-            <h2>
-              <GearIcon size={14} /> 标签规则
-            </h2>
-            <span className="count">
-              {items.length} 条{prefixes.length > 0 ? ` · 前缀 ${prefixes.join(" / ")}` : ""}
-            </span>
-          </div>
-
-          <p className="faint" style={{ margin: "0 0 12px", fontSize: 12, lineHeight: 1.6 }}>
-            每条规则把一个<strong>分析结果取值</strong>映射为 <strong>GitHub 标签</strong>，例如
-            <code className="mono"> 分类 </code>取值为 <span className="chip">bug</span> → 标签{" "}
-            <span className="chip">bug</span>、
-            <code className="mono"> 严重度 </code>取值为 <span className="chip">S1</span> → 标签{" "}
-            <span className="chip">critical</span>。
+      <Card>
+        <CardHeader className="justify-between gap-3">
+          <CardTitle className="flex items-center gap-2">
+            <Settings2 className="size-3.5 text-faint" aria-hidden="true" />
+            标签规则
+          </CardTitle>
+          <span className="text-xs text-faint">
+            {items.length} 条{prefixes.length > 0 ? ` · 前缀 ${prefixes.join(" / ")}` : ""}
+          </span>
+        </CardHeader>
+        <CardBody className="flex flex-col gap-4">
+          <p className="text-xs leading-relaxed text-muted">
+            每条规则把一个<strong className="text-text">分析结果取值</strong>映射为 <strong className="text-text">GitHub 标签</strong>，例如
+            <code className="font-mono"> 分类 </code>取值为 <span className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]">bug</span> → 标签{" "}
+            <span className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]">bug</span>、
+            <code className="font-mono"> 严重度 </code>取值为 <span className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]">S1</span> → 标签{" "}
+            <span className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]">critical</span>。
             左侧箭头后才是实际打到 GitHub Issue 上的标签名，可改成任意 GitHub 标签
-            （如 <code className="mono">enhancement</code>）。新增时无需手写前缀，选字段、填取值即可。
+            （如 <code className="font-mono">enhancement</code>）。新增时无需手写前缀，选字段、填取值即可。
           </p>
 
-          <div className="stack" style={{ gap: 8 }}>
+          <div className="flex flex-col gap-2">
             {loading ? (
               <LoadingRows />
             ) : error ? (
               <ErrorPanel error={error} onRetry={load} />
             ) : items.length === 0 ? (
-              <p className="faint" style={{ margin: 0, fontSize: 12 }}>
+              <p className="text-xs text-faint">
                 尚未配置标签规则。Issue 分析完成后，命中规则会由 worker 自动给 GitHub Issue 打标签。
               </p>
             ) : (
               items.map((item) => (
                 <div
                   key={item.key}
-                  className="result-card"
-                  style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}
+                  className="flex flex-wrap items-center gap-2.5 rounded-lg border border-line bg-surface-2/40 px-3 py-2.5"
                 >
-                  <code className="mono" style={{ fontSize: 12 }}>
-                    {item.key}
-                  </code>
-                  <span className="chip">→ {item.label}</span>
-                  <span className={`pill ${item.enabled ? "pill-ok" : "pill-dim"}`}>
+                  <code className="font-mono text-xs text-text">{item.key}</code>
+                  <Badge tone="neutral" className="rounded-md font-mono">→ {item.label}</Badge>
+                  <Badge tone={item.enabled ? "ok" : "neutral"} dot>
                     {item.enabled ? "启用" : "停用"}
-                  </span>
-                  <button
-                    className="btn"
-                    style={{ marginLeft: "auto" }}
+                  </Badge>
+                  <Button
+                    className="ml-auto"
+                    size="sm"
                     onClick={() => remove(item.key)}
                     disabled={busy}
                     aria-label={`删除 ${item.key}`}
                   >
-                    <XCircleIcon size={14} />
-                  </button>
+                    <X className="size-3.5" aria-hidden="true" />
+                  </Button>
                 </div>
               ))
             )}
           </div>
 
-          <div
-            style={{ marginTop: 14, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}
-          >
-            <select
-              className="input"
-              style={{ flex: "0 0 118px" }}
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+            <Select
+              className="shrink-0"
               value={draft.prefix}
               onChange={(event) => setDraft((prev) => ({ ...prev, prefix: event.target.value }))}
               title="分析结果字段"
@@ -198,10 +195,9 @@ export function LabelsPage() {
                   {" "}({prefix})
                 </option>
               ))}
-            </select>
-            <input
-              className="input"
-              style={{ flex: "1 1 150px" }}
+            </Select>
+            <Input
+              className="min-w-0 flex-[1_1_150px]"
               list="label-rule-values"
               placeholder="取值，如 bug / S1 / P0"
               value={draft.value}
@@ -212,32 +208,32 @@ export function LabelsPage() {
                 <option key={value} value={value} />
               ))}
             </datalist>
-            <span className="faint">→</span>
-            <input
-              className="input"
-              style={{ flex: "1 1 150px" }}
+            <span className="text-faint">→</span>
+            <Input
+              className="min-w-0 flex-[1_1_150px]"
               placeholder="GitHub 标签名（留空=删除该规则）"
               value={draft.label}
               onChange={(event) => setDraft((prev) => ({ ...prev, label: event.target.value }))}
             />
-            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+            <label className="flex items-center gap-1.5 text-xs text-muted">
               <input
                 type="checkbox"
+                className="size-3.5 accent-[var(--rd-accent)]"
                 checked={draft.enabled}
                 onChange={(event) => setDraft((prev) => ({ ...prev, enabled: event.target.checked }))}
               />
               启用
             </label>
-            <button className="btn btn-primary" onClick={save} disabled={busy}>
+            <Button variant="primary" onClick={save} disabled={busy}>
               {busy ? "保存中…" : "保存规则"}
-            </button>
+            </Button>
           </div>
-          <p className="faint" style={{ marginTop: 12, fontSize: 12 }}>
-            例如：选「分类」、填 <code>bug</code>、标签名填 <code>bug</code>，即保存为{" "}
-            <code>category:bug → bug</code>。首次进入会自动填充一组默认常用标签，可直接修改或删除。
+          <p className="text-xs leading-relaxed text-faint">
+            例如：选「分类」、填 <code className="font-mono">bug</code>、标签名填 <code className="font-mono">bug</code>，即保存为{" "}
+            <code className="font-mono">category:bug → bug</code>。首次进入会自动填充一组默认常用标签，可直接修改或删除。
           </p>
-        </section>
-      </div>
+        </CardBody>
+      </Card>
     </div>
   );
 }

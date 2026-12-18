@@ -14,7 +14,11 @@ export const consolePages: ConsolePage[] = [
 ];
 
 import { useState, type FormEvent } from "react";
-import { DownloadIcon } from "../components/icons";
+import { Download } from "lucide-react";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { Input } from "../ui/input";
 import { useToast } from "../components/Toast";
 import { authHeaders, notifyUnauthorized } from "../lib/auth";
 import { isLocalRuntime } from "../lib/api-base";
@@ -89,69 +93,76 @@ export function LocalExportsPage() {
 
   if (!local) {
     return (
-      <div className="stack">
-        <section className="panel">
-          <div className="panel-title">
-            <h2>数据导出</h2>
-          </div>
-          <p className="state state-empty">
-            本页仅 APP 内嵌本地服务模式可用；服务器模式的工作台支持同样的 SARIF 报告。
-          </p>
-        </section>
+      <div className="flex flex-col gap-5">
+        <PageHeader
+          title="数据导出"
+          description="导出本机分析结果；服务器模式的工作台支持同样的 SARIF 报告。"
+        />
+        <Card>
+          <CardBody>
+            <p className="text-[13px] text-faint">
+              本页仅 APP 内嵌本地服务模式可用；服务器模式的工作台支持同样的 SARIF 报告。
+            </p>
+          </CardBody>
+        </Card>
       </div>
     );
   }
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">数据导出</h1>
-          <p className="page-desc">
-            将本机已持久化的 PR 审查发现导出为 SARIF 2.1.0，可直接上传到 GitHub Code Scanning。
-          </p>
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="数据导出"
+        description="将本机已持久化的 PR 审查发现导出为 SARIF 2.1.0，可直接上传到 GitHub Code Scanning。"
+      />
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>SARIF 导出</h2>
-        </div>
-        <form className="login" onSubmit={exportSarif}>
-          <div className="field">
-            <label htmlFor="sarif-repository">仓库（可选，owner/name）</label>
-            <input
-              id="sarif-repository"
-              className="input"
-              type="text"
-              value={repository}
-              onChange={(event) => setRepository(event.target.value)}
-              placeholder="留空导出全部仓库"
-              spellCheck={false}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="sarif-limit">条数上限</label>
-            <input
-              id="sarif-limit"
-              className="input"
-              type="number"
-              min={1}
-              max={5000}
-              value={limit}
-              onChange={(event) => setLimit(event.target.value)}
-            />
-          </div>
-          {error ? <p className="state state-error">{error}</p> : null}
-          <button className="btn btn-primary" type="submit" disabled={busy}>
-            <DownloadIcon size={16} />
-            {busy ? "导出中…" : "导出 SARIF"}
-          </button>
-        </form>
-        <p className="faint" style={{ fontSize: 12, marginTop: 12 }}>
-          单条 PR 结果的 SARIF（文件名 owner-repo-pr-number.sarif.json）可在「PR 审查」页的结果卡片上导出。
-        </p>
-      </section>
+      <Card>
+        <CardHeader><CardTitle>SARIF 导出</CardTitle></CardHeader>
+        <CardBody>
+          <form className="flex max-w-md flex-col gap-3" onSubmit={exportSarif}>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="sarif-repository" className="text-xs font-medium text-muted">
+                仓库（可选，owner/name）
+              </label>
+              <Input
+                id="sarif-repository"
+                type="text"
+                value={repository}
+                onChange={(event) => setRepository(event.target.value)}
+                placeholder="留空导出全部仓库"
+                spellCheck={false}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="sarif-limit" className="text-xs font-medium text-muted">
+                条数上限
+              </label>
+              <Input
+                id="sarif-limit"
+                type="number"
+                min={1}
+                max={5000}
+                value={limit}
+                onChange={(event) => setLimit(event.target.value)}
+              />
+            </div>
+            {error ? (
+              <p role="alert" className="rounded-lg border border-err/25 bg-err/8 px-3 py-2 text-xs text-err">
+                {error}
+              </p>
+            ) : null}
+            <div>
+              <Button variant="primary" type="submit" disabled={busy}>
+                <Download className="size-3.5" aria-hidden="true" />
+                {busy ? "导出中…" : "导出 SARIF"}
+              </Button>
+            </div>
+          </form>
+          <p className="mt-3 text-xs leading-relaxed text-faint">
+            单条 PR 结果的 SARIF（文件名 owner-repo-pr-number.sarif.json）可在「PR 审查」页的结果卡片上导出。
+          </p>
+        </CardBody>
+      </Card>
     </div>
   );
 }

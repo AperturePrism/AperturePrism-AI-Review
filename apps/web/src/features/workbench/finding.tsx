@@ -69,7 +69,7 @@ export function Findings({ repository }: { repository: string }) {
     <WorkbenchSection
       title="审查发现"
       actions={
-        <button className="btn" onClick={list.refresh} disabled={list.loading}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={list.refresh} disabled={list.loading}>
           刷新发现
         </button>
       }
@@ -90,7 +90,7 @@ export function Findings({ repository }: { repository: string }) {
         <label>
           级别{" "}
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={severity}
             onChange={(event) => {
               setSeverity(event.target.value as Severity | "all");
@@ -108,7 +108,7 @@ export function Findings({ repository }: { repository: string }) {
         <label>
           状态{" "}
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={status}
             onChange={(event) => {
               setStatus(event.target.value as FindingStatus | "all");
@@ -126,7 +126,7 @@ export function Findings({ repository }: { repository: string }) {
         <label>
           指派给{" "}
           <input
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={assignee}
             onChange={(event) => {
               setAssignee(event.target.value);
@@ -136,7 +136,7 @@ export function Findings({ repository }: { repository: string }) {
           />
         </label>
         <button
-          className="btn"
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
           onClick={() => {
             setStatus("all");
             setSeverity("all");
@@ -173,7 +173,7 @@ export function Findings({ repository }: { repository: string }) {
         >
           <Field label="批量设置状态">
             <select
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={bulkStatus}
               onChange={(event) =>
                 setBulkStatus(event.target.value as FindingStatus)
@@ -188,7 +188,7 @@ export function Findings({ repository }: { repository: string }) {
           </Field>
           <Field label="处置原因" required>
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={bulkReason}
               onChange={(event) => setBulkReason(event.target.value)}
               required
@@ -197,7 +197,7 @@ export function Findings({ repository }: { repository: string }) {
           </Field>
           <div className="wb-form-footer">
             <button
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               type="button"
               onClick={() =>
                 setSelection(new Set(filtered.map((finding) => finding.id)))
@@ -206,14 +206,14 @@ export function Findings({ repository }: { repository: string }) {
               选择筛选结果（{filtered.length}）
             </button>
             <button
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               type="button"
               onClick={() => setSelection(new Set())}
             >
               清空选择
             </button>
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               type="submit"
               disabled={mutation.busy || !selection.size}
             >
@@ -280,7 +280,7 @@ function FindingCard({
   const [reason, setReason] = useState("");
   const [assignee, setAssignee] = useState(finding.assignee);
   return (
-    <article className={`wb-record${selected ? " wb-record-selected" : ""}`}>
+    <article className={`wb-record ${selected ? " wb-record-selected" : ""}`}>
       <div className="wb-record-head">
         <div>
           <label className="wb-select-record">
@@ -300,9 +300,13 @@ function FindingCard({
             · {finding.ruleId}
           </p>
         </div>
-        <div className="actions">
+        <div className="flex flex-wrap items-center gap-2">
           <SeverityBadge severity={finding.severity} />
-          <span className="pill pill-dim">
+          <span
+            data-finding-status={finding.status}
+            title={finding.status}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-line bg-surface-2 text-muted"
+          >
             {FINDING_STATUS_LABEL[finding.status]}
           </span>
         </div>
@@ -319,9 +323,9 @@ function FindingCard({
         ]}
       />
       {finding.tags.length ? (
-        <div className="actions">
+        <div className="flex flex-wrap items-center gap-2">
           {finding.tags.map((tag) => (
-            <span key={tag} className="chip">
+            <span key={tag} className="inline-flex items-center rounded-md border border-line bg-surface-2 px-2 py-0.5 text-[11px] leading-4 text-muted data-[on=true]:border-info/25 data-[on=true]:bg-info/10 data-[on=true]:text-info">
               {tag}
             </span>
           ))}
@@ -372,7 +376,7 @@ function FindingCard({
         >
           <Field label="设置状态">
             <select
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={nextStatus}
               onChange={(event) =>
                 setNextStatus(event.target.value as FindingStatus)
@@ -387,7 +391,7 @@ function FindingCard({
           </Field>
           <Field label="指派给" help="留空表示清除当前指派。">
             <input
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={assignee}
               onChange={(event) => setAssignee(event.target.value)}
               maxLength={200}
@@ -395,7 +399,7 @@ function FindingCard({
           </Field>
           <Field label="原因" required wide>
             <textarea
-              className="input"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               rows={2}
@@ -405,7 +409,7 @@ function FindingCard({
           </Field>
           <div className="wb-form-footer">
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               type="submit"
               disabled={mutation.busy}
             >
@@ -507,7 +511,7 @@ function FindingForm({
     >
       <Field label="发现标题" required wide>
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           required
@@ -516,7 +520,7 @@ function FindingForm({
       </Field>
       <Field label="规则标识" required>
         <input
-          className="input wb-code"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
           value={ruleId}
           onChange={(event) => setRuleId(event.target.value)}
           required
@@ -525,7 +529,7 @@ function FindingForm({
       </Field>
       <Field label="文件路径" required>
         <input
-          className="input wb-code"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
           value={path}
           onChange={(event) => setPath(event.target.value)}
           required
@@ -535,7 +539,7 @@ function FindingForm({
       </Field>
       <Field label="起始行" required>
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           type="number"
           min={1}
           step={1}
@@ -546,7 +550,7 @@ function FindingForm({
       </Field>
       <Field label="结束行" help="留空表示仅起始行。">
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           type="number"
           min={1}
           step={1}
@@ -556,7 +560,7 @@ function FindingForm({
       </Field>
       <Field label="严重级别">
         <select
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={severity}
           onChange={(event) => setSeverity(event.target.value as Severity)}
         >
@@ -569,7 +573,7 @@ function FindingForm({
       </Field>
       <Field label="置信度" required>
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           type="number"
           min={0}
           max={1}
@@ -581,7 +585,7 @@ function FindingForm({
       </Field>
       <Field label="引用">
         <input
-          className="input wb-code"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
           value={reference}
           onChange={(event) => setReference(event.target.value)}
           maxLength={300}
@@ -589,14 +593,14 @@ function FindingForm({
       </Field>
       <Field label="标签" help="逗号分隔。">
         <input
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={tags}
           onChange={(event) => setTags(event.target.value)}
         />
       </Field>
       <Field label="问题说明" wide required>
         <textarea
-          className="input"
+          className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
           rows={4}
@@ -610,7 +614,7 @@ function FindingForm({
         </div>
       ) : null}
       <div className="wb-form-footer">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
+        <button type="submit" className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90" disabled={busy}>
           {busy ? "保存中…" : "录入发现"}
         </button>
       </div>

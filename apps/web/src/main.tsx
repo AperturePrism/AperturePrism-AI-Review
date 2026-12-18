@@ -4,7 +4,7 @@ import { App } from "./App";
 import { ToastProvider } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { initLocalApiBase, initNativePlatform, installApiBaseFetch } from "./lib/api-base";
-import "./index.css";
+import "./ui/styles.css";
 
 async function bootstrap(): Promise<void> {
   // APP 版先向 Rust 询问内嵌本地服务地址；失败不阻塞渲染。

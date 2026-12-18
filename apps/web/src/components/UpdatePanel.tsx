@@ -575,32 +575,32 @@ export function UpdatePanel() {
   };
 
   return (
-    <section className="panel">
-      <div className="panel-title">
+    <section className="rounded-xl border border-line bg-surface p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2><ArrowPathIcon size={14} /> 版本与更新</h2>
-        <span className="count mono">{runtimeVersion ?? "…"}</span>
+        <span className="text-xs tabular-nums text-faint font-mono">{runtimeVersion ?? "…"}</span>
       </div>
-      <p className="state" style={{ margin: 0 }}>
-        当前版本 <b className="mono">{runtimeVersion ?? "未知"}</b>
-        {authoritative ? <> · 最新 <b className="mono">{status?.latest.version}</b></> : null}
+      <p className="text-[13px] text-muted" style={{ margin: 0 }}>
+        当前版本 <b className="font-mono">{runtimeVersion ?? "未知"}</b>
+        {authoritative ? <> · 最新 <b className="font-mono">{status?.latest.version}</b></> : null}
       </p>
-      <p className="faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
-        <span className={`pill ${authoritative ? status?.updateAvailable ? "pill-warn" : "pill-ok" : "pill-warn"}`}>
+      <p className="text-faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
+        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${authoritative ? status?.updateAvailable ? "border-warn/25 bg-warn/10 text-warn" : "border-ok/25 bg-ok/10 text-ok" : "border-warn/25 bg-warn/10 text-warn"}`}>
           {authoritative ? status?.updateAvailable ? "发现新版本，可更新" : "已是最新版本" : "最新版本未知，镜像仓库不可用或元数据可能滞后，请稍后检查"}
         </span>
       </p>
       {inProgress ? (
-        <p className="faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
-          <span className="pill pill-warn">更新正在进行中，请勿重复操作</span>
+        <p className="text-faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-warn/25 bg-warn/10 text-warn">更新正在进行中，请勿重复操作</span>
         </p>
       ) : null}
-      <div className="filters" style={{ marginTop: 10 }}>
-        <button className="btn" onClick={() => void check()} disabled={checking || updating}>
+      <div className="flex flex-wrap items-center gap-2" style={{ marginTop: 10 }}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={() => void check()} disabled={checking || updating}>
           <RefreshIcon size={14} />
           {checking ? "检查中…" : phase === "timeout" ? "手动确认更新" : "检查更新"}
         </button>
         <button
-          className="btn btn-primary"
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
           onClick={() => void update()}
           disabled={updating || phase === "timeout" || checking || !progressReady || !authoritative || !status?.updateAvailable || inProgress}
           title={updating || inProgress || phase === "timeout" ? "已有更新等待运行版本确认，请勿重复操作" : !authoritative ? "最新版本尚未确认" : status && !status.updateAvailable ? "已是最新版本，无需更新" : undefined}
@@ -614,20 +614,20 @@ export function UpdatePanel() {
           role="switch"
           aria-checked={includePrerelease}
           aria-label="获取预发布版本"
-          className="switch"
+          className="group relative inline-flex h-5 w-9 items-center rounded-full border border-line-strong bg-surface-2 transition-colors data-[on=true]:border-accent/50 data-[on=true]:bg-accent/80 disabled:opacity-50"
           data-on={includePrerelease ? "true" : "false"}
           disabled={updating || inProgress}
           onClick={togglePrerelease}
         >
-          <span className="switch-knob" />
+          <span className="inline-block size-3.5 translate-x-0.5 rounded-full bg-white transition-transform group-data-[on=true]:translate-x-4" />
         </button>
         <span style={{ fontSize: 13 }}>获取预发布版本</span>
-        <span className="faint" style={{ fontSize: 12 }}>
+        <span className="text-faint" style={{ fontSize: 12 }}>
           {includePrerelease ? "已开启，检查 beta、rc 等版本" : "已关闭，仅检查正式版"}
         </span>
       </div>
       {message ? (
-        <p className="faint" role="status" style={{ margin: "8px 0 0", fontSize: 12 }}>{message}</p>
+        <p className="text-faint" role="status" style={{ margin: "8px 0 0", fontSize: 12 }}>{message}</p>
       ) : null}
       <ReleasePicker
         current={runtimeVersion}
@@ -641,16 +641,16 @@ export function UpdatePanel() {
             <div className="update-progress">
               <div className="update-progress-fill" style={{ width: `${progressPct}%` }} />
             </div>
-            <p className="faint" style={{ margin: "8px 0 0", fontSize: 12 }}>
+            <p className="text-faint" style={{ margin: "8px 0 0", fontSize: 12 }}>
               {stage >= 0 ? `第 ${currentStageIdx + 1}/${STAGES.length} 步：${stageLabel || (STAGE_LABELS[STAGES[currentStageIdx] ?? ""] ?? "")}` : "准备更新…"}
             </p>
           </> : null}
           {logs.length > 0 ? (
             <details className="update-logs" open={logsOpen} onToggle={(e) => setLogsOpen(e.currentTarget.open)}>
-              <summary className="faint" style={{ fontSize: 12, cursor: "pointer" }}>
+              <summary className="text-faint" style={{ fontSize: 12, cursor: "pointer" }}>
                 {logsOpen ? "收起详细日志" : `查看详细日志（${logs.length} 行）`}
               </summary>
-              <pre className="jsonbox" style={{ maxHeight: 220, marginTop: 8 }}>
+              <pre className="rounded-lg border border-line bg-surface-2" style={{ maxHeight: 220, marginTop: 8 }}>
                 {logs.map((line) => `[${line.level}] ${line.message}`).join("\n")}
               </pre>
             </details>
@@ -660,13 +660,13 @@ export function UpdatePanel() {
       {latestNeedsDecision ? (
         <div className="section" role="alert" data-testid="update-needs-decision">
           <h4>上次更新没有完成，服务可能停在半更新状态</h4>
-          <p className="faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
+          <p className="text-faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
             {HISTORY_REASON_LABELS[latestNeedsDecision.reason ?? ""] ?? latestNeedsDecision.reason}。
             数据库没有被改动，更新期间写入的数据都还在。确认要回到更新前的状态时，可以恢复备份，这会丢失备份之后的新数据。
           </p>
-          <div className="filters" style={{ marginTop: 8 }}>
+          <div className="flex flex-wrap items-center gap-2" style={{ marginTop: 8 }}>
             <button
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               data-testid="needs-decision-restore"
               onClick={() => setPendingMode("restore")}
               disabled={!canRestore}
@@ -680,23 +680,23 @@ export function UpdatePanel() {
       {progressReady ? (
         <div className="section">
           <h4>回滚 / 切换旧版本</h4>
-          <p className="faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
-            回滚目标 <b className="mono">{previousVersion ?? "未知（暂无更新历史）"}</b>
+          <p className="text-faint" style={{ margin: "6px 0 0", fontSize: 12 }}>
+            回滚目标 <b className="font-mono">{previousVersion ?? "未知（暂无更新历史）"}</b>
             {rollbackPlan?.schemaVersion ? (
-              <> · 当前 schema <span className="mono">{rollbackPlan.schemaVersion}</span></>
+              <> · 当前 schema <span className="font-mono">{rollbackPlan.schemaVersion}</span></>
             ) : null}
             {rollbackPlan?.backupFile ? (
-              <> · 可用备份 <span className="mono">{rollbackPlan.backupFile}</span></>
+              <> · 可用备份 <span className="font-mono">{rollbackPlan.backupFile}</span></>
             ) : null}
           </p>
           {rollbackPlanError ? (
-            <p className="faint" role="status" style={{ margin: "6px 0 0", fontSize: 12 }}>
+            <p className="text-faint" role="status" style={{ margin: "6px 0 0", fontSize: 12 }}>
               回滚检查失败：{rollbackPlanError}
             </p>
           ) : null}
-          <div className="filters" style={{ marginTop: 10 }}>
+          <div className="flex flex-wrap items-center gap-2" style={{ marginTop: 10 }}>
             <button
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               data-testid="rollback-compatible"
               onClick={() => setPendingMode("compatible")}
               disabled={!canRollbackCompatible}
@@ -709,7 +709,7 @@ export function UpdatePanel() {
               兼容回滚（保留新数据）
             </button>
             <button
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               data-testid="rollback-restore"
               onClick={() => setPendingMode("restore")}
               disabled={!canRestore}
@@ -724,7 +724,7 @@ export function UpdatePanel() {
             </button>
           </div>
           {compatiblePlan && !compatiblePlan.allowed ? (
-            <p role="note" data-testid="rollback-compatible-reason" className="faint" style={{ margin: "8px 0 0", fontSize: 12, color: "var(--danger, #d9534f)" }}>
+            <p role="note" data-testid="rollback-compatible-reason" className="text-faint" style={{ margin: "8px 0 0", fontSize: 12, color: "var(--danger, #d9534f)" }}>
               兼容回滚已禁用：{planReason(compatiblePlan)}
               {compatiblePlan.blockingMigrations.length > 0
                 ? `（缺少迁移：${compatiblePlan.blockingMigrations.join(", ")}）`
@@ -732,12 +732,12 @@ export function UpdatePanel() {
             </p>
           ) : null}
           {compatiblePlan?.allowed ? (
-            <p className="faint" style={{ margin: "8px 0 0", fontSize: 12 }}>
+            <p className="text-faint" style={{ margin: "8px 0 0", fontSize: 12 }}>
               直接切回旧版本只切换镜像，数据库保留；更新后写入的新数据不会丢失。
             </p>
           ) : null}
           {restorePlan && !restorePlan.allowed ? (
-            <p data-testid="rollback-restore-reason" className="faint" style={{ margin: "4px 0 0", fontSize: 12 }}>
+            <p data-testid="rollback-restore-reason" className="text-faint" style={{ margin: "4px 0 0", fontSize: 12 }}>
               恢复备份已禁用：{planReason(restorePlan)}
             </p>
           ) : null}
@@ -748,27 +748,27 @@ export function UpdatePanel() {
                   ? `恢复备份会用 ${rollbackPlan?.backupFile ?? "上次更新前的备份"} 覆盖当前数据库：备份之后新增或修改的数据会全部丢失。`
                   : `将把镜像切回 ${previousVersion ?? "旧版本"}，数据库保持不变（新数据不丢）。`}
               </p>
-              <div className="filters" style={{ marginTop: 8 }}>
+              <div className="flex flex-wrap items-center gap-2" style={{ marginTop: 8 }}>
                 <button
-                  className="btn btn-primary"
+                  className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
                   data-testid="rollback-confirm"
                   onClick={() => void rollback(pendingMode)}
                 >
                   {pendingMode === "restore" ? "确认恢复备份（会丢新数据）" : "确认兼容回滚"}
                 </button>
-                <button className="btn" data-testid="rollback-cancel" onClick={() => setPendingMode(null)}>
+                <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" data-testid="rollback-cancel" onClick={() => setPendingMode(null)}>
                   取消
                 </button>
               </div>
             </div>
           ) : null}
           {rollbackRunning ? (
-            <p className="faint" role="status" style={{ margin: "8px 0 0", fontSize: 12 }}>
+            <p className="text-faint" role="status" style={{ margin: "8px 0 0", fontSize: 12 }}>
               回滚执行中… {stageLabel}
             </p>
           ) : null}
           {rollbackNotice ? (
-            <p className="faint" role="status" style={{ margin: "8px 0 0", fontSize: 12 }}>
+            <p className="text-faint" role="status" style={{ margin: "8px 0 0", fontSize: 12 }}>
               {rollbackNotice}
             </p>
           ) : null}
@@ -790,12 +790,12 @@ export function UpdatePanel() {
                   : null;
               return (
                 <li key={entryKey(entry)}>
-                  {rollbackLabel ? <span className="pill pill-warn">{rollbackLabel}</span> : null}
-                  <span className={`pill ${active || (!entry.status && entry.ok) ? "pill-warn" : entry.status === "success" ? "pill-ok" : "pill-err"}`}>{label}</span>
-                  <span className="mono">{entry.from} → {entry.to}</span>
-                  <span className="faint mono">{fmtTime(entry.at)}</span>
-                  {entry.backupFile ? <span className="faint mono">{entry.backupFile}</span> : null}
-                  {entry.reason ? <span className="faint">（{HISTORY_REASON_LABELS[entry.reason] ?? entry.reason}）</span> : null}
+                  {rollbackLabel ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-warn/25 bg-warn/10 text-warn">{rollbackLabel}</span> : null}
+                  <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium ${active || (!entry.status && entry.ok) ? "border-warn/25 bg-warn/10 text-warn" : entry.status === "success" ? "border-ok/25 bg-ok/10 text-ok" : "border-err/25 bg-err/10 text-err"}`}>{label}</span>
+                  <span className="font-mono">{entry.from} → {entry.to}</span>
+                  <span className="text-faint font-mono">{fmtTime(entry.at)}</span>
+                  {entry.backupFile ? <span className="text-faint font-mono">{entry.backupFile}</span> : null}
+                  {entry.reason ? <span className="text-faint">（{HISTORY_REASON_LABELS[entry.reason] ?? entry.reason}）</span> : null}
                 </li>
               );
             })}

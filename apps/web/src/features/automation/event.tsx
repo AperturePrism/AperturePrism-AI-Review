@@ -35,7 +35,7 @@ export function AutomationEvents(context: AutomationPageContext) {
       title="审查事件记录"
       description="相同事件 ID 和内容只派发一次；同一 ID 的内容变化会被拒绝，避免重复执行。"
       actions={
-        <button className="btn" disabled={list.loading} onClick={list.refresh}>
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" disabled={list.loading} onClick={list.refresh}>
           刷新事件
         </button>
       }
@@ -47,7 +47,7 @@ export function AutomationEvents(context: AutomationPageContext) {
           </p>
           <Field label="派发事件 JSON">
             <textarea
-              className="input wb-code"
+              className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
               rows={8}
               value={content}
               onChange={(event) => {
@@ -58,7 +58,7 @@ export function AutomationEvents(context: AutomationPageContext) {
             />
           </Field>
           <button
-            className="btn"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
             type="button"
             disabled={mutation.busy}
             onClick={() => {
@@ -138,7 +138,7 @@ export function AutomationEvents(context: AutomationPageContext) {
                 <h3>{stored.event.type}</h3>
                 <p>{stored.id}</p>
               </div>
-              <span className="chip">{stored.runIds.length} 次运行</span>
+              <span className="inline-flex items-center rounded-md border border-line bg-surface-2 px-2 py-0.5 text-[11px] leading-4 text-muted data-[on=true]:border-info/25 data-[on=true]:bg-info/10 data-[on=true]:text-info">{stored.runIds.length} 次运行</span>
             </div>
             <DefinitionList
               values={[

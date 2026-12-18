@@ -59,7 +59,7 @@ export function Intake({ repository }: { repository: string }) {
       >
         <Field label="导入格式">
           <select
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             value={format}
             onChange={(event) => {
               setFormat(event.target.value as "sarif" | "json");
@@ -75,7 +75,7 @@ export function Intake({ repository }: { repository: string }) {
           help="为本次导入统一指定提交、分支或标签；留空保留报告中的引用。"
         >
           <input
-            className="input wb-code"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
             value={reference}
             onChange={(event) => {
               setReference(event.target.value);
@@ -91,7 +91,7 @@ export function Intake({ repository }: { repository: string }) {
           help="JSON 格式接受对象数组，或包含 findings 数组的对象。"
         >
           <textarea
-            className="input wb-code"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15 wb-code"
             rows={10}
             value={content}
             onChange={(event) => {
@@ -125,7 +125,7 @@ export function Intake({ repository }: { repository: string }) {
         </label>
         <div className="wb-form-footer">
           <button
-            className="btn btn-primary"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
             type="submit"
             disabled={mutation.busy}
           >
@@ -193,7 +193,7 @@ export function Intake({ repository }: { repository: string }) {
           </label>
           <div className="wb-form-footer">
             <button
-              className="btn btn-primary"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
               type="button"
               disabled={mutation.busy || !confirmed || !preview.findings.length}
               onClick={() =>

@@ -27,7 +27,7 @@ export const SEVERITY_LABELS: Record<Severity, string> = {
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
   return (
-    <span className={`pill wb-severity-${severity}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium wb-severity- ${severity}`}>
       {SEVERITY_LABELS[severity]}
     </span>
   );
@@ -40,15 +40,15 @@ export function WorkbenchSection(props: {
   actions?: ReactNode;
 }) {
   return (
-    <section className="panel wb-section">
-      <div className="panel-title">
+    <section className="rounded-xl border border-line bg-surface p-4 wb-section">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2>{props.title}</h2>
           {props.description ? (
             <p className="wb-help">{props.description}</p>
           ) : null}
         </div>
-        <div className="actions">{props.actions}</div>
+        <div className="flex flex-wrap items-center gap-2">{props.actions}</div>
       </div>
       {props.children}
     </section>
@@ -63,7 +63,7 @@ export function Field(props: {
   wide?: boolean;
 }) {
   return (
-    <label className={`wb-field${props.wide ? " wb-field-wide" : ""}`}>
+    <label className={`wb-field ${props.wide ? " wb-field-wide" : ""}`}>
       <span>
         {props.label}
         {props.required ? <span aria-hidden="true"> *</span> : null}
@@ -152,7 +152,7 @@ export function CollectionState(props: {
             已加载 {props.items?.length ?? props.count} / {props.total} 条
           </span>
           <button
-            className="btn"
+            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
             type="button"
             disabled={props.loadingMore}
             onClick={props.loadMore}
@@ -194,7 +194,7 @@ export function PagedList<T>(props: {
           <span className="sr-only">搜索{props.label}</span>
           <input
             id={id}
-            className="input"
+            className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -218,7 +218,7 @@ export function PagedList<T>(props: {
       <div className="wb-pagination" aria-label={`${props.label}分页`}>
         <button
           type="button"
-          className="btn"
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
           disabled={current === 0}
           onClick={() => setPage(current - 1)}
         >
@@ -229,7 +229,7 @@ export function PagedList<T>(props: {
         </span>
         <button
           type="button"
-          className="btn"
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
           disabled={current + 1 >= pages}
           onClick={() => setPage(current + 1)}
         >
@@ -269,7 +269,7 @@ export function ConfirmAction(props: {
       <button
         ref={trigger}
         type="button"
-        className={`btn${props.dangerous ? " btn-danger" : ""}`}
+        className={`inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong ${props.dangerous ? " border-err/30 bg-err/10 text-err hover:bg-err/15" : ""}`}
         disabled={props.disabled}
         onClick={() => setOpen(true)}
       >
@@ -283,11 +283,11 @@ export function ConfirmAction(props: {
           aria-labelledby={id}
         >
           <p id={id}>{props.message}</p>
-          <div className="actions">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               ref={cancel}
               type="button"
-              className="btn"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong"
               onClick={() => {
                 setOpen(false);
                 trigger.current?.focus();
@@ -297,7 +297,7 @@ export function ConfirmAction(props: {
             </button>
             <button
               type="button"
-              className={`btn${props.dangerous ? " btn-danger" : " btn-primary"}`}
+              className={`inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong ${props.dangerous ? " border-err/30 bg-err/10 text-err hover:bg-err/15" : " border-transparent bg-accent text-accent-fg hover:bg-accent/90"}`}
               onClick={() => {
                 setOpen(false);
                 props.onConfirm();
