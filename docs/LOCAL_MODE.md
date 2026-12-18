@@ -217,10 +217,15 @@ APP 启动时、**在「服务器地址」页与登录页之前**先读一次发
 - 清单地址默认是 `https://github.com/AperturePrism/AperturePrism-AI-Review/releases/latest/download/latest.json`，可用环境变量 `AP_UPDATE_MANIFEST_URL` 指向自己的清单（开发/测试用）。
 - 清单由 CI 在推送 `app-v*` 标签时生成：`{ version, commit, channel, url, name, size, sha256 }`，和 APK 一起上传到同一个 Release；`releases/latest` 只解析**正式发布**的版本，草稿/预发布不会推给用户。
 - APP 只接受 `channel: "stable"`、HTTPS 的 GitHub 下载地址和带 64 位十六进制 `sha256` 的清单；任何一项不符合都当作「没有可用更新」，不会因此卡住启动。
-- 检查由内嵌本地服务代理（WebView 直连 GitHub 会被跨域拦住）；下载到数据目录 `updates/` 后先校验大小与 `sha256`，再停掉内嵌 Node、拉起系统安装界面，重新打开 APP 时本地服务会自动重启。
+- 检查由内嵌本地服务代理（WebView 直连 GitHub 会被跨域拦住）；下载到数据目录 `updates/` 后先校验大小与 `sha256`，再停掉内嵌 Node、拉起系统安装界面，重新打开 APP 时本地服务会自动重启；用户取消安装后回到前台时也会自动重启本地服务（`RunEvent::Resumed` 兜底），不必彻底退出。
 - 网络不可达、清单不存在、检查超时（12 秒）或用户点「跳过检查」都直接进入应用；安装失败时留在提示页，可以重试或跳过。
 - 「跳过此版本」只跳过这一个版本（记录在 localStorage），之后发新版本仍会提示；重新安装/清除数据后恢复提示。
 - 只覆盖安装签名一致的 APK：签名不一致时仍会提示先导出备份、卸载再装（与上一节的限制相同）。
+- 清单里的 `size` 可以缺省：缺省时下载上限退回 300MB，`sha256` 始终严格校验（与「应用更新」页的下载语义略有差异，但不影响安全性）。
+- 发版要求（否则启动自更新不会生效）：
+  - 打 `app-v*` 标签前必须把 `apps/web/package.json`、`apps/web/src-tauri/tauri.conf.json`、`apps/web/src-tauri/Cargo.toml` 的版本一起 bump；CI 会校验 tag 与这三处一致，不一致直接失败（否则用户装完新包还会被提示升级到自己）。
+  - Release 必须发布为**非 prerelease**（草稿或勾了 pre-release 的版本不会成为 `releases/latest`，清单取不到就按「没有更新」静默跳过）。若坚持用预发布 tag，需要把清单地址换成固定入口（例如默认分支上的 `latest.json`）。
+  - 仓库必须是 public：私有仓库下 `releases/latest/download/...` 与 APK 地址都需要 GitHub 凭证，本地服务目前没有 token 通道，会静默拿不到清单。
 
 ### 回退到旧版本（Android）
 

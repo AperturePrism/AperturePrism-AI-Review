@@ -143,12 +143,28 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
-    app.run(|app_handle, event| {
+    app.run(|app_handle, event| match event {
         // 退出时 kill + wait 内嵌 Node，避免僵尸进程。
-        if let tauri::RunEvent::Exit = event {
+        tauri::RunEvent::Exit => {
             app_handle
                 .state::<local_server::LocalServerState>()
                 .stop();
         }
+        // 回到前台时兜底自愈：覆盖安装前会先停掉内嵌 Node，用户取消安装后
+        // 进程还活着但本地服务已经停了，这里重新拉起，不必彻底退出重开 APP。
+        tauri::RunEvent::Resumed => {
+            let state = app_handle.state::<local_server::LocalServerState>();
+            if state.port().is_some() {
+                return;
+            }
+            match local_server::start(&app_handle) {
+                Ok(Some(port)) => {
+                    eprintln!("[aprism] local backend resumed on 127.0.0.1:{port}")
+                }
+                Ok(None) => {}
+                Err(error) => eprintln!("[aprism] local backend resume failed: {error}"),
+            }
+        }
+        _ => {}
     });
 }

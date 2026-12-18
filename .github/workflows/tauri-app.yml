@@ -35,6 +35,12 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
 
+      # 启动自更新比较的是 APP 内嵌版本号（apps/web/package.json）。tag 与版本不一致
+      # 会产出「装完新包还提示升级到自己」的安装包，这里直接失败。
+      - name: Verify release tag matches app version
+        if: github.ref_type == 'tag'
+        run: node scripts/check-release-version.mjs "${{ github.ref_name }}"
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: swatinem/rust-cache@v2
@@ -99,6 +105,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
+
+      - name: Verify release tag matches app version
+        if: github.ref_type == 'tag'
+        run: node scripts/check-release-version.mjs "${{ github.ref_name }}"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
