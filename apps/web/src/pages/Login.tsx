@@ -117,7 +117,7 @@ export function Login(props: { onAuthenticated: (token: string) => void }) {
   };
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-bg px-4 py-10 font-sans text-text antialiased">
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-bg px-4 pt-[calc(2.5rem+env(safe-area-inset-top,0px))] pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] font-sans text-text antialiased">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -136,7 +136,7 @@ export function Login(props: { onAuthenticated: (token: string) => void }) {
       <Button
         variant="ghost"
         size="sm"
-        className="absolute top-4 right-4"
+        className="absolute top-[calc(1rem+env(safe-area-inset-top,0px))] right-[calc(1rem+env(safe-area-inset-right,0px))]"
         onClick={toggle}
         aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
         title={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}

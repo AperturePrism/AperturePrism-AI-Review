@@ -154,7 +154,7 @@ export function Trends({ repository }: { repository: string }) {
               </dl>
 
               <section>
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <div className="flex items-center gap-2 text-[13px] font-medium text-text">
                     <BarChart3 className="size-4 text-accent" aria-hidden="true" />
                     每日趋势

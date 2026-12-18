@@ -224,7 +224,7 @@ function AuthedConsole(props: { onLogout: () => void }) {
     <div className="min-h-dvh bg-bg font-sans text-text antialiased">
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 w-60 flex-col border-r border-line bg-surface shadow-[var(--rd-elev)] lg:flex lg:shadow-none",
+          "fixed inset-y-0 left-0 z-40 w-60 flex-col border-r border-line bg-surface pt-safe shadow-[var(--rd-elev)] lg:flex lg:shadow-none",
           drawerOpen ? "flex" : "hidden",
         )}
         aria-label="侧边栏"
@@ -335,7 +335,8 @@ function AuthedConsole(props: { onLogout: () => void }) {
       ) : null}
 
       <div className="flex min-h-dvh flex-col lg:pl-60">
-        <header className="sticky top-0 z-20 flex h-13 items-center gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur-md sm:px-6">
+        <header className="sticky top-0 z-20 border-b border-line bg-bg/80 pt-safe backdrop-blur-md">
+          <div className="flex h-13 items-center gap-3 px-4 sm:px-6">
           <button
             type="button"
             className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text lg:hidden"
@@ -354,8 +355,9 @@ function AuthedConsole(props: { onLogout: () => void }) {
           </div>
           <div className="ml-auto flex items-center gap-2">
             <span
+              title={STATUS_TEXT[sse.status] ?? sse.status}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium whitespace-nowrap",
                 STATUS_TONE[sse.status] ?? STATUS_TONE.connecting,
               )}
             >
@@ -394,10 +396,11 @@ function AuthedConsole(props: { onLogout: () => void }) {
               )}
             </button>
           </div>
+          </div>
         </header>
         <main
           id="main"
-          className="rd-scroll mx-auto w-full max-w-[1440px] flex-1 px-4 pt-5 pb-28 sm:px-6 lg:pb-10"
+          className="rd-scroll mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-28 sm:px-6 sm:pt-5 lg:pb-10"
         >
           {page}
         </main>
@@ -405,7 +408,7 @@ function AuthedConsole(props: { onLogout: () => void }) {
 
       {/* 移动端底部主导航：4 个高频入口 + 「更多」打开侧栏抽屉。 */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/95 pb-safe backdrop-blur-md lg:hidden"
         aria-label="底部导航"
       >
         {mobileTabs.map((item) => {

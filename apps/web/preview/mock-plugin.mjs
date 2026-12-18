@@ -272,6 +272,37 @@ export function previewMockPlugin() {
           });
         }
 
+        if (path === "/repositories/sync" && method === "POST") {
+          return sendJson(res, 200, { synced: 3, installations: 1, errors: 0, scanned: true });
+        }
+
+        if (path === "/repositories/issues" && method === "GET") {
+          return sendJson(res, 200, {
+            items: [
+              { number: 203, title: "fix(desktop): 内嵌 Node 启动注入 LD_LIBRARY_PATH 与诊断信息", state: "open", type: "pr" },
+              { number: 42, title: "示例 Issue：审查队列偶发重复入队", state: "open", type: "issue" },
+            ],
+          });
+        }
+
+        if (/^\/repositories\/[^/]+\/settings$/.test(path) && method === "GET") {
+          return sendJson(res, 200, {
+            items: [
+              { key: "review.autoReview", label: "自动审查", kind: "boolean", value: "true", overridden: false, globalValue: "true", defaultValue: "false", hint: "收到 Webhook 后自动创建审查任务。" },
+              { key: "review.commentLanguage", label: "评论语言", kind: "enum", value: "zh", overridden: false, globalValue: "zh", defaultValue: "zh", options: ["zh", "en"], hint: "发布到 GitHub 的评论语言。" },
+              { key: "review.maxFiles", label: "单次最大文件数", kind: "string", value: "", overridden: false, globalValue: "30", defaultValue: "20", hint: "超过后仅做摘要审查。" },
+            ],
+          });
+        }
+
+        if (/^\/repositories\/[^/]+\/settings$/.test(path) && method === "PUT") {
+          return sendJson(res, 200, { status: "ok" });
+        }
+
+        if (path === "/tasks/manual" && method === "POST") {
+          return sendJson(res, 200, { outcome: "created", taskId: "task-preview-1", taskStatus: "queued" });
+        }
+
         if (path === "/api/workbench/summary") {
           return sendJson(res, 200, WORKBENCH_SUMMARY);
         }

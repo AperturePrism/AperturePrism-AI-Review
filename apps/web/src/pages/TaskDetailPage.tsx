@@ -219,7 +219,7 @@ export function TaskDetailPage({ id }: { id: string }) {
               </span>
               <StatusPill status={detail.status} />
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
               <MonoTag>{detail.policyVersion}</MonoTag>
               <span className="text-faint">·</span>
               <span>{timeAgo(detail.updatedAt)}</span>
@@ -326,11 +326,11 @@ export function TaskDetailPage({ id }: { id: string }) {
                 return (
                   <li
                     key={index}
-                    className="relative pb-4 pl-6 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:top-5 [&:not(:last-child)]:before:bottom-0 [&:not(:last-child)]:before:left-[9px] [&:not(:last-child)]:before:w-px [&:not(:last-child)]:before:bg-line"
+                    className="relative pb-4 pl-7 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:top-5 [&:not(:last-child)]:before:bottom-0 [&:not(:last-child)]:before:left-[9.5px] [&:not(:last-child)]:before:w-px [&:not(:last-child)]:before:bg-line"
                   >
                     <span
                       className={cn(
-                        "absolute top-0 left-0 flex size-[19px] items-center justify-center rounded-full border",
+                        "absolute top-0 left-0 flex size-5 items-center justify-center rounded-full border",
                         EVENT_DOT[meta.tone] ?? EVENT_DOT.neutral,
                       )}
                     >

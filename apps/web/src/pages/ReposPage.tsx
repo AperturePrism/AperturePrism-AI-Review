@@ -6,6 +6,14 @@ export const consolePages: ConsolePage[] = [{ path: "/repos", label: "已安装�
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  ArrowRight,
+  ArrowUpDown,
+  FolderGit2,
+  RefreshCw,
+  Settings2,
+  Sparkles,
+} from "lucide-react";
+import {
   bumpCache,
   fetchRepositories,
   fetchRepositorySettings,
@@ -17,14 +25,19 @@ import {
   type RepositorySettingItem,
   type RepoSubjectItem,
 } from "../lib/api";
-import { ArrowPathIcon, FolderIcon, GearIcon, RefreshIcon } from "../components/icons";
-import { Empty, ErrorPanel, LoadingRows } from "../components/ui";
 import { explainError, explainUnknown } from "../lib/errors";
 import { enumOptionLabel } from "../lib/labels";
 import { useToast } from "../components/Toast";
 import { navigate } from "../hooks/useHash";
 import { AUTO_MERGE_SETTING_KEYS, AutoMergePanel } from "../components/AutoMergePanel";
 import { ManualReviewBatch } from "../components/ManualReviewBatch";
+import { PageHeader } from "../ui/page-header";
+import { Button, buttonVariants } from "../ui/button";
+import { Badge, MonoTag } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
+import { Input, Select } from "../ui/input";
+import { Empty, ErrorPanel, LoadingRows } from "../ui/states";
+import { cn } from "../ui/cn";
 
 /**
  * 未覆盖时的实际生效值：仓库覆盖 → 全局 → 应用默认。
@@ -38,10 +51,7 @@ function effectiveBool(item: RepositorySettingItem): boolean {
   return source === "true";
 }
 
-/**
- * 单个仓库的设置面板。默认折叠：大多数仓库跟随全局，展开才拉取覆盖值，避免为
- * 每个卡片都发一次请求。
- */
+/** 单个仓库的设置面板。默认折叠：大多数仓库跟随全局，展开才拉取覆盖值，避免为每个卡片都发一次请求。 */
 function RepoSettings({ repo }: { repo: Repository }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -94,145 +104,162 @@ function RepoSettings({ repo }: { repo: Repository }) {
 
   if (!open) {
     return (
-      <button
-        className="btn"
-        style={{ marginTop: 10, fontSize: 12 }}
-        onClick={() => setOpen(true)}
-      >
-        <GearIcon size={14} />
+      <Button size="sm" className="mt-3 w-full justify-start" onClick={() => setOpen(true)}>
+        <Settings2 className="size-3.5" aria-hidden="true" />
         分析设置
-      </button>
+      </Button>
     );
   }
 
   return (
-    <div style={{ marginTop: 10 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-        <span style={{ fontWeight: 700, fontSize: 12 }}>分析设置</span>
-        <button className="btn" style={{ fontSize: 12 }} onClick={() => setOpen(false)}>
+    <div className="mt-3 rounded-lg border border-line bg-surface-2/40 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-text">分析设置</span>
+        <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
           收起
-        </button>
+        </Button>
       </div>
       {error ? (
         <ErrorPanel error={error} onRetry={load} />
       ) : loading || items === null ? (
-        <LoadingRows />
+        <LoadingRows rows={3} />
       ) : (
-        <div className="stack" style={{ gap: 10 }}>
-          {items.filter((item) => !AUTO_MERGE_SETTING_KEYS.has(item.key)).map((item) => {
-            const busy = busyKey === item.key;
-            const on = effectiveBool(item);
-            return (
-              <div
-                key={item.key}
-                style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <span style={{ fontSize: 12, fontWeight: 600 }}>{item.label}</span>
-                  {item.overridden ? (
-                    <span className="pill pill-info">本仓库覆盖</span>
-                  ) : (
-                    <span className="pill pill-dim">跟随全局</span>
+        <div className="flex flex-col">
+          {items
+            .filter((item) => !AUTO_MERGE_SETTING_KEYS.has(item.key))
+            .map((item, index) => {
+              const busy = busyKey === item.key;
+              const on = effectiveBool(item);
+              return (
+                <div
+                  key={item.key}
+                  className={cn(
+                    "flex flex-col gap-2 py-2.5",
+                    index > 0 && "border-t border-line",
                   )}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-medium text-text">{item.label}</span>
+                    {item.overridden ? (
+                      <Badge tone="info">本仓库覆盖</Badge>
+                    ) : (
+                      <Badge tone="neutral">跟随全局</Badge>
+                    )}
+                  </div>
+                  {item.kind === "boolean" ? (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={on}
+                        aria-label={item.label}
+                        disabled={busy}
+                        onClick={() => void save(item.key, on ? "false" : "true")}
+                        className={cn(
+                          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent/45 disabled:opacity-50",
+                          on
+                            ? "border-accent/50 bg-accent/80"
+                            : "border-line-strong bg-surface-2",
+                        )}
+                        data-on={on ? "true" : "false"}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "pointer-events-none block size-3.5 rounded-full bg-white shadow-sm transition-transform",
+                            on ? "translate-x-[18px]" : "translate-x-[2px]",
+                          )}
+                        />
+                      </button>
+                      <span className="text-xs text-faint">
+                        {busy ? "保存中…" : on ? "已开启" : "已关闭"}
+                      </span>
+                      {item.overridden ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void save(item.key, null)}
+                        >
+                          跟随全局
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : item.kind === "enum" ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select
+                        className="min-w-0 flex-[0_1_160px]"
+                        value={
+                          item.overridden
+                            ? item.value
+                            : item.globalValue || item.defaultValue || ""
+                        }
+                        disabled={busy}
+                        onChange={(event) => void save(item.key, event.target.value)}
+                      >
+                        {(item.options ?? []).map((option) => (
+                          <option key={option} value={option}>
+                            {enumOptionLabel(item.key, option)}
+                          </option>
+                        ))}
+                      </Select>
+                      {item.overridden ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void save(item.key, null)}
+                        >
+                          跟随全局
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input
+                        className="min-w-0 flex-[1_1_160px]"
+                        placeholder={
+                          item.overridden
+                            ? item.value
+                            : item.globalValue
+                              ? `跟随全局：${item.globalValue}`
+                              : "跟随全局（未设置）"
+                        }
+                        value={drafts[item.key] ?? ""}
+                        onChange={(event) =>
+                          setDrafts((prev) => ({
+                            ...prev,
+                            [item.key]: event.target.value,
+                          }))
+                        }
+                        data-lpignore="true"
+                      />
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void save(item.key, (drafts[item.key] ?? "").trim())
+                        }
+                      >
+                        {busy ? "保存中…" : "保存"}
+                      </Button>
+                      {item.overridden ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void save(item.key, null)}
+                        >
+                          跟随全局
+                        </Button>
+                      ) : null}
+                    </div>
+                  )}
+                  <p className="text-[11px] leading-relaxed text-faint">{item.hint}</p>
                 </div>
-                {item.kind === "boolean" ? (
-                  <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={on}
-                      aria-label={item.label}
-                      className="switch"
-                      data-on={on ? "true" : "false"}
-                      disabled={busy}
-                      onClick={() => void save(item.key, on ? "false" : "true")}
-                    >
-                      <span className="switch-knob" />
-                    </button>
-                    <span className="faint" style={{ fontSize: 12 }}>
-                      {busy ? "保存中…" : on ? "已开启" : "已关闭"}
-                    </span>
-                    {item.overridden ? (
-                      <button
-                        className="btn"
-                        style={{ fontSize: 12 }}
-                        disabled={busy}
-                        onClick={() => void save(item.key, null)}
-                      >
-                        跟随全局
-                      </button>
-                    ) : null}
-                  </div>
-                ) : item.kind === "enum" ? (
-                  <div style={{ marginTop: 6, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <select
-                      className="input"
-                      style={{ flex: "0 1 160px", fontSize: 12 }}
-                      value={item.overridden ? item.value : (item.globalValue || item.defaultValue || "")}
-                      disabled={busy}
-                      onChange={(event) => void save(item.key, event.target.value)}
-                    >
-                      {(item.options ?? []).map((option) => (
-                        <option key={option} value={option}>
-                          {enumOptionLabel(item.key, option)}
-                        </option>
-                      ))}
-                    </select>
-                    {item.overridden ? (
-                      <button
-                        className="btn"
-                        style={{ fontSize: 12 }}
-                        disabled={busy}
-                        onClick={() => void save(item.key, null)}
-                      >
-                        跟随全局
-                      </button>
-                    ) : null}
-                  </div>
-                ) : (
-                  <div style={{ marginTop: 6, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <input
-                      className="input"
-                      style={{ flex: "1 1 160px", fontSize: 12 }}
-                      placeholder={
-                        item.overridden
-                          ? item.value
-                          : item.globalValue
-                            ? `跟随全局：${item.globalValue}`
-                            : "跟随全局（未设置）"
-                      }
-                      value={drafts[item.key] ?? ""}
-                      onChange={(event) =>
-                        setDrafts((prev) => ({ ...prev, [item.key]: event.target.value }))
-                      }
-                      data-lpignore="true"
-                    />
-                    <button
-                      className="btn btn-primary"
-                      style={{ fontSize: 12 }}
-                      disabled={busy}
-                      onClick={() => void save(item.key, (drafts[item.key] ?? "").trim())}
-                    >
-                      {busy ? "保存中…" : "保存"}
-                    </button>
-                    {item.overridden ? (
-                      <button
-                        className="btn"
-                        style={{ fontSize: 12 }}
-                        disabled={busy}
-                        onClick={() => void save(item.key, null)}
-                      >
-                        跟随全局
-                      </button>
-                    ) : null}
-                  </div>
-                )}
-                <p className="faint" style={{ margin: "6px 0 0", fontSize: 11 }}>
-                  {item.hint}
-                </p>
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
       )}
     </div>
@@ -257,7 +284,9 @@ export function ReposPage() {
   const [syncBusy, setSyncBusy] = useState(false);
   const [autoMergeRepository, setAutoMergeRepository] = useState<string | null>(null);
   const toast = useToast();
-  const selectedAutoMergeRepository = repos?.find((repo) => repo.id === autoMergeRepository);
+  const selectedAutoMergeRepository = repos?.find(
+    (repo) => repo.id === autoMergeRepository,
+  );
 
   const sync = async () => {
     setSyncBusy(true);
@@ -372,124 +401,165 @@ export function ReposPage() {
   };
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">已安装仓库</h1>
-          <p className="page-desc">GitHub App 授权仓库及其分析任务 / 结果统计</p>
-        </div>
-        <div className="actions">
-          <button className="btn" onClick={() => { void sync(); }} disabled={syncBusy}>
-            <ArrowPathIcon size={16} />
-            {syncBusy ? "同步中…" : "同步仓库"}
-          </button>
-          <button className="btn" onClick={() => { bumpCache(); load(); }} disabled={loading}>
-            <RefreshIcon size={16} />
-            刷新
-          </button>
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="已安装仓库"
+        description="GitHub App 授权仓库及其分析任务 / 结果统计"
+        actions={
+          <>
+            <Button onClick={() => void sync()} disabled={syncBusy}>
+              <ArrowUpDown className="size-3.5" aria-hidden="true" />
+              {syncBusy ? "同步中…" : "同步仓库"}
+            </Button>
+            <Button
+              onClick={() => {
+                bumpCache();
+                load();
+              }}
+              disabled={loading}
+            >
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              刷新
+            </Button>
+          </>
+        }
+      />
 
-      <section className="panel" style={{ padding: "10px 16px" }}>
-        <p className="faint" style={{ margin: 0, fontSize: 12, lineHeight: 1.6 }}>
+      <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3 text-xs leading-relaxed text-muted">
+        <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" />
+        <p>
           新仓库需要先授权给 GitHub App：前往「
-          <a
-            href="#/github-access"
-            onClick={(e) => { e.preventDefault(); navigate("/github-access"); }}
-            style={{ color: "var(--accent-1, #3b82f6)", textDecoration: "underline" }}
+          <button
+            type="button"
+            onClick={() => navigate("/github-access")}
+            className="cursor-pointer text-accent underline underline-offset-2 hover:no-underline"
           >
             GitHub 接入
-          </a>
+          </button>
           」页在「安装并授权仓库」里把目标仓库挂到本应用下；授权后回到本页点「同步仓库」即可在这里出现并纳入扫描 / 分析。
         </p>
-      </section>
+      </div>
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>手动触发分析</h2>
-          <span className="count">审查单个对象，或多选创建持久审查批次</span>
-        </div>
-        <p className="faint" style={{ margin: "0 0 12px", fontSize: 12 }}>
-          选择一个仓库后，下拉会列出它最近的 open Issue / PR（也可手动输入编号）；点击「触发分析」会绕过 Webhook，
-          直接把该条目加入审查队列，分析完成后再发布评论 / Review。
-        </p>
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <select
-            className="input"
-            style={{ flex: "1 1 220px" }}
-            value={triggerRepo}
-            aria-label="审查仓库"
-            onChange={(event) => { setSubjects([]); setTriggerNumber(""); setSubjectsError(null); setTriggerRepo(event.target.value); }}
-            disabled={!repos || repos.length === 0 || triggerBusy || batchBusy}
-          >
-            <option value="">{repos && repos.length > 0 ? "选择仓库…" : "暂无可选仓库"}</option>
-            {repos?.map((repo) => (
-              <option key={repo.id} value={repo.fullName}>
-                {repo.fullName}
-              </option>
-            ))}
-          </select>
-          <select
-            className="input"
-            style={{ flex: "0 1 120px" }}
-            value={triggerType}
-            aria-label="审查对象类型"
-            onChange={(event) => { setSubjects([]); setTriggerNumber(""); setSubjectsError(null); setTriggerType(event.target.value === "pr" ? "pr" : "issue"); }}
-            disabled={triggerBusy || batchBusy}
-          >
-            <option value="issue">Issue</option>
-            <option value="pr">PR</option>
-          </select>
-          <select
-            className="input"
-            style={{ flex: "1 1 260px", maxWidth: 360 }}
-            value={subjects.some((s) => String(s.number) === triggerNumber) ? triggerNumber : ""}
-            onChange={(event) => setTriggerNumber(event.target.value)}
-            disabled={!triggerRepo || subjects.length === 0 || triggerBusy || batchBusy}
-          >
-            <option value="">
-              {!triggerRepo
-                ? "先选择仓库…"
-                : subjectsBusy
-                  ? "加载中…"
-                  : subjectsError
-                    ? "列表加载失败（可手动输入编号）"
-                    : subjects.length === 0
-                      ? "该仓库暂无 open 条目（可手动输入编号）"
-                      : "选择最近的 Issue / PR…"}
-            </option>
-            {subjects.map((subject) => (
-              <option key={subject.number} value={String(subject.number)}>
-                #{subject.number} · {subject.title.slice(0, 40)}
-              </option>
-            ))}
-          </select>
-          <input
-            className="input"
-            style={{ flex: "0 1 110px" }}
-            type="number"
-            min={1}
-            step={1}
-            placeholder="编号，如 12"
-            value={triggerNumber}
-            disabled={triggerBusy || batchBusy}
-            onChange={(event) => setTriggerNumber(event.target.value)}
-            data-lpignore="true"
-          />
-          <button className="btn btn-primary" onClick={trigger} disabled={triggerBusy || batchBusy || !triggerRepo}>
-            {triggerBusy ? "触发中…" : "触发分析"}
-          </button>
-        </div>
-        {subjectsError ? (
-          <p className="faint" style={{ margin: "8px 0 0", fontSize: 12 }}>
-            无法加载 Issue / PR 列表：{subjectsError} 仍可手动输入编号后触发。
+      <Card>
+        <CardHeader className="items-start justify-between gap-3">
+          <div className="min-w-0">
+            <CardTitle>手动触发分析</CardTitle>
+            <p className="mt-1 text-xs leading-relaxed text-faint">
+              审查单个对象，或多选创建持久审查批次
+            </p>
+          </div>
+        </CardHeader>
+        <CardBody className="flex flex-col gap-3">
+          <p className="text-xs leading-relaxed text-muted">
+            选择一个仓库后，下拉会列出它最近的 open Issue / PR（也可手动输入编号）；点击「触发分析」会绕过 Webhook，
+            直接把该条目加入审查队列，分析完成后再发布评论 / Review。
           </p>
-        ) : null}
-        <ManualReviewBatch repository={triggerRepo} type={triggerType} subjects={subjects} loading={subjectsBusy} listError={subjectsError} disabled={triggerBusy} onBusyChange={setBatchBusy} />
-      </section>
+          <div className="grid gap-2 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.5fr)_minmax(0,1.4fr)_110px_auto] md:items-center">
+            <Select
+              className="w-full"
+              value={triggerRepo}
+              aria-label="审查仓库"
+              onChange={(event) => {
+                setSubjects([]);
+                setTriggerNumber("");
+                setSubjectsError(null);
+                setTriggerRepo(event.target.value);
+              }}
+              disabled={!repos || repos.length === 0 || triggerBusy || batchBusy}
+            >
+              <option value="">
+                {repos && repos.length > 0 ? "选择仓库…" : "暂无可选仓库"}
+              </option>
+              {repos?.map((repo) => (
+                <option key={repo.id} value={repo.fullName}>
+                  {repo.fullName}
+                </option>
+              ))}
+            </Select>
+            <Select
+              className="w-full"
+              value={triggerType}
+              aria-label="审查对象类型"
+              onChange={(event) => {
+                setSubjects([]);
+                setTriggerNumber("");
+                setSubjectsError(null);
+                setTriggerType(event.target.value === "pr" ? "pr" : "issue");
+              }}
+              disabled={triggerBusy || batchBusy}
+            >
+              <option value="issue">Issue</option>
+              <option value="pr">PR</option>
+            </Select>
+            <Select
+              className="w-full"
+              value={
+                subjects.some((s) => String(s.number) === triggerNumber)
+                  ? triggerNumber
+                  : ""
+              }
+              onChange={(event) => setTriggerNumber(event.target.value)}
+              disabled={
+                !triggerRepo || subjects.length === 0 || triggerBusy || batchBusy
+              }
+            >
+              <option value="">
+                {!triggerRepo
+                  ? "先选择仓库…"
+                  : subjectsBusy
+                    ? "加载中…"
+                    : subjectsError
+                      ? "列表加载失败（可手动输入编号）"
+                      : subjects.length === 0
+                        ? "该仓库暂无 open 条目（可手动输入编号）"
+                        : "选择最近的 Issue / PR…"}
+              </option>
+              {subjects.map((subject) => (
+                <option key={subject.number} value={String(subject.number)}>
+                  #{subject.number} · {subject.title.slice(0, 40)}
+                </option>
+              ))}
+            </Select>
+            <Input
+              type="number"
+              min={1}
+              step={1}
+              placeholder="编号，如 12"
+              value={triggerNumber}
+              disabled={triggerBusy || batchBusy}
+              onChange={(event) => setTriggerNumber(event.target.value)}
+              data-lpignore="true"
+            />
+            <Button
+              variant="primary"
+              onClick={trigger}
+              disabled={triggerBusy || batchBusy || !triggerRepo}
+            >
+              {triggerBusy ? "触发中…" : "触发分析"}
+            </Button>
+          </div>
+          {subjectsError ? (
+            <p className="text-xs text-faint">
+              无法加载 Issue / PR 列表：{subjectsError} 仍可手动输入编号后触发。
+            </p>
+          ) : null}
+          <ManualReviewBatch
+            repository={triggerRepo}
+            type={triggerType}
+            subjects={subjects}
+            loading={subjectsBusy}
+            listError={subjectsError}
+            disabled={triggerBusy}
+            onBusyChange={setBatchBusy}
+          />
+        </CardBody>
+      </Card>
 
-      <section className="panel">
-        <div className="panel-title"><h2>仓库</h2><span className="count">{repos?.length ?? "–"}</span></div>
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-text">仓库</h2>
+          <MonoTag>{repos?.length ?? "–"}</MonoTag>
+        </div>
 
         {error ? (
           <ErrorPanel error={error} onRetry={load} />
@@ -497,42 +567,77 @@ export function ReposPage() {
           <LoadingRows />
         ) : !repos || repos.length === 0 ? (
           githubConfigured ? (
-            <Empty icon={<FolderIcon size={32} />} title="暂无可追踪仓库" hint="请前往「GitHub 接入」页把仓库授权给 App，再点「同步仓库」即可出现在这里" />
+            <Empty
+              icon={<FolderGit2 className="size-5" aria-hidden="true" />}
+              title="暂无可追踪仓库"
+              hint="请前往「GitHub 接入」页把仓库授权给 App，再点「同步仓库」即可出现在这里"
+            />
           ) : (
-            <div style={{ textAlign: "center" }}>
-              <Empty
-                icon={<GearIcon size={32} />}
-                title="GitHub App 尚未配置"
-                hint="无法访问 GitHub，因此看不到任何仓库。请先配置 App 凭据，再回到本页同步。"
-              />
-              <a className="btn btn-primary" href="#/github-access">
-                <GearIcon size={15} />
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line-strong bg-surface/60 px-4 py-10 text-center">
+              <span className="flex size-11 items-center justify-center rounded-xl border border-line bg-surface-2 text-faint">
+                <Settings2 className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <div className="text-sm font-semibold text-text">GitHub App 尚未配置</div>
+                <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-muted">
+                  无法访问 GitHub，因此看不到任何仓库。请先配置 App 凭据，再回到本页同步。
+                </p>
+              </div>
+              <a href="#/github-access" className={buttonVariants({ variant: "primary" })}>
+                <Settings2 className="size-3.5" aria-hidden="true" />
                 前往 GitHub 接入
               </a>
             </div>
           )
         ) : (
-          <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px,1fr))" }}>
+          <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
             {repos.map((repo) => (
-              <div key={repo.id} className="result-card">
-                <div className="result-title" style={{ marginBottom: 10 }}>
-                  <FolderIcon size={16} /> {repo.name}
-                  <span className="result-repo">· {repo.owner}</span>
+              <div
+                key={repo.id}
+                className="flex flex-col rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-strong"
+              >
+                <div className="flex items-start gap-2">
+                  <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-line bg-surface-2 text-accent">
+                    <FolderGit2 className="size-3.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-text">
+                      {repo.name}
+                      <span className="ml-1.5 text-xs font-normal text-faint">
+                        · {repo.owner}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <Badge tone="info">{repo.taskCount} 任务</Badge>
+                      <Badge tone="ok">{repo.resultCount} 结果</Badge>
+                    </div>
+                  </div>
                 </div>
-                <div className="result-meta" style={{ marginTop: 6 }}>
-                  <span className="pill pill-info">{repo.taskCount} 任务</span>
-                  <span className="pill pill-ok">{repo.resultCount} 结果</span>
+                <div className="mt-auto pt-3">
+                  <RepoSettings repo={repo} />
+                  <Button
+                    size="sm"
+                    className="mt-2 w-full justify-start"
+                    type="button"
+                    onClick={() => setAutoMergeRepository(repo.id)}
+                    aria-expanded={autoMergeRepository === repo.id}
+                  >
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                    检查通过自动合并
+                  </Button>
                 </div>
-                <RepoSettings repo={repo} />
-                <button className="btn" type="button" style={{ marginTop: 10, fontSize: 12 }} onClick={() => setAutoMergeRepository(repo.id)} aria-expanded={autoMergeRepository === repo.id}>
-                  检查通过自动合并
-                </button>
               </div>
             ))}
           </div>
         )}
       </section>
-      {selectedAutoMergeRepository ? <AutoMergePanel key={selectedAutoMergeRepository.id} repo={selectedAutoMergeRepository} onClose={() => setAutoMergeRepository(null)} /> : null}
+      {selectedAutoMergeRepository ? (
+        <AutoMergePanel
+          key={selectedAutoMergeRepository.id}
+          repo={selectedAutoMergeRepository}
+          onClose={() => setAutoMergeRepository(null)}
+        />
+      ) : null}
     </div>
   );
 }

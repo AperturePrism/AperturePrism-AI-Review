@@ -17,10 +17,7 @@ export function PageHeader({
 }) {
   return (
     <div
-      className={cn(
-        "flex flex-wrap items-end justify-between gap-3",
-        className,
-      )}
+      className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-3", className)}
     >
       <div className="min-w-0">
         {eyebrow ? (

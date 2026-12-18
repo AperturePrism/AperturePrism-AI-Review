@@ -309,20 +309,22 @@ export function TasksPage() {
       />
 
       <Card>
-        <CardBody className="flex flex-wrap items-center gap-2.5 p-3">
+        <CardBody className="flex flex-col gap-2.5 p-3 sm:flex-row sm:flex-wrap sm:items-center">
           <Segmented
+            className="sm:w-auto"
             ariaLabel="按任务类型筛选"
             options={TYPE_OPTIONS}
             value={type}
             onChange={setType}
           />
           <Segmented
+            className="sm:w-auto"
             ariaLabel="按任务状态筛选"
             options={STATUS_OPTIONS}
             value={status}
             onChange={setStatus}
           />
-          <div className="relative min-w-48 flex-1">
+          <div className="relative w-full min-w-0 sm:min-w-48 sm:flex-1">
             <Search
               className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint"
               aria-hidden="true"
@@ -436,7 +438,7 @@ export function TasksPage() {
             <table className="w-full border-collapse text-left text-[13px]">
               <thead>
                 <tr className="border-b border-line text-[11px] font-medium tracking-wider text-faint uppercase">
-                  <th className="w-9 px-3 py-2.5" />
+                  <th className="w-10 px-3 py-2.5" />
                   {!hiddenColumns.has("type") ? <th className="px-3 py-2.5 font-medium">类型</th> : null}
                   {!hiddenColumns.has("subject") ? (
                     <SortableTh label="对象" active={sort.key === "subjectNumber"} dir={sort.dir} onClick={() => toggleSort("subjectNumber")} />
@@ -513,7 +515,7 @@ function TaskRow({
       )}
       onClick={() => navigate(`/tasks/${task.id}`)}
     >
-      <td className="px-3 py-2.5 align-middle" onClick={(e) => e.stopPropagation()}>
+      <td className="w-10 px-3 py-2.5 align-middle" onClick={(e) => e.stopPropagation()}>
         <input
           type="checkbox"
           className="size-3.5 cursor-pointer accent-[var(--rd-accent)] disabled:cursor-not-allowed disabled:opacity-35"
