@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authHeaders } from "../lib/auth";
 
 export type SseStatus = "connecting" | "online" | "offline";
 
@@ -19,13 +20,21 @@ export type SseState = {
 
 const MAX_EVENTS = 50;
 
+/** 本地轮询间隔：内嵌服务没有 SSE，用 `/events/poll` 增量拉取。 */
+const POLL_INTERVAL_MS = 3_000;
+const POLL_PAGE_LIMIT = 100;
+/** 单次轮询最多翻的页数：追赶历史时限制请求量，剩余部分下一轮继续。 */
+const POLL_MAX_PAGES = 20;
+
 /**
  * Connects to the API `/events` SSE stream. Auto-reconnects with a short
  * backoff, resumes from the last seen event (`?since=`) so missed events are
  * replayed by the server, dedupes replay/live overlap, and tracks
  * connecting/online/offline so the UI never silently stalls.
+ *
+ * `enabled=false` 时不建立连接（本地单机模式改用 `useEventPoll`）。
  */
-export function useSse(url: string): SseState {
+export function useSse(url: string, enabled = true): SseState {
   const [status, setStatus] = useState<SseStatus>("connecting");
   const [lastSeq, setLastSeq] = useState(0);
   const [events, setEvents] = useState<StreamedEvent[]>([]);
@@ -54,6 +63,7 @@ export function useSse(url: string): SseState {
   );
 
   useEffect(() => {
+    if (!enabled) return;
     // A different URL (including credentials) owns an independent stream.
     expectedRef.current = 0;
     lastSeenAtRef.current = null;
@@ -140,9 +150,112 @@ export function useSse(url: string): SseState {
       if (retryTimer) clearTimeout(retryTimer);
       es?.close();
     };
-  }, [url, pushEvent]);
+  }, [url, enabled, pushEvent]);
 
   return { status, lastSeq, events, hasGap };
+}
+
+/**
+ * 本地单机模式的实时事件：内嵌本地服务只提供 `GET /events/poll` 增量轮询
+ * （见 docs/LOCAL_MODE.md），没有 `/events` 长连接。
+ *
+ * 此前前端在本地模式也开 EventSource，`/events` 恒为 404，顶栏与日志页就
+ * 一直停在「已断开」——即使其他接口全部正常。这里提供与 `useSse` 完全
+ * 相同的状态形状，让两种运行模式的 UI 行为保持一致。
+ */
+export function useEventPoll(enabled: boolean): SseState {
+  const [status, setStatus] = useState<SseStatus>("connecting");
+  const [events, setEvents] = useState<StreamedEvent[]>([]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cursor: string | null = null;
+
+    const poll = async (): Promise<void> => {
+      // 游标按 (created_at,id) 升序前进：最后一页才是最新事件，
+      // 追赶历史时只缓冲最新一页，避免把陈年事件挤进环形缓冲。
+      let fresh: StreamedEvent[] = [];
+      try {
+        for (let page = 0; page < POLL_MAX_PAGES; page += 1) {
+          const query = `limit=${POLL_PAGE_LIMIT}${
+            cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""
+          }`;
+          const response = await fetch(`/events/poll?${query}`, {
+            headers: { accept: "application/json", ...authHeaders() },
+          });
+          if (!response.ok)
+            throw new Error(`events poll failed with ${response.status}`);
+          if (disposed) return;
+          const body = (await response.json()) as {
+            events?: unknown;
+            nextCursor?: unknown;
+            hasMore?: unknown;
+          };
+          const rows = Array.isArray(body.events)
+            ? body.events
+                .map(toPolledEvent)
+                .filter((event): event is StreamedEvent => event !== null)
+            : [];
+          if (rows.length > 0) fresh = rows;
+          const next =
+            typeof body.nextCursor === "string" ? body.nextCursor : null;
+          if (next) cursor = next;
+          if (body.hasMore !== true || !next) break;
+        }
+        if (disposed) return;
+        if (fresh.length > 0)
+          setEvents((prev) => [...prev, ...fresh].slice(-MAX_EVENTS));
+        setStatus("online");
+      } catch {
+        if (!disposed) setStatus("offline");
+      } finally {
+        if (!disposed) timer = setTimeout(() => void poll(), POLL_INTERVAL_MS);
+      }
+    };
+
+    void poll();
+    return () => {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [enabled]);
+
+  return { status, lastSeq: 0, events, hasGap: false };
+}
+
+/**
+ * 事件流入口：服务器模式用 SSE，本地单机模式用 `/events/poll` 轮询。
+ * 两个 hook 始终按固定顺序调用，仅由 `localMode` 决定返回哪一个状态。
+ */
+export function useEventStream(url: string, localMode: boolean): SseState {
+  const live = useSse(url, !localMode);
+  const polled = useEventPoll(localMode);
+  return localMode ? polled : live;
+}
+
+/** 轮询行是外部输入：逐字段校验后映射成与 SSE 相同的事件信封。 */
+function toPolledEvent(row: unknown): StreamedEvent | null {
+  if (!row || typeof row !== "object") return null;
+  const record = row as Record<string, unknown>;
+  if (
+    typeof record.taskId !== "string" ||
+    typeof record.eventType !== "string" ||
+    typeof record.createdAt !== "string"
+  )
+    return null;
+  // seq 0 表示没有序号：轮询不参与 SSE 的缺口检测。
+  return {
+    seq: 0,
+    type: "task",
+    data: {
+      taskId: record.taskId,
+      eventType: record.eventType,
+      data: record.data,
+      createdAt: record.createdAt,
+    },
+  };
 }
 
 function seqOf(message: MessageEvent<string>): number {

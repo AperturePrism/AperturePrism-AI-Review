@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSse } from "./hooks/useSse";
+import { useEventStream } from "./hooks/useSse";
 import { navigate, tabOf, useHashRoute } from "./hooks/useHash";
 import { useTheme } from "./hooks/useTheme";
 import { useToast } from "./components/Toast";
@@ -174,7 +174,9 @@ function AuthedConsole(props: { onLogout: () => void }) {
   const active = tabOf(route);
   const localMode = isLocalRuntime();
   const nav = useMemo(() => navForMode(localMode), [localMode]);
-  const sse = useSse(eventsUrl());
+  // 本地单机模式没有 `/events` 长连接，改走 `/events/poll` 轮询；
+  // 否则顶栏状态会一直停在「已断开」。
+  const sse = useEventStream(eventsUrl(), localMode);
   const { theme, toggle } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
