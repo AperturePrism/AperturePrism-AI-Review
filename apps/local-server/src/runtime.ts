@@ -48,6 +48,7 @@ import {
 import {
   deleteProvider,
   listProviders,
+  probeProviderModels,
   saveProvider,
 } from "./providers-api.js";
 import {
@@ -209,6 +210,7 @@ export interface LocalRuntime {
   listProviders(): Promise<unknown>;
   saveProvider(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   deleteProvider(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  probeProviderModels(body: Record<string, unknown>): Promise<unknown>;
   getScansConfig(): Promise<unknown>;
   updateScansConfig(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   listScanRuns(searchParams: URLSearchParams): Promise<unknown>;
@@ -733,6 +735,9 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     deleteProvider(body, actor) {
       return deleteProvider(client.db, body, actor);
+    },
+    probeProviderModels(body) {
+      return probeProviderModels(client.db, options.env ?? process.env, body);
     },
     getScansConfig() {
       return getScansConfig(client.db);
