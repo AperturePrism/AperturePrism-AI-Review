@@ -10,6 +10,7 @@ import { fetchSetupStatus } from "./lib/api";
 import { Login } from "./pages/Login";
 import { ServerSetup } from "./pages/ServerSetup";
 import { SetupPage } from "./pages/SetupPage";
+import { StartupUpdateGate } from "./components/StartupUpdateGate";
 import { navForMode, renderConsolePage, routeGroupTitle } from "./lib/navigation";
 export { NAV, routeGroupTitle } from "./lib/navigation";
 export type { NavGroup } from "./lib/navigation";
@@ -22,6 +23,16 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 export function App() {
+  // Android 启动自更新必须早于「服务器地址」页与登录页：先确认版本，
+  // 需要更新时先安装/跳过，再进入正常的启动流程。
+  return (
+    <StartupUpdateGate>
+      <AppContent />
+    </StartupUpdateGate>
+  );
+}
+
+function AppContent() {
   const [token, setTokenState] = useState<string>(() => getToken());
   const route = useHashRoute();
   const toast = useToast();

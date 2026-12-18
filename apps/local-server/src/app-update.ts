@@ -20,6 +20,19 @@ const MAX_APK_BYTES = 300 * 1024 * 1024;
 const NOTES_MAX_CHARS = 20_000;
 export const UPDATES_DIR = "updates";
 
+/**
+ * 启动自更新清单（CI 在发布 tag 时生成并附到 Release）。
+ *
+ * 指向 `releases/latest/download/latest.json`：只有正式发布的版本才有这个地址，
+ * 草稿/预发布不会成为 latest，避免把未审的安装包推给所有用户。
+ */
+export const DEFAULT_MANIFEST_URL =
+  "https://github.com/AperturePrism/AperturePrism-AI-Review/releases/latest/download/latest.json";
+/** 只跟随正式通道；manifest 声明别的通道时视为没有可用更新。 */
+const MANIFEST_CHANNEL = "stable";
+const MANIFEST_TIMEOUT_MS = 10_000;
+const COMMIT_MAX_CHARS = 64;
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface AppRelease {
@@ -28,12 +41,27 @@ export interface AppRelease {
   notes: string;
   url: string | null;
   publishedAt: string | null;
-  apk: { name: string; size: number; url: string; sha256: string | null } | null;
+  apk: { name: string; size: number; url: string; sha256: string } | null;
 }
 
 export interface AppUpdateCheck {
   current: string;
   latest: AppRelease | null;
+  updateAvailable: boolean;
+}
+
+/** 发布清单（latest.json）描述的目标版本；不含可变的渠道信息以外内容。 */
+export interface AppManifest {
+  version: string;
+  channel: string;
+  commit: string | null;
+  notes: string;
+  apk: { name: string; size: number | null; url: string; sha256: string };
+}
+
+export interface ManifestUpdateCheck {
+  current: string;
+  latest: AppManifest | null;
   updateAvailable: boolean;
 }
 
@@ -175,18 +203,29 @@ export async function downloadAppUpdate(
     (r) => normalizeTag(r.version) === normalizeTag(version),
   );
   if (!release?.apk) throw new LocalApiError(404, "release_not_found");
+  return downloadVerifiedApk(fetchImpl, dataDir, release.apk, release.version);
+}
 
+/** 下载到 updates/ 并校验大小与 SHA-256；校验不通过就丢弃，不留半成品。 */
+async function downloadVerifiedApk(
+  fetchImpl: FetchLike,
+  dataDir: string,
+  apk: { url: string; sha256: string; size: number | null },
+  version: string,
+): Promise<{ file: string; size: number; sha256: string; version: string }> {
   const dir = join(dataDir, UPDATES_DIR);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // 只保留本次下载的安装包，旧的一并清理。
   for (const name of readdirSync(dir)) rmSync(join(dir, name), { force: true });
-  const safeName = `AperturePrism-${normalizeTag(release.version).replace(/[^0-9A-Za-z.-]/g, "_")}.apk`;
+  const safeName = `AperturePrism-${normalizeTag(version).replace(/[^0-9A-Za-z.-]/g, "_")}.apk`;
   const target = join(dir, safeName);
   const partial = `${target}.part`;
+  // 清单里的字节数用来提前截断异常下载；缺省时退回全局上限。
+  const maxBytes = apk.size ?? MAX_APK_BYTES;
 
   let response: Response;
   try {
-    response = await fetchImpl(release.apk.url, {
+    response = await fetchImpl(apk.url, {
       headers: { "user-agent": "apertureprism-app" },
       signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
     });
@@ -202,7 +241,7 @@ export async function downloadAppUpdate(
     source.on("data", (chunk: Buffer) => {
       received += chunk.length;
       hash.update(chunk);
-      if (received > release.apk!.size) source.destroy(new Error("too_large"));
+      if (received > maxBytes) source.destroy(new Error("too_large"));
     });
     await pipeline(source, createWriteStream(partial, { mode: 0o600 }));
   } catch {
@@ -211,11 +250,130 @@ export async function downloadAppUpdate(
   }
   const sha256 = hash.digest("hex");
   // 大小与摘要都要对得上，才允许交给安装器。
-  if (received !== release.apk.size || release.apk.sha256 !== sha256) {
+  if ((apk.size !== null && received !== apk.size) || apk.sha256 !== sha256) {
     rmSync(partial, { force: true });
     throw new LocalApiError(502, "download_corrupt");
   }
   renameSync(partial, target);
   if (!existsSync(target)) throw new LocalApiError(500, "download_failed");
-  return { file: target, size: received, sha256, version: release.version };
+  return { file: target, size: received, sha256, version };
+}
+
+/** 清单地址只接受 HTTPS，避免明文传输的清单把安装包指向被篡改的地址。 */
+function isHttpsUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** 从下载地址取文件名；URL 里的百分号转义异常时退回空串。 */
+function apkNameFromUrl(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * 校验并规范化 latest.json。
+ *
+ * 只认正式通道，安装包必须是 HTTPS 的 GitHub 下载地址并带 SHA-256；
+ * 任何一项不符合都当作「没有可用更新」，而不是让启动流程报错。
+ */
+export function parseAppManifest(raw: unknown): AppManifest | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const item = raw as Record<string, unknown>;
+  if (typeof item.channel !== "string" || item.channel !== MANIFEST_CHANNEL) return null;
+  if (typeof item.version !== "string") return null;
+  const version = normalizeTag(item.version);
+  if (!VERSION_TAG.test(version)) return null;
+  if (!isHttpsUrl(item.url) || !isGithubDownloadUrl(item.url)) return null;
+  const sha256 = typeof item.sha256 === "string" ? item.sha256.trim().toLowerCase() : "";
+  if (!/^[0-9a-f]{64}$/.test(sha256)) return null;
+  const size = typeof item.size === "number" ? item.size : Number(item.size);
+  if (item.size !== undefined && (!Number.isFinite(size) || size <= 0 || size > MAX_APK_BYTES)) {
+    return null;
+  }
+  // 清单给了文件名就必须是 .apk；没给时从下载地址推导。
+  if (item.name !== undefined && (typeof item.name !== "string" || !/\.apk$/i.test(item.name))) {
+    return null;
+  }
+  const name = typeof item.name === "string" ? item.name : apkNameFromUrl(item.url);
+  if (!/\.apk$/i.test(name)) return null;
+  return {
+    version,
+    channel: MANIFEST_CHANNEL,
+    commit:
+      typeof item.commit === "string" && item.commit.trim()
+        ? item.commit.trim().slice(0, COMMIT_MAX_CHARS)
+        : null,
+    notes: typeof item.notes === "string" ? item.notes.slice(0, NOTES_MAX_CHARS) : "",
+    apk: {
+      name,
+      size: item.size === undefined ? null : size,
+      url: item.url,
+      sha256,
+    },
+  };
+}
+
+/** 读取 latest.json；404 表示还没发布过清单，按「没有更新」处理。 */
+export async function fetchAppManifest(
+  fetchImpl: FetchLike,
+  manifestUrl: string,
+): Promise<AppManifest | null> {
+  if (!isHttpsUrl(manifestUrl)) throw new LocalApiError(400, "invalid_manifest_url");
+  let body: unknown;
+  try {
+    const response = await fetchImpl(manifestUrl, {
+      headers: { accept: "application/json", "user-agent": "apertureprism-app" },
+      signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`manifest ${response.status}`);
+    body = await response.json();
+  } catch (error) {
+    if (error instanceof LocalApiError) throw error;
+    throw new LocalApiError(502, "manifest_unreachable");
+  }
+  return parseAppManifest(body);
+}
+
+/** 启动时按发布清单检查更新：只比较版本，不依赖 GitHub API 的列表。 */
+export async function checkManifestUpdate(
+  fetchImpl: FetchLike,
+  manifestUrl: string,
+  current: string,
+): Promise<ManifestUpdateCheck> {
+  const manifest = await fetchAppManifest(fetchImpl, manifestUrl);
+  return {
+    current,
+    latest: manifest,
+    updateAvailable:
+      manifest !== null &&
+      VERSION_TAG.test(current) &&
+      compareVersions(manifest.version, current) > 0,
+  };
+}
+
+/**
+ * 下载清单指定的版本。只接受清单里声明的版本号，下载地址也来自清单响应，
+ * 不接受调用方给的 URL；大小与摘要必须通过校验才会交给安装器。
+ */
+export async function downloadManifestUpdate(
+  fetchImpl: FetchLike,
+  dataDir: string,
+  version: string,
+  manifestUrl: string,
+): Promise<{ file: string; size: number; sha256: string; version: string }> {
+  if (!VERSION_TAG.test(version)) throw new LocalApiError(400, "invalid_version");
+  const manifest = await fetchAppManifest(fetchImpl, manifestUrl);
+  if (!manifest || manifest.version !== normalizeTag(version)) {
+    throw new LocalApiError(404, "release_not_found");
+  }
+  return downloadVerifiedApk(fetchImpl, dataDir, manifest.apk, manifest.version);
 }

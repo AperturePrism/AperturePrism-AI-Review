@@ -143,6 +143,16 @@ export function getLocalApiToken(): string {
   return localRuntimeToken;
 }
 
+/**
+ * 内嵌本地服务的回环地址；桌面端或服务未启动时为空。
+ *
+ * 与 `getApiBase()` 不同：用户填了自建服务器时它仍然返回本地地址，
+ * 启动自更新这类「只和本机服务有关」的请求要显式指向它。
+ */
+export function getLocalApiBase(): string {
+  return localRuntimeBase;
+}
+
 /** 当前生效的后端基地址（用户设置 > 本地服务 > 构建期）；没有则为 ""。 */
 export function getApiBase(): string {
   return readStoredBase() || localRuntimeBase || normalizeServerBase(buildBase);

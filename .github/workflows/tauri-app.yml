@@ -35,6 +35,12 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
 
+      # 启动自更新比较的是 APP 内嵌版本号（apps/web/package.json）。tag 与版本不一致
+      # 会产出「装完新包还提示升级到自己」的安装包，这里直接失败。
+      - name: Verify release tag matches app version
+        if: github.ref_type == 'tag'
+        run: node scripts/check-release-version.mjs "${{ github.ref_name }}"
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: swatinem/rust-cache@v2
@@ -99,6 +105,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
+
+      - name: Verify release tag matches app version
+        if: github.ref_type == 'tag'
+        run: node scripts/check-release-version.mjs "${{ github.ref_name }}"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -288,14 +298,38 @@ jobs:
             fi
           done
 
+      # 启动自更新的版本清单：APP 启动时先读 latest.json，比较版本、下载并校验
+      # sha256，再交给系统安装器覆盖安装。draft/预发布不会成为 releases/latest，
+      # 所以清单必须和 APK 上传到同一个 Release，且在人工发布后才对外可见。
+      - name: Generate update manifest
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          apk="$(find "$RUNNER_TEMP/apks" -name '*arm64*.apk' | head -1)"
+          if [ -z "$apk" ]; then
+            echo "::error::没有找到 arm64 APK，无法生成更新清单"
+            exit 1
+          fi
+          APK_PATH="$apk" \
+          VERSION="${RELEASE_TAG#app-v}" \
+          URL="https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}/$(basename "$apk")" \
+          COMMIT="$COMMIT_SHA" \
+          OUTPUT="$RUNNER_TEMP/latest.json" \
+            node scripts/generate-update-manifest.mjs
+          cat "$RUNNER_TEMP/latest.json" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
           name: apertureprism-android
           if-no-files-found: error
           path: ${{ runner.temp }}/apks/*.apk
 
-      # tag 触发时把 APK 附到同一个草稿 Release（桌面作业用 tauri-action 建 Release，
-      # 这里轮询等待它出现后再上传，避免并发创建冲突）。
+      # tag 触发时把 APK 与版本清单附到同一个草稿 Release（桌面作业用 tauri-action
+      # 建 Release，这里轮询等待它出现后再上传，避免并发创建冲突）。
       - name: Attach APKs to release
         if: github.ref_type == 'tag'
         env:
@@ -305,8 +339,12 @@ jobs:
             if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then break; fi
             sleep 20
           done
+          assets=("$RUNNER_TEMP"/apks/*.apk)
+          if [ -f "$RUNNER_TEMP/latest.json" ]; then
+            assets+=("$RUNNER_TEMP/latest.json")
+          fi
           if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
-            gh release upload "${{ github.ref_name }}" "$RUNNER_TEMP"/apks/*.apk --clobber
+            gh release upload "${{ github.ref_name }}" "${assets[@]}" --clobber
           else
             echo "::warning::未找到 Release ${{ github.ref_name }}，APK 仅在 Actions 工件中"
           fi
