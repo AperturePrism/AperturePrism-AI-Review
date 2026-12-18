@@ -12,8 +12,12 @@ import {
   setExpertTeamEnabled,
   type Capabilities,
 } from "../lib/api";
-import { RefreshIcon, SparkleIcon } from "../components/icons";
+import { RefreshCw, Sparkles } from "lucide-react";
 import { ErrorPanel, LoadingRows } from "../components/ui";
+import { PageHeader } from "../ui/page-header";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
 import { useToast } from "../components/Toast";
 
 export function AgentPage() {
@@ -61,118 +65,111 @@ export function AgentPage() {
   };
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">
-            <SparkleIcon size={18} /> Agent 专家团队
-          </h1>
-          <p className="page-desc">
-            Agent Skills 技能注册表与多专家编排管线：PR 审查由多位专家并行评审、主编合并
-          </p>
-        </div>
-        <div className="actions">
-          {isAdmin ? (
-            <button
-              className={`btn ${data?.enabled ? "btn-danger" : "btn-primary"}`}
-              onClick={toggle}
-              disabled={busy || loading || !data}
-            >
-              {busy ? "切换中…" : data?.enabled ? "停用专家团队" : "启用专家团队"}
-            </button>
-          ) : null}
-          <button className="btn" onClick={() => { bumpCache(); load(); }} disabled={loading}>
-            <RefreshIcon size={16} />
-            刷新
-          </button>
-        </div>
-      </div>
-
-      <section className="panel">
-        <div className="panel-title">
-          <h2>专家团队状态</h2>
-          <span className={`pill ${data?.enabled ? "pill-ok" : "pill-dim"}`}>
-            {data?.enabled ? "已启用" : "已停用"}
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Sparkles className="size-4 text-accent" aria-hidden="true" />
+            Agent 专家团队
           </span>
-        </div>
-        <p className="faint" style={{ margin: 0, fontSize: 12 }}>
-          启用后，PR 审查任务会为每位适用专家并行调用模型，再由主编（lead）把各专家结论合并为最终审查报告；
-          需先在模型路由中配置 <span className="mono">expert_review</span> 角色策略，否则 worker 降级使用{" "}
-          <span className="mono">pr_review</span> 候选。
-          {!isAdmin ? "（切换需要管理员权限）" : ""}
-        </p>
-      </section>
+        }
+        description="Agent Skills 技能注册表与多专家编排管线：PR 审查由多位专家并行评审、主编合并"
+        actions={
+          <>
+            {isAdmin ? (
+              <Button
+                variant={data?.enabled ? "danger" : "primary"}
+                onClick={toggle}
+                disabled={busy || loading || !data}
+              >
+                {busy ? "切换中…" : data?.enabled ? "停用专家团队" : "启用专家团队"}
+              </Button>
+            ) : null}
+            <Button onClick={() => { bumpCache(); load(); }} disabled={loading}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              刷新
+            </Button>
+          </>
+        }
+      />
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>技能目录</h2>
-          <span className="count">{data?.skills.length ?? "–"} skills</span>
-        </div>
-        {error ? (
-          <ErrorPanel error={error} onRetry={load} />
-        ) : loading ? (
-          <LoadingRows />
-        ) : !data || data.skills.length === 0 ? (
-          <p className="state state-empty">暂无技能</p>
-        ) : (
-          <div className="grid2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
-            {data.skills.map((skill) => (
-              <div className="result-card" key={skill.id}>
-                <div className="result-top">
-                  <span className="mono" style={{ fontWeight: 600 }}>
-                    {skill.name}
-                  </span>
-                  <span className={`chip ${skill.appliesTo === "pr" ? "chip-type" : ""}`}>
-                    {skill.appliesTo}
-                  </span>
-                </div>
-                <div className="result-body">
-                  <p className="faint" style={{ margin: 0, fontSize: 12 }}>
-                    {skill.description}
-                  </p>
-                  <div className="mono" style={{ marginTop: 8, fontSize: 12, color: "var(--faint)" }}>
-                    {skill.id}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <Card>
+        <CardHeader className="justify-between">
+          <CardTitle>专家团队状态</CardTitle>
+          <Badge tone={data?.enabled ? "ok" : "neutral"} dot>
+            {data?.enabled ? "已启用" : "已停用"}
+          </Badge>
+        </CardHeader>
+        <CardBody>
+          <p className="text-xs leading-relaxed text-muted">
+            启用后，PR 审查任务会为每位适用专家并行调用模型，再由主编（lead）把各专家结论合并为最终审查报告；
+            需先在模型路由中配置 <span className="font-mono text-text">expert_review</span> 角色策略，否则 worker 降级使用{" "}
+            <span className="font-mono text-text">pr_review</span> 候选。
+            {!isAdmin ? "（切换需要管理员权限）" : ""}
+          </p>
+        </CardBody>
+      </Card>
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>专家团队</h2>
-          <span className="count">{data?.experts.length ?? "–"} experts</span>
-        </div>
-        {error ? (
-          <ErrorPanel error={error} onRetry={load} />
-        ) : loading ? (
-          <LoadingRows />
-        ) : !data || data.experts.length === 0 ? (
-          <p className="state state-empty">暂无专家</p>
-        ) : (
-          <div className="grid2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
-            {data.experts.map((expert) => (
-              <div className="result-card" key={expert.id}>
-                <div className="result-top">
-                  <span className="mono" style={{ fontWeight: 600 }}>
-                    {expert.name}
-                  </span>
-                  <span className={`chip ${expert.appliesTo === "pr" ? "chip-type" : ""}`}>
-                    {expert.appliesTo}
-                  </span>
-                </div>
-                <div className="result-body">
-                  <div className="mono" style={{ fontSize: 12, color: "var(--faint)" }}>
-                    {expert.id}
+      <Card>
+        <CardHeader className="justify-between">
+          <CardTitle>技能目录</CardTitle>
+          <span className="text-xs text-faint">{data?.skills.length ?? "–"} skills</span>
+        </CardHeader>
+        <CardBody>
+          {error ? (
+            <ErrorPanel error={error} onRetry={load} />
+          ) : loading ? (
+            <LoadingRows />
+          ) : !data || data.skills.length === 0 ? (
+            <p className="text-xs text-faint">暂无技能</p>
+          ) : (
+            <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]">
+              {data.skills.map((skill) => (
+                <div key={skill.id} className="rounded-lg border border-line bg-surface-2/40 p-3.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[13px] font-semibold text-text">{skill.name}</span>
+                    <Badge tone={skill.appliesTo === "pr" ? "info" : "neutral"} className="rounded-md font-mono">
+                      {skill.appliesTo}
+                    </Badge>
                   </div>
+                  <p className="mt-2 text-xs leading-relaxed text-muted">{skill.description}</p>
+                  <div className="mt-2 font-mono text-[11px] text-faint">{skill.id}</div>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
+            </div>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader className="justify-between">
+          <CardTitle>专家团队</CardTitle>
+          <span className="text-xs text-faint">{data?.experts.length ?? "–"} experts</span>
+        </CardHeader>
+        <CardBody>
+          {error ? (
+            <ErrorPanel error={error} onRetry={load} />
+          ) : loading ? (
+            <LoadingRows />
+          ) : !data || data.experts.length === 0 ? (
+            <p className="text-xs text-faint">暂无专家</p>
+          ) : (
+            <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]">
+              {data.experts.map((expert) => (
+                <div key={expert.id} className="rounded-lg border border-line bg-surface-2/40 p-3.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[13px] font-semibold text-text">{expert.name}</span>
+                    <Badge tone={expert.appliesTo === "pr" ? "info" : "neutral"} className="rounded-md font-mono">
+                      {expert.appliesTo}
+                    </Badge>
+                  </div>
+                  <div className="mt-2 font-mono text-[11px] text-faint">{expert.id}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardBody>
+      </Card>
     </div>
   );
 }
