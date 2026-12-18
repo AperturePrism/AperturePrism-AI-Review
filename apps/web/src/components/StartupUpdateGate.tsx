@@ -11,6 +11,8 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { getLocalApiBase, isAndroidApp, isTauri } from "../lib/api-base";
+import { Button } from "../ui/button";
+import { NoticeBanner } from "../ui/notice-banner";
 import { checkManifestUpdate, installManifestUpdate, type AppManifest } from "../lib/api/app-update";
 
 declare const __APP_VERSION__: string;
@@ -119,78 +121,53 @@ export function StartupUpdateGate(props: { children: ReactNode }) {
 
   const shown = latest ? displayVersion(latest.version) : "";
   return (
-    <div className="login-wrap">
-      <div className="login-card">
-        <div className="login-brand">
-          <img src="/aprism-logo.png" alt="AperturePrism" className="logo-img" />
-          <span>AperturePrism</span>
+    <div className="flex min-h-dvh items-center justify-center bg-bg px-4 pt-[calc(2.5rem+env(safe-area-inset-top,0px))] pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] font-sans text-text antialiased">
+      <div className="w-full max-w-[420px]">
+        <div className="mb-6 flex items-center justify-center gap-3">
+          <img src="/aprism-logo.png" alt="AperturePrism" className="size-11 rounded-xl ring-1 ring-line" />
+          <span className="text-[17px] font-semibold tracking-tight text-text">AperturePrism</span>
         </div>
-        {phase === "checking" ? (
-          <>
-            <p className="login-desc">正在检查新版本…</p>
-            <button
-              type="button"
-              className="btn btn-ghost btn-block"
-              onClick={() => setPhase("done")}
-            >
-              跳过检查
-            </button>
-          </>
-        ) : null}
-        {phase === "prompt" && latest ? (
-          <>
-            <p className="login-desc">
-              发现新版本 <strong>v{shown}</strong>（当前 v{displayVersion(__APP_VERSION__)}）。
-              覆盖安装后原有设置与数据都会保留。
-            </p>
-            {latest.notes ? (
-              <details>
-                <summary style={{ cursor: "pointer", fontSize: 12 }}>查看更新内容</summary>
-                <pre
-                  className="jsonbox"
-                  style={{ maxHeight: 180, marginTop: 8, whiteSpace: "pre-wrap" }}
-                >
-                  {latest.notes}
-                </pre>
-              </details>
-            ) : null}
-            {error ? (
-              <p className="state state-error" role="alert">{error}</p>
-            ) : null}
-            <button
-              type="button"
-              className="btn btn-primary btn-block"
-              onClick={() => void install()}
-            >
-              立即更新
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-block"
-              onClick={skipThisVersion}
-            >
-              跳过此版本
-            </button>
-          </>
-        ) : null}
-        {phase === "installing" ? (
-          <p className="login-desc">正在下载安装包并校验 SHA-256，请保持网络畅通…</p>
-        ) : null}
-        {phase === "opened" ? (
-          <>
-            <p className="login-desc">
-              已打开系统安装界面，请按提示完成安装，安装完成后重新打开 APP 即可。
-              若取消了安装，请彻底退出并重新打开 APP 以恢复本机服务。
-            </p>
-            <button
-              type="button"
-              className="btn btn-ghost btn-block"
-              onClick={() => setPhase("done")}
-            >
-              稍后再说
-            </button>
-          </>
-        ) : null}
+        <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-6 shadow-[var(--rd-elev)]">
+          {phase === "checking" ? (
+            <>
+              <p className="text-[13px] text-muted">正在检查新版本…</p>
+              <Button className="w-full" onClick={() => setPhase("done")}>跳过检查</Button>
+            </>
+          ) : null}
+          {phase === "prompt" && latest ? (
+            <>
+              <p className="text-[13px] leading-relaxed text-muted">
+                发现新版本 <strong className="text-text">v{shown}</strong>（当前 v{displayVersion(__APP_VERSION__)}）。
+                覆盖安装后原有设置与数据都会保留。
+              </p>
+              {latest.notes ? (
+                <details>
+                  <summary className="cursor-pointer text-xs text-faint">查看更新内容</summary>
+                  <pre className="mt-2 max-h-[180px] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-surface-2 p-3 text-xs leading-relaxed text-muted">
+                    {latest.notes}
+                  </pre>
+                </details>
+              ) : null}
+              {error ? <NoticeBanner tone="err">{error}</NoticeBanner> : null}
+              <Button variant="primary" size="lg" className="w-full" onClick={() => void install()}>
+                立即更新
+              </Button>
+              <Button className="w-full" onClick={skipThisVersion}>跳过此版本</Button>
+            </>
+          ) : null}
+          {phase === "installing" ? (
+            <p className="text-[13px] text-muted">正在下载安装包并校验 SHA-256，请保持网络畅通…</p>
+          ) : null}
+          {phase === "opened" ? (
+            <>
+              <p className="text-[13px] leading-relaxed text-muted">
+                已打开系统安装界面，请按提示完成安装，安装完成后重新打开 APP 即可。
+                若取消了安装，请彻底退出并重新打开 APP 以恢复本机服务。
+              </p>
+              <Button className="w-full" onClick={() => setPhase("done")}>稍后再说</Button>
+            </>
+          ) : null}
+        </div>
       </div>
     </div>
   );
