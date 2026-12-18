@@ -356,7 +356,7 @@ function AddProviderForm({
           )}
           <Input
             className="w-[240px]"
-            placeholder="账户名（可留空，默认 <provider>-main）"
+            placeholder="账户名（可留空，默认 服务商-main）"
             value={accountName}
             disabled={editing}
             onChange={(e) => setAccountName(e.target.value)}
@@ -448,7 +448,7 @@ export function ProviderPage() {
         <CardHeader className="justify-between gap-3">
           <CardTitle>模型策略</CardTitle>
           <Badge tone="neutral" className="font-mono">
-            {data?.policies.length ?? "–"} roles
+            {data?.policies.length ?? "–"} 条策略
           </Badge>
         </CardHeader>
         <CardBody>
@@ -504,7 +504,7 @@ export function ProviderPage() {
 
       <Card>
         <CardHeader className="justify-between gap-3">
-          <CardTitle>Provider 账户</CardTitle>
+          <CardTitle>模型账户</CardTitle>
           <Badge tone="neutral" className="font-mono">
             {data?.accounts.length ?? "–"}
           </Badge>
@@ -580,7 +580,7 @@ export function ProviderPage() {
 
       <SettingsSection
         keys={["embedding_base_url", "embedding_api_key", "embedding_model"]}
-        title="Embedding（向量索引）"
+        title="向量嵌入（Embedding）"
         desc="重复检测与相似 issue 召回所用的嵌入服务；留空则用环境变量"
       />
     </div>

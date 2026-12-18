@@ -128,6 +128,292 @@ function buildTrends(days) {
   };
 }
 
+
+/* ---------------- 页面展示用示例数据（仅预览环境） ---------------- */
+
+const SETTING_META = {
+  issue_deep_analysis: { label: "Issue 深度分析（读取源码）", kind: "boolean", value: "true", hint: "开启后分析会读取仓库源码，定位到文件与行号；成本更高。" },
+  issue_vision_enabled: { label: "识别 Issue 截图", kind: "boolean", value: "true", hint: "允许模型读取 Issue 中的图片内容。" },
+  issue_prompt_version: { label: "Issue 分析 Prompt 版本", kind: "enum", value: "v3", options: ["v1", "v2", "v3"], hint: "切换后仅影响之后创建的分析任务。" },
+  issue_prompt_mode: { label: "Prompt 模式", kind: "enum", value: "detailed", options: ["concise", "detailed"], hint: "详细模式输出更多排查步骤与依据。" },
+  issue_reanalyze_min_change: { label: "重分析最小变更量", kind: "number", value: "15", hint: "Issue 更新幅度低于该值时跳过重新分析（百分比）。" },
+  issue_auto_assign: { label: "自动指派负责人", kind: "boolean", value: "false", hint: "根据分析结果自动指派 Issue 负责人。" },
+  issue_assignee: { label: "默认负责人", kind: "string", value: "mjy1113451", hint: "无法推断时使用的兜底负责人。" },
+  issue_rewrite_title: { label: "重写标题", kind: "boolean", value: "false", hint: "按建议标题更新 Issue 标题（需人工确认）。" },
+  issue_use_unified_sections: { label: "统一结果区块", kind: "boolean", value: "true", hint: "使用新的结果区块配置，覆盖旧的分组配置。" },
+  issue_result_sections: { label: "Issue 结果区块", kind: "multicheck", value: "summary,probable_cause,troubleshooting,evidence,missing_information,suggested_labels", options: ["summary", "suggested_title", "probable_cause", "troubleshooting", "evidence", "missing_information", "suggested_labels", "proposed_changes", "suggested_actions", "suggested_assignee"], hint: "选择最终评论中保留的区块，summary 始终输出。" },
+  issue_result_sections_bug: { label: "缺陷类结果区块", kind: "multicheck", value: "summary,probable_cause,troubleshooting,evidence", options: ["summary", "probable_cause", "troubleshooting", "evidence", "proposed_changes"], hint: "缺陷类 Issue 单独使用的区块组合。" },
+  pr_check_run: { label: "PR Check Run 可视化", kind: "boolean", value: "true", hint: "在 PR 的 Checks 里展示审查进度与结论。" },
+  pr_auto_review: { label: "PR 自动提交 Review", kind: "boolean", value: "true", hint: "审查完成后直接提交 GitHub Review。" },
+  pr_auto_merge_enabled: { label: "检查通过后自动合并", kind: "boolean", value: false ? "true" : "false", hint: "仅当必需检查全部通过时合并。" },
+  pr_auto_merge_method: { label: "自动合并方式", kind: "enum", value: "squash", options: ["merge", "squash", "rebase"], hint: "自动合并使用的合并策略。" },
+  pr_auto_merge_required_checks: { label: "自动合并必需检查", kind: "string", value: "ci/build,ci/test", hint: "逗号分隔的必需检查名。" },
+  scan_enabled: { label: "定时扫描", kind: "boolean", value: "true", hint: "按仓库间隔定时扫描新 Issue / PR。" },
+  repo_rules_enabled: { label: "仓库规则默认开关", kind: "boolean", value: "true", hint: "控制仓库目录与外部链接规则。" },
+  review_rules_global_tier: { label: "全局规则容量档位", kind: "enum", value: "standard", options: ["basic", "standard", "large"], hint: "档位越高可保存的全局规则越长。" },
+  embedding_base_url: { label: "Embedding Base URL", kind: "string", value: "https://api.deepseek.com/v1", hint: "重复检测与相似 Issue 召回使用的嵌入服务。" },
+  embedding_api_key: { label: "Embedding API Key", kind: "secret", secret: true, value: "sk-••••••••", hasValue: true, hint: "加密保存，不回显。" },
+  embedding_model: { label: "Embedding 模型", kind: "string", value: "text-embedding-3-large", hint: "向量维度需与库内一致（3072）。" },
+  agent_team_enabled: { label: "专家团队审查", kind: "boolean", value: "true", hint: "启用后由多位专家并行评审，再由主编合并。" },
+  auto_fix_enabled: { label: "自动修复建议", kind: "boolean", value: "false", hint: "为低风险发现生成可应用的修复补丁。" },
+  spam_handling: { label: "垃圾内容处理", kind: "enum", value: "label", options: ["off", "label", "close"], hint: "识别为垃圾的 Issue 处理方式。" },
+  alert_webhook_url: { label: "告警 Webhook", kind: "string", value: "", hint: "任务失败 / 队列积压时推送的地址。" },
+  alert_failed_tasks_threshold: { label: "失败任务阈值", kind: "number", value: "3", hint: "一小时失败任务超过该值触发告警。" },
+  alert_queue_backlog_threshold: { label: "队列积压阈值", kind: "number", value: "20", hint: "排队任务超过该值触发告警。" },
+  alert_stale_tasks_threshold: { label: "滞留任务阈值", kind: "number", value: "6", hint: "运行超时任务数超过该值触发告警。" },
+  log_level: { label: "日志级别", kind: "enum", value: "info", options: ["debug", "info", "warn", "error"], hint: "调整后需重启服务生效。" },
+  webui_api_token: { label: "WebUI 访问令牌", kind: "secret", secret: true, value: "••••••••", hasValue: true, hint: "旧版令牌登录入口；建议改用账号密码或 GitHub 登录。" },
+  oauth_client_id: { label: "OAuth Client ID", kind: "string", value: "Iv1.preview0001", hint: "仅用于 WebUI 登录。" },
+  oauth_client_secret: { label: "OAuth Client Secret", kind: "secret", secret: true, value: "••••••••", hasValue: true, hint: "加密保存，不回显。" },
+  github_webhook_enabled: { label: "Webhook 事件入口", kind: "boolean", value: "true", hint: "关闭后新 Issue / PR 不会实时触发分析。" },
+  github_webhook_secret: { label: "Webhook Secret", kind: "secret", secret: true, value: "••••••••", hasValue: true, hint: "用于校验 GitHub 投递签名。" },
+};
+
+function settingItem(key) {
+  const meta = SETTING_META[key] ?? { label: key, kind: "string", value: "", hint: "" };
+  return {
+    key,
+    group: "general",
+    kind: meta.kind ?? "string",
+    label: meta.label,
+    hint: meta.hint ?? "",
+    secret: Boolean(meta.secret),
+    repoScoped: false,
+    hotReload: "poll",
+    ...(meta.options ? { options: meta.options } : {}),
+    source: "database",
+    value: String(meta.value),
+    envConfigured: true,
+    envVar: key.toUpperCase(),
+    defaultValue: meta.kind === "boolean" ? "false" : "",
+    hasValue: meta.hasValue ?? true,
+    updatedAt: iso(120),
+  };
+}
+
+const ISSUE_RESULT = {
+  subjectType: "issue",
+  subjectNumber: 199,
+  repositoryFullName: "acme/prism-demo",
+  revision: "rev-8a1f2c",
+  published: true,
+  createdAt: iso(35),
+  result: {
+    summary: "定时扫描在开启「跟踪 Issue」后，同一仓库的重复 Issue 会被反复入队，导致审查队列积压。",
+    severity: "S2",
+    priority: "P1",
+    quality: "good",
+    category: "bug",
+    suggestedTitle: "fix(scan): 跟踪 Issue 去重失效导致任务重复入队",
+    probableCause: "扫描任务按 updatedAt 去重，但跟踪 Issue 的正文在每次扫描后被 bot 更新，反而不断刷新 updatedAt。",
+    confidence: { severity: 0.86, rootCause: 0.72, suggestion: 0.64 },
+    evidence: [
+      { kind: "log", excerpt: "scan.run repo=acme/prism-demo created=2 skipped=0 同一 Issue 连续两轮入队" },
+      { kind: "code", excerpt: "apps/api/src/scan/pass.ts:118 使用 updatedAt 比较，未排除 bot 自身写入" },
+    ],
+    troubleshooting: [
+      "在仓库扫描页连续两次点击「立即扫描」，观察是否重复创建任务",
+      "检查 .apertureprism 跟踪 Issue 的更新时间是否每轮都被刷新",
+    ],
+    missingInformation: ["Node 与 pnpm 版本", "是否启用了「创建跟踪 Issue」选项"],
+    suggestedLabels: ["bug", "scan", "severity:S2"],
+    suggestedAssignee: "coldbreeze",
+    proposedChanges: [
+      { path: "apps/api/src/scan/pass.ts", locator: "L118", change: "去重时以 bot 写入前的 updatedAt 为准，或改用 fingerprint 比对" },
+      { path: "apps/api/src/scan/tracking.ts", locator: "L64", change: "跟踪 Issue 正文更新改为静默写入，不刷新 updatedAt" },
+    ],
+    suggestedActions: ["补充扫描去重的回归测试", "为跟踪 Issue 增加 fingerprint 列"],
+  },
+};
+
+const PR_RESULT = {
+  subjectType: "pr",
+  subjectNumber: 203,
+  repositoryFullName: "acme/prism-demo",
+  revision: "6fb4b2d",
+  published: true,
+  createdAt: iso(20),
+  result: {
+    summary: "内嵌 Node 启动时补上 LD_LIBRARY_PATH 与诊断信息，方向正确；需要注意 Windows 路径分隔与失败时的日志脱敏。",
+    overallTone: "comment",
+    changedFileCount: 6,
+    additions: 184,
+    deletions: 22,
+    findings: [
+      { rule: "correctness/path-join", severity: "medium", file: "apps/desktop/src/node-launch.ts", message: "拼接动态库目录时使用字符串拼接，Windows 下会混用分隔符。", evidence: "const dir = base + '/lib';", suggestion: "改用 path.join(base, 'lib') 并按平台取分隔符。", afterLine: 42 },
+      { rule: "security/log-secret", severity: "high", file: "apps/desktop/src/diagnostics.ts", message: "诊断信息会输出环境变量快照，可能包含令牌。", evidence: "log(JSON.stringify(process.env));", suggestion: "输出前过滤 *TOKEN* / *SECRET* / *KEY* 字段。", afterLine: 118 },
+      { rule: "style/no-unused-export", severity: "info", file: "apps/desktop/src/node-launch.ts", message: "export 的 resolveLibDir 仅在本文件使用。", evidence: "export function resolveLibDir(", suggestion: "去掉 export。", afterLine: 12 },
+    ],
+  },
+};
+
+const MEMORY_ITEMS = [
+  { id: "mem-1", repositoryId: null, kind: "rule", title: "禁止直接修改数据库 schema", content: "schema 变更必须先生成正式 Drizzle migration 再提交，评审时优先检查迁移文件是否配套。", sourceType: "manual", sourceRef: null, consolidated: true, createdAt: iso(600), updatedAt: iso(600) },
+  { id: "mem-2", repositoryId: "repo-1", kind: "knowledge", title: "桌面端构建依赖 pnpm workspace 协议", content: "apps/desktop 依赖 @apertureprism/shared 的 workspace:* 版本，单独 npm install 会失败。", sourceType: "manual", sourceRef: null, consolidated: true, createdAt: iso(1500), updatedAt: iso(1500) },
+  { id: "mem-3", repositoryId: "repo-1", kind: "reflection", title: "#199 重复入队：去重键应包含 fingerprint", content: "本轮分析发现跟踪 Issue 的更新会刷新 updatedAt，导致按时间去重失效；后续遇到类似入队问题应先看去重键。", sourceType: "issue_analysis", sourceRef: "#199", consolidated: false, createdAt: iso(30), updatedAt: iso(30) },
+  { id: "mem-4", repositoryId: "repo-2", kind: "reflection", title: "#181 审查漏掉 i18n 文案", content: "PR 审查对新增界面文案的语言一致性检查不足，应在规则里补一条 i18n 检查。", sourceType: "pr_review", sourceRef: "#181", consolidated: false, createdAt: iso(500), updatedAt: iso(500) },
+  { id: "mem-5", repositoryId: null, kind: "reflection", title: "多平台构建验证很有价值", content: "Tauri 三平台构建能在合并前暴露动态库与签名问题，建议涉及 Rust 的 PR 都触发一次。", sourceType: "pr_review", sourceRef: "#203", consolidated: false, createdAt: iso(18), updatedAt: iso(18) },
+];
+
+const PROVIDER_OVERVIEW = {
+  policies: [
+    { role: "issue_analysis", version: 3, createdAt: iso(2000), candidates: [{ provider: "deepseek", model: "deepseek-chat", accountName: "deepseek-main" }, { provider: "newapi", model: "gpt-4o-mini", accountName: "newapi-backup" }] },
+    { role: "pr_review", version: 4, createdAt: iso(1800), candidates: [{ provider: "deepseek", model: "deepseek-reasoner", accountName: "deepseek-main" }] },
+    { role: "expert_review", version: 1, createdAt: iso(900), candidates: [{ provider: "newapi", model: "gpt-4o", accountName: "newapi-main" }] },
+    { role: "memory_consolidation", version: 2, createdAt: iso(3000), candidates: [{ provider: "deepseek", model: "deepseek-chat", accountName: "deepseek-main" }] },
+  ],
+  accounts: [
+    { provider: "deepseek", name: "deepseek-main", baseUrl: "https://api.deepseek.com/v1", available: true },
+    { provider: "newapi", name: "newapi-main", baseUrl: "https://newapi.example.com/v1", available: true },
+  ],
+};
+
+const USERS = [
+  { login: "preview-admin", displayName: "预览管理员", isAdmin: true, isReadOnly: false },
+  { login: "coldbreeze", displayName: "寒拂晴", isAdmin: true, isReadOnly: false },
+  { login: "mjy1113451", displayName: "You have no egg", isAdmin: false, isReadOnly: false },
+  { login: "reviewer-bot", displayName: "只读审核员", isAdmin: false, isReadOnly: true },
+];
+
+const LABEL_RULES = {
+  prefixes: ["category", "severity", "priority"],
+  items: [
+    { key: "category:bug", label: "bug", enabled: true },
+    { key: "category:enhancement", label: "enhancement", enabled: true },
+    { key: "severity:S1", label: "critical", enabled: true },
+    { key: "severity:S2", label: "severity:S2", enabled: false },
+    { key: "priority:P1", label: "priority:P1", enabled: true },
+  ],
+};
+
+const GRANTS = {
+  items: [
+    { userLogin: "coldbreeze", repositoryId: "repo-1", access: "manage" },
+    { userLogin: "coldbreeze", repositoryId: "repo-2", access: "view" },
+    { userLogin: "mjy1113451", repositoryId: "repo-1", access: "view" },
+    { userLogin: "reviewer-bot", repositoryId: "repo-3", access: "view" },
+  ],
+};
+
+const VECTOR_STATS = {
+  documents: 1842,
+  withEmbedding: 1793,
+  withSignals: 1654,
+  repositoryCoverage: 3,
+  embeddingModel: "text-embedding-3-large",
+  embeddingConfigured: true,
+  lastIndexedAt: iso(24),
+};
+
+const INDEX_STATUS = {
+  lastPass: { pass: 42, rebuild: false, startedAt: iso(26), finishedAt: iso(24), durationMs: 96_400, repos: 3, indexed: 48, skippedUnchanged: 1794, embedded: 31, errors: [] },
+  pendingTrigger: false,
+  pendingRebuild: false,
+};
+
+const LOGS = {
+  events: [
+    { taskId: "task-203-pr", eventType: "task.publishing", data: { channel: "github_pull_request_review" }, createdAt: iso(2) },
+    { taskId: "task-203-pr", eventType: "task.analysis_usage", data: { model: "deepseek-reasoner", inputTokens: 21450, outputTokens: 1680 }, createdAt: iso(9) },
+    { taskId: "task-199-issue", eventType: "task.publishing", data: { channel: "issue_comment" }, createdAt: iso(3) },
+    { taskId: "task-192-issue", eventType: "task.retry_scheduled", data: { category: "provider_timeout", attempt: 3 }, createdAt: iso(63) },
+    { taskId: "task-188-issue", eventType: "task.canceled", data: { by: "coldbreeze" }, createdAt: iso(180) },
+    { taskId: "task-idx", eventType: "task.leased", data: { workerId: "worker-01" }, createdAt: iso(4) },
+  ],
+  deliveries: [
+    { eventName: "pull_request.opened", status: "ok", outcomeReason: null, receivedAt: iso(20) },
+    { eventName: "issues.opened", status: "ok", outcomeReason: null, receivedAt: iso(34) },
+    { eventName: "pull_request.synchronize", status: "ignored", outcomeReason: "duplicate_delivery", receivedAt: iso(58) },
+    { eventName: "issue_comment.created", status: "ok", outcomeReason: null, receivedAt: iso(96) },
+  ],
+};
+
+const METRICS = {
+  counters: { "tasks.created": 128, "tasks.completed": 112, "tasks.failed": 9, "webhook.received": 342, "api.requests": 5821 },
+  durations: {
+    "task.analysis": { count: 112, totalMs: 7_842_000 },
+    "task.review": { count: 64, totalMs: 5_120_400 },
+    "api.request": { count: 5821, totalMs: 486_200 },
+  },
+  gauges: { "queue.depth": 3, "tasks.running": 2, "db.pool.active": 4, "sse.clients": 1 },
+  since: iso(60 * 26),
+};
+
+const ALERTS = {
+  items: [
+    { id: "alert-1", severity: "warning", message: "队列积压 3 条，超过阈值 20 的 15%", status: "resolved", firstAt: iso(180), lastAt: iso(120), value: 3 },
+    { id: "alert-2", severity: "critical", message: "GitHub API 触发限流，重试等待中", status: "active", firstAt: iso(20), lastAt: iso(4), value: 1 },
+  ],
+};
+
+const CAPABILITIES = {
+  enabled: true,
+  skills: [
+    { id: "skill-security", name: "安全审查", appliesTo: "pr", description: "检查注入、鉴权、密钥泄露等风险" },
+    { id: "skill-perf", name: "性能审查", appliesTo: "pr", description: "识别 N+1、重复计算与阻塞调用" },
+    { id: "skill-i18n", name: "文案一致性", appliesTo: "pr", description: "检查界面文案语言与术语一致" },
+    { id: "skill-repro", name: "复现路径", appliesTo: "issue", description: "从描述中补齐可复现步骤" },
+  ],
+  experts: [
+    { id: "expert-backend", name: "后端专家", appliesTo: "pr" },
+    { id: "expert-frontend", name: "前端专家", appliesTo: "pr" },
+    { id: "expert-triage", name: "分诊专家", appliesTo: "issue" },
+  ],
+};
+
+const AUDIT = {
+  items: [
+    { id: "aud-1", actor: "coldbreeze", action: "settings.update", target: "pr_auto_merge_enabled", detail: { from: "true", to: "false" }, ip: "203.0.113.24", createdAt: iso(12) },
+    { id: "aud-2", actor: "coldbreeze", action: "provider.save", target: "deepseek/deepseek-main", detail: { model: "deepseek-chat" }, ip: "203.0.113.24", createdAt: iso(70) },
+    { id: "aud-3", actor: "preview-admin", action: "results.revoke", target: "acme/prism-demo#203", detail: { comments: 2, reviews: 1, labels: 1 }, ip: "198.51.100.7", createdAt: iso(240) },
+    { id: "aud-4", actor: "preview-admin", action: "auth.login", target: null, detail: { method: "oauth" }, ip: "198.51.100.7", createdAt: iso(320) },
+  ],
+};
+
+const REPO_RULES = {
+  githubConfigured: true,
+  items: REPOS.map((fullName, i) => {
+    const [owner, name] = fullName.split("/");
+    return {
+      id: `repo-${i + 1}`,
+      owner,
+      name,
+      fullName,
+      enabled: i !== 2,
+      hasRulesDir: i !== 2,
+      files: i === 0 ? [{ name: "hard-rules.md", path: ".apertureprism/rules/hard-rules.md" }, { name: "style.md", path: ".apertureprism/rules/style.md" }] : i === 1 ? [{ name: "security.md", path: ".apertureprism/rules/security.md" }] : [],
+    };
+  }),
+};
+
+const GLOBAL_RULES = {
+  content: "# 全局审核规则\n\n- 禁止在日志中输出访问令牌与私钥\n- 数据库 schema 变更必须配套迁移文件\n- 中文界面文案统一使用「配置」而非「设定」\n- 涉及 Rust 的改动需通过三平台构建\n",
+  contentHash: "sha256:9f2c7a41",
+  updatedAt: iso(3200),
+  canManage: true,
+  maxChars: 20000,
+  maxBytes: 40000,
+};
+
+const RUNTIME_CONFIG = {
+  host: "127.0.0.1",
+  port: 8080,
+  logLevel: "info",
+  githubWebhookConfigured: true,
+  githubAppConfigured: true,
+  githubAppSlug: "apertureprism-preview",
+  webuiAuthEnabled: true,
+  modelProviders: ["deepseek", "newapi"],
+  embeddingModel: "text-embedding-3-large",
+  embeddingConfigured: true,
+  qqBotProtocols: ["onebot11"],
+  qqOfficialConfigured: true,
+  oauthConfigured: true,
+  oauthEnabled: true,
+  apiRateLimit: 120,
+  webhookRateLimit: 300,
+};
+
 function sendJson(res, status, body) {
   const payload = JSON.stringify(body);
   res.statusCode = status;
@@ -324,6 +610,64 @@ export function previewMockPlugin() {
 
         if (path === "/tasks/manual" && method === "POST") {
           return sendJson(res, 200, { outcome: "created", taskId: "task-preview-1", taskStatus: "queued" });
+        }
+
+
+        /* ---------- 预览页面示例数据 ---------- */
+        if (path === "/config") return sendJson(res, 200, RUNTIME_CONFIG);
+        if (path === "/settings/bootstrap") {
+          return sendJson(res, 200, {
+            healthy: true,
+            items: [
+              { key: "github_app_id", configured: true, required: true, label: "GitHub App ID", hint: "GitHub App 的 App ID。" },
+              { key: "github_app_private_key", configured: true, required: true, label: "GitHub App 私钥", hint: "用于签发安装令牌。" },
+              { key: "webhook_secret", configured: true, required: true, label: "Webhook Secret", hint: "校验 GitHub 回调签名。" },
+              { key: "deepseek_api_key", configured: true, required: false, label: "DeepSeek API Key", hint: "deepseek 模型的凭据。" },
+            ],
+          });
+        }
+        if (path === "/bot/status") return sendJson(res, 200, { status: "exited", ok: true });
+        if (path === "/settings") {
+          return sendJson(res, 200, { items: Object.keys(SETTING_META).map(settingItem) });
+        }
+        if (path === "/results") {
+          const type = url.searchParams.get("type") ?? "issue";
+          return sendJson(res, 200, { items: type === "pr" ? [PR_RESULT] : [ISSUE_RESULT] });
+        }
+        if (path === "/memory" && method === "GET") {
+          return sendJson(res, 200, {
+            items: MEMORY_ITEMS,
+            counts: { reflection: 3, rule: 1, knowledge: 1 },
+          });
+        }
+        if (path === "/providers") return sendJson(res, 200, PROVIDER_OVERVIEW);
+        if (path === "/users") return sendJson(res, 200, { items: USERS });
+        if (path === "/label-rules") return sendJson(res, 200, LABEL_RULES);
+        if (path === "/grants") return sendJson(res, 200, GRANTS);
+        if (path === "/vector") return sendJson(res, 200, VECTOR_STATS);
+        if (path === "/index/status") return sendJson(res, 200, INDEX_STATUS);
+        if (path === "/logs") return sendJson(res, 200, LOGS);
+        if (path === "/metrics") return sendJson(res, 200, METRICS);
+        if (path === "/alerts") return sendJson(res, 200, ALERTS);
+        if (path === "/capabilities") return sendJson(res, 200, CAPABILITIES);
+        if (path === "/audit") return sendJson(res, 200, AUDIT);
+        if (path === "/repo-rules/global") return sendJson(res, 200, GLOBAL_RULES);
+        if (path === "/repo-rules") return sendJson(res, 200, REPO_RULES);
+        if (/^\/repo-rules\/[^/]+$/.test(path)) {
+          const id = decodeURIComponent(path.slice("/repo-rules/".length));
+          const found = REPO_RULES.items.find((item) => item.id === id) ?? REPO_RULES.items[0];
+          return sendJson(res, 200, { ...found, ref: "main" });
+        }
+        if (path === "/webhook-selftest") {
+          return sendJson(res, 200, {
+            webhookUrl: "https://review.example.com/github/webhook",
+            urlLooksRight: true,
+            recentDeliveries: [
+              { event: "pull_request", statusCode: 200, deliveredAt: iso(20) },
+              { event: "issues", statusCode: 200, deliveredAt: iso(34) },
+            ],
+            diagnosis: "链路正常：最近 2 次投递均返回 200，签名校验通过。",
+          });
         }
 
         if (path === "/api/workbench/summary") {

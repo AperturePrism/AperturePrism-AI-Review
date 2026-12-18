@@ -147,7 +147,10 @@ export function LocalBackupPage() {
   if (!local) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="备份与恢复" />
+        <PageHeader
+          title="备份与恢复"
+          description="本机 SQLite 快照备份与恢复；服务器模式的备份在「系统配置」页。"
+        />
         <Card><CardBody>
           <p className="text-[13px] text-faint">本页仅 APP 内嵌本地服务模式可用；服务器模式的备份在「系统配置」页。</p>
         </CardBody></Card>

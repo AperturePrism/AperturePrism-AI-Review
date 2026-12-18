@@ -184,7 +184,7 @@ export function LogOverviewPage() {
         description="任务事件历史 + 实时推送，支持断点续传与翻阅以往日志"
         actions={
           <>
-            <Button variant="primary" onClick={copyDiagnostics} disabled={loading}>
+            <Button onClick={copyDiagnostics} disabled={loading}>
               {copied ? "已复制到剪贴板 ✓" : "复制诊断包"}
             </Button>
             <Button onClick={() => { bumpCache(); loadInitial(); }} disabled={loading}>
@@ -235,24 +235,26 @@ export function LogOverviewPage() {
       ) : null}
 
       <Card>
-        <CardHeader className="flex-wrap justify-between gap-3">
+        <CardHeader className="flex-wrap items-center justify-between gap-3">
           <CardTitle className="flex items-center gap-2">
             <Activity className="size-3.5 text-accent" aria-hidden="true" />
             事件日志
-          </CardTitle>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-xs text-faint tabular-nums">{visible.length} 条</span>
-            <Segmented
-              ariaLabel="事件日志筛选"
-              value={filter}
-              onChange={setFilter}
-              options={FILTERS.map((f) => ({ value: f.key, label: f.label }))}
-            />
-            <span className={`status-badge status-${sse.status}`}>
-              <span className="dot-pulse" /> {sse.status === "online" ? "实时" : sse.status}
+            <span className="text-[11px] font-normal text-faint tabular-nums">
+              {visible.length} 条
             </span>
-          </div>
+          </CardTitle>
+          <span className={`status-badge status-${sse.status}`}>
+            <span className="dot-pulse" /> {sse.status === "online" ? "实时" : sse.status}
+          </span>
         </CardHeader>
+        <div className="border-b border-line px-4 pb-3 sm:px-5">
+          <Segmented
+            ariaLabel="事件日志筛选"
+            value={filter}
+            onChange={setFilter}
+            options={FILTERS.map((f) => ({ value: f.key, label: f.label }))}
+          />
+        </div>
         <CardBody className="flex flex-col gap-3">
           {loading ? (
             <LoadingRows />

@@ -126,7 +126,10 @@ export function LocalAuditPage() {
   if (!local) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="操作审计" />
+        <PageHeader
+          title="操作审计"
+          description="本机写操作留痕；服务器模式的审计在「安全管理」页。"
+        />
         <Card><CardBody>
           <p className="text-[13px] text-faint">本页仅 APP 内嵌本地服务模式可用；服务器模式的审计在「安全」页。</p>
         </CardBody></Card>
@@ -137,7 +140,10 @@ export function LocalAuditPage() {
   if (denied) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="仅管理员可见" />
+        <PageHeader
+          title="仅管理员可见"
+          description="操作审计包含全机写操作记录，仅管理员可查看。"
+        />
         <Card><CardBody>
           <p className="text-[13px] text-faint">操作审计包含全机写操作记录，只有管理员可以查看。</p>
         </CardBody></Card>

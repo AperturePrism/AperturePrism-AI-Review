@@ -94,7 +94,10 @@ export function LocalExportsPage() {
   if (!local) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="数据导出" />
+        <PageHeader
+          title="数据导出"
+          description="导出本机分析结果；服务器模式的工作台支持同样的 SARIF 报告。"
+        />
         <Card>
           <CardBody>
             <p className="text-[13px] text-faint">

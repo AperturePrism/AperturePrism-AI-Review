@@ -47,6 +47,7 @@ const SOURCE_LABEL: Record<string, string> = {
   issue_analysis: "Issue 分析",
   pr_review: "PR 审查",
   consolidation: "合并沉淀",
+  manual: "手动写入",
 };
 
 export function MemoryPage() {
@@ -213,13 +214,13 @@ export function MemoryPage() {
 
       {isAdmin ? (
         <Card>
-          <CardHeader className="justify-between gap-3">
+          <CardHeader className="flex-col items-start gap-1">
             <CardTitle className="flex items-center gap-2">
               <Sparkles className="size-3.5 text-faint" aria-hidden="true" />
               新增规则 / 知识
             </CardTitle>
             <span className="text-xs text-faint">
-              手动写入审核规则或仓库知识，bot 后续的 Issue 分析 / PR 审查会参考（issue #32）
+              手动写入审核规则或仓库知识，bot 后续的 Issue 分析 / PR 审查会参考
             </span>
           </CardHeader>
           <CardBody className="flex flex-col gap-2.5">

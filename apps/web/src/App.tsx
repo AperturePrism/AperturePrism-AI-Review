@@ -11,7 +11,7 @@ import { fetchSetupStatus } from "./lib/api";
 import { Login } from "./pages/Login";
 import { ServerSetup } from "./pages/ServerSetup";
 import { SetupPage } from "./pages/SetupPage";
-import { navForMode, renderConsolePage, routeGroupTitle } from "./lib/navigation";
+import { PAGES, navForMode, renderConsolePage, routeGroupTitle } from "./lib/navigation";
 export { NAV, routeGroupTitle } from "./lib/navigation";
 export type { NavGroup } from "./lib/navigation";
 import { CommandPalette } from "./ui/command-palette";
@@ -201,10 +201,13 @@ function AuthedConsole(props: { onLogout: () => void }) {
     if (route.startsWith("/tasks/") && route.length > "/tasks/".length) {
       return { eyebrow: "审查队列", title: `任务 #${route.slice("/tasks/".length).slice(0, 8)}` };
     }
-    const match = nav.flatMap((g) => g.items).find((i) => i.path === active);
-    if (match) return { eyebrow: routeGroupTitle(active) ?? "工作台", title: match.label };
+    // 隐藏页（个人设置、日志、本地模式页）不在导航表里，仍要给出正确面包屑。
+    const match = PAGES.find((page) => page.path === active);
+    if (match) {
+      return { eyebrow: routeGroupTitle(active) ?? "工作台", title: match.label };
+    }
     return { eyebrow: "工作台", title: "关于" };
-  }, [route, active, nav]);
+  }, [route, active]);
 
   const mobileTabs = useMemo(
     () =>
@@ -229,7 +232,7 @@ function AuthedConsole(props: { onLogout: () => void }) {
         )}
         aria-label="侧边栏"
       >
-        <div className="flex items-center gap-2.5 px-4 pt-5 pb-4">
+        <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
           <img src="/aprism-logo.png" alt="AperturePrism" className="size-8 rounded-lg" />
           <div className="min-w-0">
             <a
@@ -248,11 +251,11 @@ function AuthedConsole(props: { onLogout: () => void }) {
           </div>
         </div>
 
-        <nav className="rd-scroll flex-1 overflow-y-auto px-3 pb-3" ref={navRef} aria-label="主导航">
+        <nav className="rd-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" ref={navRef} aria-label="主导航">
           {nav.map((group, gi) => (
-            <div key={gi} className="pt-4 first:pt-1">
+            <div key={gi} className="pt-3 first:pt-0.5">
               {group.title ? (
-                <div className="px-2 pb-1.5 text-[11px] font-semibold tracking-wider text-faint uppercase">
+                <div className="px-2 pb-1 text-[10.5px] font-semibold tracking-[0.12em] text-faint uppercase">
                   {group.title}
                 </div>
               ) : null}
@@ -292,6 +295,12 @@ function AuthedConsole(props: { onLogout: () => void }) {
             </div>
           ))}
         </nav>
+
+        {/* 导航超出视口时可滚动：用一条渐隐提示下方还有分组。 */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none -mt-6 h-6 shrink-0 bg-gradient-to-t from-surface to-transparent"
+        />
 
         {/* 本地单机模式没有多账号/可填写登录页：个人设置与退出登录都不适用。 */}
         {localMode ? null : (

@@ -57,11 +57,28 @@ const STATUS_TONE: Record<string, Tone> = {
   canceled: "neutral",
 };
 
-/** 任务状态徽标（保留原始 status 文案，颜色按状态映射）。 */
+/** 状态文案：界面显示中文，原始枚举保留在 title 里方便对照后端日志。 */
+export const STATUS_LABEL: Record<string, string> = {
+  queued: "排队中",
+  leased: "已领取",
+  running: "运行中",
+  publishing: "发布中",
+  completed: "已完成",
+  failed: "失败",
+  retry_wait: "待重试",
+  canceled: "已取消",
+  canceled_by_user: "用户取消",
+};
+
+export function statusLabel(status: string): string {
+  return STATUS_LABEL[status] ?? status;
+}
+
+/** 任务状态徽标（颜色按状态映射，文案走中文映射）。 */
 export function StatusPill({ status }: { status: string }) {
   return (
     <Badge tone={STATUS_TONE[status] ?? "neutral"} dot>
-      {status}
+      <span title={status}>{statusLabel(status)}</span>
     </Badge>
   );
 }

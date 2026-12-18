@@ -88,7 +88,7 @@ export function ReleasePicker({ current, includePrerelease, busy, onSwitch }: Pr
                   <span style={{ flex: 1 }} />
                   {confirming === release.version ? (
                     <>
-                      <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90" disabled={busy} onClick={() => { setConfirming(null); onSwitch(release.version); }}>
+                      <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90" disabled={busy} onClick={() => { setConfirming(null); onSwitch(release.version); }}>
                         确认切换
                       </button>
                       <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong border-transparent bg-transparent text-muted hover:bg-surface-2 hover:text-text" onClick={() => setConfirming(null)}>取消</button>

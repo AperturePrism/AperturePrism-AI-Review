@@ -150,9 +150,11 @@ export function ScanPage() {
       ) : (
         <div className="flex flex-col gap-4">
           <Card>
-            <CardHeader className="justify-between gap-3">
+            <CardHeader className="flex-col items-start gap-1">
               <CardTitle>全局开关</CardTitle>
-              <span className="text-xs text-faint">控制所有仓库的定时扫描（手动「立即扫描」始终可用）</span>
+              <span className="text-xs text-faint">
+                控制所有仓库的定时扫描；手动「立即扫描」始终可用
+              </span>
             </CardHeader>
             <CardBody className="flex flex-wrap items-center gap-3">
               <Badge tone={config.enabled ? "ok" : "neutral"} dot>
@@ -231,9 +233,18 @@ export function ScanPage() {
                               <input type="checkbox" className="size-3.5 accent-[var(--rd-accent)]" checked={draft.createTrackingIssues} onChange={(event) => patch(item.repositoryId, { createTrackingIssues: event.target.checked })} />
                             </td>
                             <td className="px-3 py-2.5 text-right">
-                              <Button size="sm" onClick={() => saveRepo(item)} disabled={!dirty || saving === item.repositoryId}>
-                                {saving === item.repositoryId ? "保存中…" : "保存"}
-                              </Button>
+                              {dirty ? (
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  onClick={() => saveRepo(item)}
+                                  disabled={saving === item.repositoryId}
+                                >
+                                  {saving === item.repositoryId ? "保存中…" : "保存"}
+                                </Button>
+                              ) : (
+                                <span className="text-xs text-faint">已保存</span>
+                              )}
                             </td>
                           </tr>
                         );

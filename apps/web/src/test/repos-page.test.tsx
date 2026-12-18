@@ -85,7 +85,8 @@ describe("已安装仓库页（#15 收尾）", () => {
     });
     renderPage();
     expect(await screen.findByText("widget")).toBeTruthy();
-    expect(screen.getByText("· acme")).toBeTruthy();
+    // 卡片里 owner/name 以等宽小字展示完整名；下拉选项里也有同名，取卡片内元素。
+    expect(screen.getAllByText("acme/widget").length).toBeGreaterThan(0);
     expect(screen.getByText("3 任务")).toBeTruthy();
     expect(screen.getByText("5 结果")).toBeTruthy();
   });

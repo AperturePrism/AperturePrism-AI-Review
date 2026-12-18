@@ -601,11 +601,9 @@ export function ReposPage() {
                     <FolderGit2 className="size-3.5" aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-text">
-                      {repo.name}
-                      <span className="ml-1.5 text-xs font-normal text-faint">
-                        · {repo.owner}
-                      </span>
+                    <div className="truncate text-sm font-semibold text-text">{repo.name}</div>
+                    <div className="mt-0.5 truncate font-mono text-[11px] text-faint">
+                      {repo.owner}/{repo.name}
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <Badge tone="info">{repo.taskCount} 任务</Badge>

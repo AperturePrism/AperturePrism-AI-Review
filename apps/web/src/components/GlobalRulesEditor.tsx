@@ -234,7 +234,10 @@ export function GlobalRulesEditor() {
             {!snapshot.canManage && (
               <p className="text-faint">当前账号为只读，不能修改或导入全局规则。</p>
             )}
-            <label htmlFor={`${id}-content`}>全局审核规则</label>
+            {/* 卡片标题已说明用途，标签只保留给读屏与测试。 */}
+            <label className="sr-only" htmlFor={`${id}-content`}>
+              全局审核规则
+            </label>
             <textarea
               id={`${id}-content`}
               className="min-h-8 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-text transition-colors placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
@@ -254,7 +257,7 @@ export function GlobalRulesEditor() {
                 resize: "vertical",
               }}
             />
-            <p id={`${id}-limit`} className="text-faint" style={{ margin: 0 }}>
+            <p id={`${id}-limit`} className="text-xs text-faint" style={{ margin: 0 }}>
               {draft.length.toLocaleString()} /{" "}
               {snapshot.maxChars.toLocaleString()} 字符；UTF-8 文本最多{" "}
               {snapshot.maxBytes.toLocaleString()} 字节。
@@ -266,7 +269,7 @@ export function GlobalRulesEditor() {
               <>
                 <div className="flex flex-wrap items-center gap-2" style={{ flexWrap: "wrap" }}>
                   <button
-                    className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
+                    className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
                     disabled={busy || !dirty}
                     onClick={() => void save()}
                   >
@@ -343,7 +346,7 @@ export function GlobalRulesEditor() {
                     </pre>
                     <div className="flex flex-wrap items-center gap-2" style={{ flexWrap: "wrap" }}>
                       <button
-                        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
+                        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
                         disabled={busy}
                         onClick={() => applyImport(false)}
                       >

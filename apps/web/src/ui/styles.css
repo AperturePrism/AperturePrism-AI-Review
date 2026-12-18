@@ -121,6 +121,12 @@ body::before {
 }
 
 @layer base {
+  /* 原生勾选框/单选框跟随主题，避免系统蓝跳出配色。 */
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--rd-accent);
+  }
+
   .rd-scroll {
     scrollbar-width: thin;
     scrollbar-color: var(--rd-line-strong) transparent;

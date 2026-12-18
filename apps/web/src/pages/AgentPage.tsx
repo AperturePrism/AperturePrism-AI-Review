@@ -70,7 +70,7 @@ export function AgentPage() {
         title={
           <span className="flex items-center gap-2">
             <Sparkles className="size-4 text-accent" aria-hidden="true" />
-            Agent 专家团队
+            Agent 能力
           </span>
         }
         description="Agent Skills 技能注册表与多专家编排管线：PR 审查由多位专家并行评审、主编合并"
@@ -113,7 +113,7 @@ export function AgentPage() {
       <Card>
         <CardHeader className="justify-between">
           <CardTitle>技能目录</CardTitle>
-          <span className="text-xs text-faint">{data?.skills.length ?? "–"} skills</span>
+          <span className="text-xs text-faint">{data?.skills.length ?? "–"} 个技能</span>
         </CardHeader>
         <CardBody>
           {error ? (
@@ -144,7 +144,7 @@ export function AgentPage() {
       <Card>
         <CardHeader className="justify-between">
           <CardTitle>专家团队</CardTitle>
-          <span className="text-xs text-faint">{data?.experts.length ?? "–"} experts</span>
+          <span className="text-xs text-faint">{data?.experts.length ?? "–"} 位专家</span>
         </CardHeader>
         <CardBody>
           {error ? (

@@ -77,7 +77,10 @@ export function LocalSettingsPage() {
   if (!local) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="本地设置" />
+        <PageHeader
+          title="本地设置"
+          description="配置本地单机模式的 GitHub 访问令牌；全部数据保存在本机 SQLite。"
+        />
         <Card>
           <CardBody>
             <p className="text-[13px] text-faint">本地设置仅在 APP 内嵌本地服务模式可用。</p>

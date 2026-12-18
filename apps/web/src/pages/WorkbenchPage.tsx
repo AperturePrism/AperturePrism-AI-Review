@@ -126,7 +126,7 @@ export function WorkbenchPage() {
         title="审查工作台"
         description="从规则、发现到质量门禁，在同一仓库范围内管理审查生命周期。"
         actions={
-          <MonoTag className="px-2 py-1 text-[11px] tracking-wide">Repository workspace</MonoTag>
+          <MonoTag className="px-2 py-1 text-[11px] tracking-wide">仓库工作区</MonoTag>
         }
       />
 
@@ -187,8 +187,9 @@ export function WorkbenchPage() {
         </CardBody>
       </Card>
 
+      {/* 13 个功能页横向放不下：改成可换行的胶囊组，窄屏也不会被裁。 */}
       <nav
-        className="rd-scroll -mx-1 flex items-center gap-1 overflow-x-auto border-b border-line px-1"
+        className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-surface p-2"
         aria-label="审查工作台功能"
       >
         {WORKBENCH_TABS.map((tab) => {
@@ -198,10 +199,10 @@ export function WorkbenchPage() {
               key={tab.id}
               href={`#/workbench/${tab.id}${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`}
               className={cn(
-                "-mb-px shrink-0 border-b-2 px-3 py-2 text-[13px] font-medium whitespace-nowrap transition-colors",
+                "shrink-0 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium whitespace-nowrap no-underline transition-colors hover:no-underline",
                 active
-                  ? "border-accent text-text"
-                  : "border-transparent text-muted hover:text-text",
+                  ? "bg-accent/12 text-accent shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--rd-accent)_35%,transparent)]"
+                  : "text-muted hover:bg-surface-2 hover:text-text",
               )}
               aria-current={active ? "page" : undefined}
             >

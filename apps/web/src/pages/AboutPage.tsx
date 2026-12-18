@@ -76,9 +76,12 @@ export function AboutPage() {
       <Card>
         <CardHeader><CardTitle>功能模块</CardTitle></CardHeader>
         <CardBody>
-          <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {MODULES.map((m) => (
-              <div key={m.name} className="rounded-lg border border-line bg-surface-2/40 p-3">
+              <div
+                key={m.name}
+                className="flex h-full flex-col rounded-lg border border-line bg-surface-2/40 p-3"
+              >
                 <div className="flex items-center gap-2 text-[13px] font-semibold text-text">
                   <Bug className="size-3.5 text-accent" aria-hidden="true" />
                   {m.name}
@@ -93,11 +96,13 @@ export function AboutPage() {
       <Card>
         <CardHeader><CardTitle>官网与项目</CardTitle></CardHeader>
         <CardBody>
-          <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
+          <div className="grid gap-3 sm:grid-cols-2">
             {links.map((l) => (
               <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="rounded-lg border border-line bg-surface-2/40 p-3 no-underline transition-colors hover:border-line-strong">
                 <div className="text-[13px] font-semibold text-accent">{l.title}</div>
-                <p className="mt-1.5 break-all font-mono text-xs text-muted">{l.text}</p>
+                <p className="mt-1.5 truncate font-mono text-xs text-muted" title={l.text}>
+                  {l.text}
+                </p>
               </a>
             ))}
           </div>

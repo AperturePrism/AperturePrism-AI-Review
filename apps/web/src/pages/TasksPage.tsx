@@ -32,6 +32,7 @@ import { Badge, MonoTag, StatusPill, TypeChip } from "../ui/badge";
 import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
 import { Empty, ErrorPanel, LoadingRows } from "../ui/states";
 import { Segmented, type SegmentedOption } from "../ui/segmented";
+import { statusLabel } from "../ui/badge";
 import {
   Menu,
   MenuCheckboxItem,
@@ -108,7 +109,7 @@ const TYPE_OPTIONS: SegmentedOption<string>[] = TYPE_FILTERS.map((t) => ({
 }));
 const STATUS_OPTIONS: SegmentedOption<string>[] = STATUS_FILTERS.map((s) => ({
   value: s,
-  label: s === "all" ? "全部状态" : s,
+  label: s === "all" ? "全部状态" : statusLabel(s),
 }));
 
 export function TasksPage() {
@@ -309,35 +310,37 @@ export function TasksPage() {
       />
 
       <Card>
-        <CardBody className="flex flex-col gap-2.5 p-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <CardBody className="flex flex-col gap-2.5 p-3">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <Segmented
+              className="sm:w-auto"
+              ariaLabel="按任务类型筛选"
+              options={TYPE_OPTIONS}
+              value={type}
+              onChange={setType}
+            />
+            <div className="relative w-full min-w-0 sm:min-w-48 sm:flex-1">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint"
+                aria-hidden="true"
+              />
+              <input
+                className="h-8 w-full rounded-lg border border-line bg-surface-2 pr-3 pl-8 text-[13px] text-text outline-none transition-colors placeholder:text-faint focus:border-accent/60 focus:ring-2 focus:ring-accent/25"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="搜索任务 ID / 对象 / 策略…"
+                aria-label="搜索任务"
+              />
+            </div>
+          </div>
           <Segmented
-            className="sm:w-auto"
-            ariaLabel="按任务类型筛选"
-            options={TYPE_OPTIONS}
-            value={type}
-            onChange={setType}
-          />
-          <Segmented
-            className="sm:w-auto"
+            className="w-full"
             ariaLabel="按任务状态筛选"
             options={STATUS_OPTIONS}
             value={status}
             onChange={setStatus}
           />
-          <div className="relative w-full min-w-0 sm:min-w-48 sm:flex-1">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint"
-              aria-hidden="true"
-            />
-            <input
-              className="h-8 w-full rounded-lg border border-line bg-surface-2 pr-3 pl-8 text-[13px] text-text outline-none transition-colors placeholder:text-faint focus:border-accent/60 focus:ring-2 focus:ring-accent/25"
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="搜索任务 ID / 对象 / 策略…"
-              aria-label="搜索任务"
-            />
-          </div>
         </CardBody>
       </Card>
 

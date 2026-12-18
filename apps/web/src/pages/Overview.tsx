@@ -108,7 +108,7 @@ export function Overview({ sse }: { sse: SseState }) {
         <Card>
           <CardHeader className="justify-between">
             <CardTitle>任务状态分布</CardTitle>
-            <span className="text-xs text-faint">{tasks?.total ?? "–"} total</span>
+            <span className="text-xs text-faint tabular-nums">共 {tasks?.total ?? "–"} 个任务</span>
           </CardHeader>
           <CardBody className="flex flex-col gap-4">
             {!tasks ? (
@@ -125,7 +125,7 @@ export function Overview({ sse }: { sse: SseState }) {
                       key={s}
                     >
                       <span className="truncate text-xs text-muted">{meta.label}</span>
-                      <span className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+                      <span className="block h-1.5 overflow-hidden rounded-full bg-surface-2">
                         <span
                           className="block h-full rounded-full"
                           style={{ width: `${Math.round((count / total) * 100)}%`, background: meta.color }}
@@ -251,7 +251,7 @@ function HealthPanel(props: { health: ReadyHealth | null; error: string | null }
           <Zap className="size-3.5 text-faint" aria-hidden="true" />
           {props.health ? (
             <Badge tone={healthy ? "ok" : "err"} dot>
-              {healthy ? "ready" : "degraded"}
+              {healthy ? "就绪" : "降级"}
             </Badge>
           ) : (
             <Badge tone="neutral" dot>
@@ -280,7 +280,7 @@ function HealthPanel(props: { health: ReadyHealth | null; error: string | null }
                     <span className="text-faint">{d.icon}</span>
                     {d.name}
                   </span>
-                  <span className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+                  <span className="block h-1.5 overflow-hidden rounded-full bg-surface-2">
                     <span
                       className="block h-full w-full rounded-full"
                       style={{ background: ok ? "var(--rd-ok)" : "var(--rd-err)" }}
@@ -292,7 +292,7 @@ function HealthPanel(props: { health: ReadyHealth | null; error: string | null }
                       ok ? "text-ok" : "text-err",
                     )}
                   >
-                    {ok ? "ok" : "down"}
+                    {ok ? "正常" : "异常"}
                   </span>
                 </div>
               );

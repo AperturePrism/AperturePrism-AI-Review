@@ -600,7 +600,7 @@ export function UpdatePanel() {
           {checking ? "检查中…" : phase === "timeout" ? "手动确认更新" : "检查更新"}
         </button>
         <button
-          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
           onClick={() => void update()}
           disabled={updating || phase === "timeout" || checking || !progressReady || !authoritative || !status?.updateAvailable || inProgress}
           title={updating || inProgress || phase === "timeout" ? "已有更新等待运行版本确认，请勿重复操作" : !authoritative ? "最新版本尚未确认" : status && !status.updateAvailable ? "已是最新版本，无需更新" : undefined}
@@ -750,7 +750,7 @@ export function UpdatePanel() {
               </p>
               <div className="flex flex-wrap items-center gap-2" style={{ marginTop: 8 }}>
                 <button
-                  className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
+                  className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90"
                   data-testid="rollback-confirm"
                   onClick={() => void rollback(pendingMode)}
                 >
