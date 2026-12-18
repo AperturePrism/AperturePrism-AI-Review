@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import {
+  getLastLocalRuntimeError,
   hasApiBase,
   isAndroidApp,
   normalizeServerBase,
@@ -18,6 +19,7 @@ import {
 export function ServerSetup(props: { onSaved?: () => void }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [diagnostics, setDiagnostics] = useState("");
   const [localizing, setLocalizing] = useState(false);
 
   const submit = (event: FormEvent) => {
@@ -42,6 +44,7 @@ export function ServerSetup(props: { onSaved?: () => void }) {
     if (localizing) return;
     setLocalizing(true);
     setError(null);
+    setDiagnostics("");
     try {
       if (!(await startLocalRuntime())) {
         setError(
@@ -49,6 +52,8 @@ export function ServerSetup(props: { onSaved?: () => void }) {
             ? "本机内置服务未启动，暂时无法跳过。请填写服务器地址，或彻底退出 APP 后重试。"
             : "当前平台没有内置本地服务，无法跳过；请填写服务器地址。",
         );
+        // 原生壳会带回 backend.log 尾部与启动阶段信息，展开即可复制排查。
+        setDiagnostics(getLastLocalRuntimeError());
         return;
       }
       if (props.onSaved) props.onSaved();
@@ -87,6 +92,24 @@ export function ServerSetup(props: { onSaved?: () => void }) {
           </div>
           {error ? (
             <p className="state state-error" role="alert">{error}</p>
+          ) : null}
+          {diagnostics ? (
+            <details>
+              <summary style={{ cursor: "pointer", fontSize: 12 }}>查看诊断信息</summary>
+              <pre
+                style={{
+                  margin: "8px 0 0",
+                  maxHeight: 180,
+                  overflow: "auto",
+                  whiteSpace: "pre-wrap",
+                  wordBreak: "break-word",
+                  fontSize: 11,
+                  lineHeight: 1.5,
+                }}
+              >
+                {diagnostics}
+              </pre>
+            </details>
           ) : null}
           <button type="submit" className="btn btn-primary btn-block">
             保存并继续

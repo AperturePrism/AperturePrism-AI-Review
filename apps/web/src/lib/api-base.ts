@@ -90,6 +90,14 @@ export async function initLocalApiBase(): Promise<string> {
   return localRuntimeBase;
 }
 
+/** 最近一次 `startLocalRuntime` 失败的详细信息（展示在服务器设置页，方便排查真机问题）。 */
+let lastLocalRuntimeError = "";
+
+/** 最近一次启用本机服务失败的原因；成功或未尝试时为空。 */
+export function getLastLocalRuntimeError(): string {
+  return lastLocalRuntimeError;
+}
+
 /**
  * 跳过服务器配置，直接启用本机内嵌服务（Android APP）。
  *
@@ -97,17 +105,32 @@ export async function initLocalApiBase(): Promise<string> {
  * 失败（迁移较慢、进程异常退出等）才会停在「服务器地址」页。此时先重试
  * 一次取地址，仍失败就让原生壳重启本地服务后再取。
  *
+ * 失败原因会写入 `lastLocalRuntimeError`（含原生壳返回的 backend.log 尾部），
+ * 由服务器设置页展示，避免只能看到一句泛化提示。
+ *
  * 桌面端没有内嵌服务（Rust 不启动本地服务），始终返回 false。
  */
 export async function startLocalRuntime(): Promise<boolean> {
-  if (!isTauri()) return false;
+  lastLocalRuntimeError = "";
+  if (!isTauri()) {
+    lastLocalRuntimeError = "当前不在 APP 运行环境内";
+    return false;
+  }
   if (await initLocalApiBase()) return true;
   try {
     await invokeNative("restart_local_server");
-  } catch {
+  } catch (error) {
+    lastLocalRuntimeError =
+      typeof error === "string"
+        ? error
+        : error instanceof Error
+          ? error.message
+          : String(error);
     return false;
   }
-  return (await initLocalApiBase()).length > 0;
+  if ((await initLocalApiBase()).length > 0) return true;
+  lastLocalRuntimeError = "内嵌服务重启后仍未返回可用地址（local_api_base 为空）";
+  return false;
 }
 
 /** 当前是否运行在 Tauri 内嵌本地服务模式（未被用户配置的服务器地址覆盖）。 */

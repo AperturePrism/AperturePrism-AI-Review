@@ -205,6 +205,27 @@ fn launch_node(
     let native_dir =
         android_native_lib_dir().ok_or_else(|| "nativeLibraryDir unavailable".to_string())?;
     let node_exe = format!("{native_dir}/libnode.so");
+    if !std::path::Path::new(&node_exe).exists() {
+        return Err(format!(
+            "找不到内嵌 Node：{node_exe}\n当前 APK 可能没有打进该 ABI 的 libnode.so（手机请安装 app-arm64-debug.apk）"
+        ));
+    }
+
+    // Android 的 linker 默认搜索路径不包含应用的 nativeLibraryDir：直接执行
+    // libnode.so 时它的 DT_NEEDED（libc++_shared.so）会找不到并以非零码退出，
+    // 表现为一直等不到 READY。显式把 nativeLibraryDir 加进子进程的库搜索路径。
+    let inherited_library_path = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
+    let library_path = if inherited_library_path.is_empty() {
+        native_dir.clone()
+    } else {
+        format!("{native_dir}:{inherited_library_path}")
+    };
+    let libcxx_present = std::path::Path::new(&format!("{native_dir}/libc++_shared.so")).exists();
+    // Android 没有 /tmp：把 TMPDIR/HOME 指到应用数据目录，避免 Node/SQLite 写临时文件失败。
+    let tmp_dir = data_dir.join("tmp");
+    if std::fs::create_dir_all(&tmp_dir).is_ok() {
+        restrict_permissions(&tmp_dir, 0o700);
+    }
 
     let token = random_token();
     let log_path = data_dir.join("backend.log");
@@ -217,10 +238,17 @@ fn launch_node(
         .env("AP_BUNDLE_VERSION", bundle_version)
         .env("AP_SHELL_VERSION", shell_version)
         .env("AP_AUTH_TOKEN", &token)
+        .env("LD_LIBRARY_PATH", &library_path)
+        .env("HOME", data_dir)
+        .env("TMPDIR", &tmp_dir)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("spawn {node_exe} failed: {error}"))?;
+        .map_err(|error| {
+            format!(
+                "spawn {node_exe} failed: {error}\nLD_LIBRARY_PATH={library_path}；libc++_shared.so 存在={libcxx_present}"
+            )
+        })?;
 
     let pid = child.id();
     let (ready_tx, ready_rx) = mpsc::channel::<u16>();
@@ -233,7 +261,10 @@ fn launch_node(
         Err(_) => {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("local backend did not report a READY port".to_string());
+            return Err(with_backend_log(
+                "local backend did not report a READY port",
+                &log_path,
+            ));
         }
     };
 
@@ -245,7 +276,7 @@ fn launch_node(
 
     if let Err(error) = wait_for_health(port, &token, pid) {
         handle.stop();
-        return Err(error);
+        return Err(with_backend_log(error, &log_path));
     }
 
     let mut guard = state
@@ -254,6 +285,41 @@ fn launch_node(
         .map_err(|_| "local server state poisoned".to_string())?;
     *guard = Some(handle);
     Ok(port)
+}
+
+/// 启动失败时把 backend.log 尾部和错误一起返回，前端可以展开查看/复制。
+#[cfg(target_os = "android")]
+fn with_backend_log(message: impl Into<String>, log_path: &std::path::Path) -> String {
+    format!(
+        "{}\n--- backend.log（末尾 4KB）---\n{}",
+        message.into(),
+        read_log_tail(log_path, 4096)
+    )
+}
+
+/// 读取日志文件最后 `max_bytes` 字节；文件不存在/读取失败时返回可读说明。
+#[cfg(target_os = "android")]
+fn read_log_tail(path: &std::path::Path, max_bytes: u64) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return "（backend.log 不存在）".to_string();
+    };
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return "（backend.log 打不开）".to_string();
+    };
+    let start = metadata.len().saturating_sub(max_bytes);
+    if file.seek(SeekFrom::Start(start)).is_err() {
+        return "（backend.log 读取失败）".to_string();
+    }
+    let mut buffer = Vec::new();
+    let _ = file.take(max_bytes).read_to_end(&mut buffer);
+    let text = String::from_utf8_lossy(&buffer).into_owned();
+    if start > 0 {
+        format!("…（已截断，仅显示最后 {max_bytes} 字节）\n{text}")
+    } else {
+        text
+    }
 }
 
 /// 把子进程输出追加到 `backend.log`，并从 stdout 里识别 `READY <port>`。
