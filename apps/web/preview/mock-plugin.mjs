@@ -254,6 +254,29 @@ export function previewMockPlugin() {
           });
         }
 
+        if (path === "/scans/config" && method === "GET") {
+          return sendJson(res, 200, {
+            enabled: true,
+            items: REPOS.map((fullName, i) => {
+              const [owner, name] = fullName.split("/");
+              return { repositoryId: `repo-${i + 1}`, owner, name, fullName, installed: true, enabled: true, intervalMinutes: 60, maxIssues: 20, maxPrs: 20, autoAnalyzeIssues: true, autoAnalyzePrs: true, createTrackingIssues: false, updatedAt: iso(60 * 24 * 3) };
+            }),
+          });
+        }
+        if (path === "/scans/config" && method === "PUT") {
+          return sendJson(res, 200, { status: "ok" });
+        }
+        if (path === "/scans/run" && method === "POST") {
+          return sendJson(res, 200, { status: "ok" });
+        }
+        if (path === "/scans/runs" && method === "GET") {
+          return sendJson(res, 200, {
+            items: [
+              { id: "scan-1", repositoryId: "repo-1", repositoryFullName: REPOS[0], startedAt: iso(30), finishedAt: iso(29), status: "completed", trigger: "scheduled", scannedIssues: 6, scannedPrs: 4, createdIssueTasks: 2, createdPrTasks: 1, createdTrackingIssues: 0, skipped: 1, error: null },
+            ],
+          });
+        }
+
         if (path === "/repositories" && method === "GET") {
           return sendJson(res, 200, {
             items: REPOS.map((fullName, i) => {
