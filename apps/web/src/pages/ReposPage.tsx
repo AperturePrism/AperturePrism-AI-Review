@@ -25,6 +25,7 @@ import {
   type RepositorySettingItem,
   type RepoSubjectItem,
 } from "../lib/api";
+import { isLocalRuntime } from "../lib/api-base";
 import { explainError, explainUnknown } from "../lib/errors";
 import { enumOptionLabel } from "../lib/labels";
 import { useToast } from "../components/Toast";
@@ -543,15 +544,17 @@ export function ReposPage() {
               无法加载 Issue / PR 列表：{subjectsError} 仍可手动输入编号后触发。
             </p>
           ) : null}
-          <ManualReviewBatch
-            repository={triggerRepo}
-            type={triggerType}
-            subjects={subjects}
-            loading={subjectsBusy}
-            listError={subjectsError}
-            disabled={triggerBusy}
-            onBusyChange={setBatchBusy}
-          />
+          {isLocalRuntime() ? null : (
+            <ManualReviewBatch
+              repository={triggerRepo}
+              type={triggerType}
+              subjects={subjects}
+              loading={subjectsBusy}
+              listError={subjectsError}
+              disabled={triggerBusy}
+              onBusyChange={setBatchBusy}
+            />
+          )}
         </CardBody>
       </Card>
 

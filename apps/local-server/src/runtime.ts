@@ -27,6 +27,7 @@ import {
 import { sqliteMigrations } from "./migrations.generated.js";
 import {
   enqueueManualTask,
+  listRepoSubjects,
   getTaskDetail,
   integrationStatus,
   listTasks,
@@ -203,6 +204,7 @@ export interface LocalRuntime {
   /** HTTP 接口使用的任务读写能力。 */
   database(): RuntimeHandlerDeps;
   enqueueManualTask(input: ManualTaskInput, actor?: string): Promise<ManualTaskResult>;
+  listRepoSubjects(fullName: string, type: "issue" | "pr", limit: number): Promise<{ items: { number: number; title: string }[] }>;
   listTasks(
     query: TaskListQuery,
   ): Promise<{ items: unknown[]; nextOffset?: number }>;
@@ -721,6 +723,9 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     enqueueManualTask(input, actor) {
       return enqueueManualTask(apiOptions, input, actor);
+    },
+    listRepoSubjects(fullName, type, limit) {
+      return listRepoSubjects(apiOptions, fullName, type, limit);
     },
     listTasks(query) {
       return listTasks(client.db, query);
