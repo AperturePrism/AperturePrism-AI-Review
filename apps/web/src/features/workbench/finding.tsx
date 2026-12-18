@@ -302,7 +302,11 @@ function FindingCard({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SeverityBadge severity={finding.severity} />
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-line bg-surface-2 text-muted">
+          <span
+            data-finding-status={finding.status}
+            title={finding.status}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium border-line bg-surface-2 text-muted"
+          >
             {FINDING_STATUS_LABEL[finding.status]}
           </span>
         </div>
