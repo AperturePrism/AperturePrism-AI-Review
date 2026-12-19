@@ -11,6 +11,7 @@ import {
   findRepositoryByFullName,
   getTaskDetail,
   integrationStatus,
+  listAvailableRepositories,
   listRepoSubjects,
   listTasks,
 } from "./tasks-api.js";
@@ -79,6 +80,18 @@ describe("local tasks api", () => {
       20,
     );
     expect(result.items).toEqual([{ number: 3, title: "崩溃" }]);
+  });
+
+  it("lists repositories the token can reach, empty without a token", async () => {
+    expect(await listAvailableRepositories({ db: client.db, store, env: {} })).toEqual({ items: [] });
+    const fetchImpl = vi.fn(async () =>
+      new Response(
+        JSON.stringify([{ id: 1, name: "demo", full_name: "octo/demo", owner: { login: "octo" } }]),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    ) as unknown as typeof fetch;
+    const result = await listAvailableRepositories({ db: client.db, store, env: { GITHUB_PAT: "t" }, fetchImpl });
+    expect(result.items).toEqual([{ fullName: "octo/demo" }]);
   });
 
   it("deduplicates the same manual task and lists it by status", async () => {

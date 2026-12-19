@@ -46,6 +46,7 @@ export {
   syncRepositories,
   fetchRepositories,
   fetchRepoSubjects,
+  fetchAvailableRepositories,
   fetchRepositorySettings,
   saveRepositorySetting,
 } from "./api/repository";

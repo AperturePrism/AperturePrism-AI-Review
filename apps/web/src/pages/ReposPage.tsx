@@ -18,6 +18,7 @@ import {
   fetchRepositories,
   fetchRepositorySettings,
   fetchRepoSubjects,
+  fetchAvailableRepositories,
   saveRepositorySetting,
   syncRepositories,
   triggerManualTask,
@@ -278,6 +279,14 @@ export function ReposPage() {
 
   const [triggerType, setTriggerType] = useState<"issue" | "pr">("issue");
   const [triggerRepo, setTriggerRepo] = useState<string>("");
+  // 单机模式：令牌能访问的仓库，作为输入框的下拉候选；拿不到就只靠手输。
+  const [availableRepos, setAvailableRepos] = useState<string[]>([]);
+  useEffect(() => {
+    if (!localMode) return;
+    fetchAvailableRepositories()
+      .then(setAvailableRepos)
+      .catch(() => setAvailableRepos([]));
+  }, [localMode]);
   const [triggerNumber, setTriggerNumber] = useState<string>("");
   const [triggerBusy, setTriggerBusy] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -482,9 +491,11 @@ export function ReposPage() {
                   }}
                 />
                 <datalist id="local-repo-options">
-                  {repos?.map((repo) => (
-                    <option key={repo.id} value={repo.fullName} />
-                  ))}
+                  {[...new Set([...(repos?.map((repo) => repo.fullName) ?? []), ...availableRepos])].map(
+                    (fullName) => (
+                      <option key={fullName} value={fullName} />
+                    ),
+                  )}
                 </datalist>
               </>
             ) : (
