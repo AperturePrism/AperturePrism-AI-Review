@@ -68,15 +68,23 @@
 
     <div class="container">
       <div class="chlog__meta mono">
-        <span>当前最新 <strong>v1.3.0-beta.12</strong></span>
+        <span>当前最新 <strong>app-v1.3.0-beta.13</strong></span>
         <i></i>
-        <span>共 143 个版本</span>
+        <span>共 144 个版本</span>
         <i></i>
         <span>起始 2026-08-19 21:29</span>
       </div>
 
       <div class="timeline" id="timeline">
         <details class="ver" open data-latest="">
+          <summary>
+            <span class="ver__tag">app-v1.3.0-beta.13</span>
+            <span class="ver__date mono">2026-12-19 17:40</span>
+            <span class="ver__count mono">29 项</span>
+          </summary>
+          <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>## App v1.3.0-beta.13</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>AperturePrism **APP 版（macOS / Windows / Android）** beta 更新，基于 main `26039a0`（2026-12-19）。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版起 APP 版使用独立的发行版标签 `app-v*`，与 Docker 部署版的 `v*` 分开维护，两套更新渠道互不干扰。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版亮点</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **全新界面（Prism Console）**：全站页面按新组件体系重写（概览、仓库、扫描、审查自动化、机器人、规则、记忆、日志、设置……），侧栏分组可折叠、首次进入只展开当前分组</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **APP 专属面板跟进新界面**：启动自更新闸门、应用更新与版本回退面板迁移新组件，错误兜底与占位页统一为新样式</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android 启动自更新**：启动时读取 `latest.json` 版本清单，比较版本后下载 APK 并校验 sha256，再交给系统安装器覆盖安装</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **APP 体验修正**：页首整体下移避开状态栏、锁定页面缩放固定为默认大小、本地菜单新增「系统」分组并补齐 Agent / 运维 / 用户 / 安全能力</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **更新渠道区分**：服务端按 Release 标题区分 APP 更新与网页 / Docker 更新，APP 与网页两套发行版不再互相误报</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本地单机模式</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 支持取消 / 重跑任务、删除结果、立即扫描，仓库页去掉依赖 GitHub App 的入口</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 新增「标签配置」页：Issue 分析后按规则自动打标签</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 新增「关于」页，单机模式不再查询后端版本</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 支持手动触发分析与最近 Issue / PR 列表</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 修复模型页「获取模型列表」404（补齐 `/setup/models` 与 `/setup/provider`）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 修复单机模式状态一直显示「已断开」（改用 `/events/poll` 轮询）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 修复日志总览在本地单机模式依赖 `/config` 与 `/summary` 的问题</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 服务器设置页始终显示「跳过」，修复部分 Android 设备无出口</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>其它修复与增强</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 内嵌 Node 启动注入 `LD_LIBRARY_PATH`，失败时展示诊断信息（#203）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 回滚 / 更新体系：按迁移性质判定回滚、兼容回滚保留新数据、支持查看更新日志与切换指定版本（#192、#195、#197）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- Android 应用内更新与服务包回退（#194、#196）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 导出 SARIF、备份、审计页面（#193）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 脱敏规则覆盖无状态 `ghs_` installation token（#191）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>下载</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **macOS（aarch64）**：`AperturePrism_1.3.0-beta.13_aarch64.dmg` / `AperturePrism_aarch64.app.tar.gz`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Windows（x64）**：`AperturePrism_1.3.0-13_x64-setup.exe` / `AperturePrism_1.3.0-13_x64_en-US.msi`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android**：`app-arm64-debug.apk`（推荐）/ `app-arm-debug.apk` / `app-x86_64-debug.apk` / `app-x86-debug.apk`，启动自更新清单 `latest.json`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; Android 安装包为固定 debug 签名构建、面向内测；桌面端为正式构建。已装旧版的设备可直接覆盖安装。</span></li></ul>
+        </details>
+        <details class="ver" open>
           <summary>
             <span class="ver__tag">v1.3.0-beta.12</span>
             <span class="ver__date mono">2026-12-09 13:00</span>
@@ -164,7 +172,7 @@
           </summary>
           <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>已关联条目按批次重试条件复活失败任务</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>自动更新官网更新日志页（2026-11-14）</span></li></ul>
         </details>
-        <details class="ver" open>
+        <details class="ver">
           <summary>
             <span class="ver__tag">v1.3.0-beta.3</span>
             <span class="ver__date mono">2026-11-14 22:21</span>
