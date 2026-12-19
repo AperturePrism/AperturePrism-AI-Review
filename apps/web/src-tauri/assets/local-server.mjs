@@ -7724,6 +7724,26 @@ function createGitHubClient(options) {
         if (list.length < perPage) return repositories2;
       }
     },
+    listAccessibleRepositories: async (limit = 100, signal) => {
+      const perPage = Math.min(Math.max(limit, 1), 100);
+      const items = await authorized(
+        "",
+        {
+          method: "GET",
+          path: `/user/repos?per_page=${perPage}&sort=pushed&affiliation=owner,collaborator,organization_member`
+        },
+        signal
+      );
+      return (Array.isArray(items) ? items : []).map((repo) => {
+        const owner = objectOr(repo.owner);
+        return {
+          id: numberValue(repo.id),
+          owner: stringValue(owner.login),
+          name: stringValue(repo.name),
+          fullName: stringValue(repo.full_name)
+        };
+      });
+    },
     listInstallations: async (signal) => {
       if (!appOptions) throw appOnlyUnavailable();
       const data = await request(
@@ -9629,6 +9649,22 @@ var LocalTaskRequestError = class extends Error {
     this.status = status;
   }
 };
+async function listAvailableRepositories(options) {
+  const pat = await readGithubPat(options.db, options.env);
+  if (!pat) return { items: [] };
+  const github = createPatGithubClient(pat, {
+    ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
+  });
+  try {
+    const repos = await github.listAccessibleRepositories(100);
+    return { items: repos.map((repo) => ({ fullName: repo.fullName })) };
+  } catch (error62) {
+    if (error62 instanceof GitHubApiError) {
+      throw new LocalTaskRequestError(400, error62.category);
+    }
+    throw error62;
+  }
+}
 async function listRepoSubjects(options, fullName, type, limit) {
   const parts = splitRepositoryFullName(fullName);
   if (!parts) throw new LocalTaskRequestError(400, "repositoryFullName must be owner/repo");
@@ -33548,7 +33584,7 @@ function encodeSarifUri(path) {
 }
 
 // apps/local-server/src/version.ts
-var LOCAL_SERVER_VERSION = "1.3.1-beta.1";
+var LOCAL_SERVER_VERSION = "1.3.1-beta.2";
 
 // apps/local-server/src/exports-api.ts
 var SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json";
@@ -42640,6 +42676,9 @@ function createLocalRuntime(options) {
     enqueueManualTask(input2, actor) {
       return enqueueManualTask(apiOptions, input2, actor);
     },
+    listAvailableRepositories() {
+      return listAvailableRepositories(apiOptions);
+    },
     cancelTasks(body, actor = "local") {
       return cancelTasks(client.db, body, actor);
     },
@@ -43850,6 +43889,15 @@ function createLocalServer(options, runtime) {
         origin,
         () => listSubjectResults2(type, number4)
       );
+      return;
+    }
+    if (pathname === "/repositories/available") {
+      const listAvailable = runtime?.listAvailableRepositories;
+      if (!listAvailable) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listAvailable());
       return;
     }
     if (pathname === "/repositories/issues") {

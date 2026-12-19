@@ -58,6 +58,26 @@ export type TasksApiOptions = {
   fetchImpl?: typeof fetch;
 };
 
+/** 个人令牌能访问的仓库，供手动触发的仓库下拉使用；没填令牌时返回空列表。 */
+export async function listAvailableRepositories(
+  options: TasksApiOptions,
+): Promise<{ items: { fullName: string }[] }> {
+  const pat = await readGithubPat(options.db, options.env);
+  if (!pat) return { items: [] };
+  const github = createPatGithubClient(pat, {
+    ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+  });
+  try {
+    const repos = await github.listAccessibleRepositories(100);
+    return { items: repos.map((repo) => ({ fullName: repo.fullName })) };
+  } catch (error) {
+    if (error instanceof GitHubApiError) {
+      throw new LocalTaskRequestError(400, error.category);
+    }
+    throw error;
+  }
+}
+
 export type RepoSubject = { number: number; title: string };
 
 /** 手动触发页的下拉列表：该仓库最近的 open Issue 或 PR。没有令牌时返回明确原因。 */

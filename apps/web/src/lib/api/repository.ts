@@ -104,6 +104,14 @@ export async function fetchRepoSubjects(
   return result.items;
 }
 
+/** 单机模式：个人令牌能访问的仓库（owner/name），没填令牌时为空。 */
+export async function fetchAvailableRepositories(): Promise<string[]> {
+  const result = (await getJson("/repositories/available")) as {
+    items: { fullName: string }[];
+  };
+  return result.items.map((item) => item.fullName);
+}
+
 /** 仓库级设置项：`overridden` 为 false 时该仓库跟随全局值。 */
 export type RepositorySettingItem = {
   key: string;

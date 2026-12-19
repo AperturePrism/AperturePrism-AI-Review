@@ -410,3 +410,55 @@ describe("registry metadata truthfulness", () => {
     expect(screen.getByText(/最新版本未知/)).toBeInTheDocument();
   });
 });
+
+
+describe("restart-time network failures", () => {
+  it("does not show raw browser network text when initial status check hits a restarting service", async () => {
+    fetchStatus.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(status());
+    await mount();
+    expect(toast.error).not.toHaveBeenCalledWith(expect.stringMatching(/Failed to fetch|network error/i));
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("服务暂时不可达"));
+    expect(toast.success).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "检查更新" })); });
+    expect(screen.getByText("发现新版本，可更新")).toBeInTheDocument();
+  });
+
+  it("keeps verification friendly while progress polling hits a restarting api", async () => {
+    fetchProgress.mockResolvedValueOnce(progress())
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(progress([entry("success")], "1.2.17", false));
+    await mount();
+    await update();
+    expect(screen.getByText("服务暂时不可达，可能正在重启，正在重试确认运行版本；尚未确认更新成功。")).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to fetch|network error/i)).toBeNull();
+    await advance(9_000);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("silently retries the post-success status refresh instead of toasting a raw network error", async () => {
+    fetchStatus.mockResolvedValueOnce(status())
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue(status({ current: { version: "1.2.17", composeProject: "test" }, updateAvailable: false }));
+    fetchProgress.mockResolvedValueOnce(progress()).mockResolvedValue(progress([entry("success")], "1.2.17", false));
+    await mount();
+    await update();
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(fetchStatus).toHaveBeenCalledTimes(2);
+    expect(toast.error).not.toHaveBeenCalled();
+    await advance(2_000);
+    expect(fetchStatus).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("已是最新版本")).toBeInTheDocument();
+    expect(toast.info).not.toHaveBeenCalledWith(expect.stringContaining("检查更新"));
+  });
+
+  it("does not claim failure when starting an update hits a transient 503", async () => {
+    applyUpdate.mockRejectedValueOnce(new Error("服务暂时不可达，可能正在重启，请稍后重试"));
+    await mount();
+    await update();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("更新结果尚未确认"));
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "确认运行版本中…" })).toBeNull();
+  });
+});

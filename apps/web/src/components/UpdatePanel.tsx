@@ -15,6 +15,7 @@ import { ArrowPathIcon, RefreshIcon } from "./icons";
 import { fmtTime } from "./ui";
 import { useToast } from "./Toast";
 import { ReleasePicker } from "./ReleasePicker";
+import { friendlyNetworkMessage, isTransientUnavailable } from "../lib/network-error";
 
 type LogLine = { level: string; message: string };
 type UpdatePhase = "idle" | "applying" | "verifying" | "success" | "failed" | "timeout";
@@ -29,6 +30,8 @@ interface UpdateAttempt {
 const POLL_INTERVAL_MS = 3_000;
 const VERIFY_TIMEOUT_MS = 3 * 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
+// 更新确认成功后刷新仓库元数据：api 可能刚被重建还没就绪，静默重试的间隔。
+const STATUS_RETRY_MS = 2_000;
 const PRERELEASE_STORAGE_KEY = "apertureprism.update.prerelease";
 // 允许 -beta/-rc 预发布后缀，否则灰度版本会被当成未知版本。
 const VERSION_TAG = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -113,6 +116,7 @@ export function UpdatePanel() {
   const prereleaseRef = useRef(includePrerelease);
   const attemptRef = useRef<UpdateAttempt | null>(null);
   const statusRequest = useRef<AbortController | null>(null);
+  const statusRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const checkRequest = useRef<AbortController | null>(null);
   const applyRequest = useRef<AbortController | null>(null);
   const planRequest = useRef<AbortController | null>(null);
@@ -131,8 +135,12 @@ export function UpdatePanel() {
     setProgressReady(true);
   }, []);
 
-  const refreshStatus = useCallback(async () => {
+  const refreshStatus = useCallback(async (options: { silent?: boolean } = {}, retriesLeft = 2) => {
     statusRequest.current?.abort();
+    if (statusRetryTimer.current) {
+      clearTimeout(statusRetryTimer.current);
+      statusRetryTimer.current = null;
+    }
     const controller = new AbortController();
     statusRequest.current = controller;
     try {
@@ -143,7 +151,21 @@ export function UpdatePanel() {
     } catch (err) {
       if (!mounted.current || controller.signal.aborted) return;
       setMetadataFresh(false);
-      toast.error(err instanceof Error ? err.message : "检查更新失败");
+      if (isTransientUnavailable(err)) {
+        // 在线更新时 api/web 容器会被重建：页面没有离开，但请求会短暂失败。
+        // 不把浏览器原始的 "Failed to fetch / network error" 当成网络故障弹红字。
+        if (options.silent && retriesLeft > 0) {
+          statusRetryTimer.current = setTimeout(() => {
+            if (mounted.current) void refreshStatus(options, retriesLeft - 1);
+          }, STATUS_RETRY_MS);
+        } else if (options.silent || retriesLeft === 0) {
+          toast.info("服务暂时不可达，可能正在重启；请稍后点“检查更新”重试");
+        } else {
+          toast.info("服务暂时不可达，可能正在重启；请稍候再试");
+        }
+        return;
+      }
+      toast.error(friendlyNetworkMessage(err, "检查更新失败"));
     }
   }, [toast]);
 
@@ -182,7 +204,7 @@ export function UpdatePanel() {
         } catch (err) {
           if (!mounted.current || controller.signal.aborted) return;
           setProgressReady(false);
-          toast.error(err instanceof Error ? err.message : "读取更新进度失败，请手动检查");
+          toast.error(friendlyNetworkMessage(err, "读取更新进度失败，请手动检查", "服务暂时不可达，可能正在重启；请稍后重试"));
         }
       })(),
     ]);
@@ -212,6 +234,10 @@ export function UpdatePanel() {
       applyRequest.current?.abort();
       planRequest.current?.abort();
       rollbackRequest.current?.abort();
+      if (statusRetryTimer.current) {
+        clearTimeout(statusRetryTimer.current);
+        statusRetryTimer.current = null;
+      }
       void streamReader.current?.cancel().catch(() => undefined);
     };
   }, [check]);
@@ -287,15 +313,16 @@ export function UpdatePanel() {
           setVerification(null);
           toast.success(`已确认运行版本：${progress.currentVersion}`);
           // 不自动刷新：保留日志，并且只在运行版本确认后再刷新仓库状态。
-          void refreshStatus();
+          // 此时 api 可能刚被重建还没就绪：静默重试，不弹英文报错。
+          void refreshStatus({ silent: true });
           return;
         }
         setMessage(typeof progress.currentVersion !== "string" || typeof progress.inProgress !== "boolean"
           ? "服务尚未提供完整的运行版本确认信息，不能判定更新成功；请稍后手动检查。"
           : `正在确认运行版本：目标 ${attempt.target ?? "未知"}，当前 ${progress.currentVersion}。请勿重复更新。`);
-      } catch (err) {
+      } catch {
         if (stopped || !mounted.current) return;
-        setMessage(`服务暂时不可达，正在重试确认运行版本（${err instanceof Error ? err.message : "连接中断"}）；尚未确认更新成功。`);
+        setMessage("服务暂时不可达，可能正在重启，正在重试确认运行版本；尚未确认更新成功。");
       } finally {
         clearTimeout(requestTimer);
         if (!stopped && mounted.current) pollTimer = setTimeout(() => void poll(), POLL_INTERVAL_MS);
@@ -418,9 +445,17 @@ export function UpdatePanel() {
       if (streamStarted) {
         toast.info("更新连接已中断，正在确认运行版本；尚未确认更新成功。");
         startVerification(attempt);
+      } else if (isTransientUnavailable(err)) {
+        // 可能是服务正在重启、请求根本没送到；也可能请求已受理但响应在重启时断开。
+        // 不能断言"更新失败"，提示用户稍后检查；若更新真的已开始，检查会自动接管确认流程。
+        attemptRef.current = null;
+        const reason = "服务暂时不可达（可能正在重启）；更新结果尚未确认，请稍后点“检查更新”查看状态。";
+        setPhase("failed");
+        setMessage(reason);
+        toast.info(reason);
       } else {
         attemptRef.current = null;
-        const reason = err instanceof Error ? err.message : "更新失败";
+        const reason = friendlyNetworkMessage(err, "更新失败");
         setPhase("failed");
         setMessage(reason);
         toast.error(reason);
@@ -459,7 +494,7 @@ export function UpdatePanel() {
     } catch (err) {
       if (!mounted.current || controller.signal.aborted) return;
       setRollbackPlan(null);
-      setRollbackPlanError(err instanceof Error ? err.message : "读取回滚检查结果失败");
+      setRollbackPlanError(friendlyNetworkMessage(err, "读取回滚检查结果失败"));
     }
   }, [previousVersion]);
 
@@ -563,7 +598,7 @@ export function UpdatePanel() {
       }
     } catch (err) {
       if (!mounted.current || controller.signal.aborted) return;
-      const reason = err instanceof Error ? err.message : "回滚失败";
+      const reason = friendlyNetworkMessage(err, "回滚失败");
       setRollbackNotice(reason);
       toast.error(reason);
     } finally {

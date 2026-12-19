@@ -16,6 +16,19 @@ import { NoticeBanner } from "../ui/notice-banner";
 
 declare const __APP_VERSION__: string;
 
+/** 更新说明来自发布页的 Markdown，这里去掉标记符号，按普通文字显示。 */
+export function plainNotes(raw: string): string {
+  return raw
+    .replace(/```[a-z]*\n?/g, "")
+    .replace(/^\s{0,3}#{1,6}\s*/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/(\*\*|__)(.*?)\1/g, "$2")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** Android APP 内更新：检查新版本，下载后由系统安装器覆盖安装，数据会保留。 */
 export function AppUpdatePanel() {
   const toast = useToast();
@@ -86,9 +99,9 @@ export function AppUpdatePanel() {
         {latest?.notes && result?.updateAvailable ? (
           <details>
             <summary className="cursor-pointer text-xs text-faint">查看更新内容</summary>
-            <pre className="mt-2 max-h-[200px] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-surface-2 p-3 text-xs leading-relaxed text-muted">
-              {latest.notes}
-            </pre>
+            <p className="mt-2 max-h-[200px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-surface-2 p-3 text-xs leading-relaxed text-muted">
+              {plainNotes(latest.notes)}
+            </p>
           </details>
         ) : null}
         {result?.updateAvailable && !isAdmin ? (

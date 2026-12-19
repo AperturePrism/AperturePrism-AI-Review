@@ -579,6 +579,14 @@ export type GitHubClient = {
     signal?: AbortSignal,
   ) => Promise<InstalledRepository[]>;
   /**
+   * 列出当前个人访问令牌能访问的仓库（最近有更新的在前，最多 `limit` 个）。
+   * 仅个人令牌可用；单机模式用它给手动触发提供仓库下拉。
+   */
+  listAccessibleRepositories: (
+    limit?: number,
+    signal?: AbortSignal,
+  ) => Promise<InstalledRepository[]>;
+  /**
    * 列出 App 的所有安装（用 App JWT，非安装令牌）。同步用它对账：本地表的
    * 安装 ID 只能反映「已经同步过的」，新用户安装 App 后必须靠这里发现。
    */
@@ -1824,6 +1832,27 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
         }
         if (list.length < perPage) return repositories;
       }
+    },
+
+    listAccessibleRepositories: async (limit = 100, signal) => {
+      const perPage = Math.min(Math.max(limit, 1), 100);
+      const items = await authorized<Record<string, unknown>[]>(
+        "",
+        {
+          method: "GET",
+          path: `/user/repos?per_page=${perPage}&sort=pushed&affiliation=owner,collaborator,organization_member`,
+        },
+        signal,
+      );
+      return (Array.isArray(items) ? items : []).map((repo) => {
+        const owner = objectOr(repo.owner);
+        return {
+          id: numberValue(repo.id),
+          owner: stringValue(owner.login),
+          name: stringValue(repo.name),
+          fullName: stringValue(repo.full_name),
+        };
+      });
     },
 
     listInstallations: async (signal) => {

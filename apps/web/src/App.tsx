@@ -7,7 +7,7 @@ import { useToast } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { StartupUpdateGate } from "./components/StartupUpdateGate";
 import { eventsUrl, exchangeAppOAuthCode, getToken, onUnauthorized, setToken } from "./lib/auth";
-import { isTauri, hasApiBase, isLocalRuntime } from "./lib/api-base";
+import { isTauri, hasApiBase, isAndroidApp, isLocalRuntime } from "./lib/api-base";
 import { fetchSetupStatus } from "./lib/api";
 import { Login } from "./pages/Login";
 import { ServerSetup } from "./pages/ServerSetup";
@@ -214,6 +214,9 @@ function AuthedConsole(props: { onLogout: () => void }) {
   const sse = useEventStream(eventsUrl(), localMode);
   const { theme, toggle } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // 侧栏是否宽屏常驻：网页版与桌面 APP 保持 lg 常驻；Android APP（含平板 / 折叠屏
+  // 展开 / 大屏横屏）统一只作抽屉，避免侧栏常驻挤占内容区或覆盖到系统栏。
+  const pinnedSidebar = !isAndroidApp();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
 
@@ -231,13 +234,24 @@ function AuthedConsole(props: { onLogout: () => void }) {
 
   // 打开抽屉时锁定背景滚动，关闭时恢复；同时把抽屉内容滚回顶部，
   // 避免抽屉停留在上次滚动位置造成“上滑/错位”的观感。
+  // 锁 html + body 两处：部分移动端 WebView 里只锁 body 时根节点仍可滚动，
+  // 手指划过遮罩背景页面会跟着动。Esc 也能关抽屉（外接键盘 / 桌面端）。
   useEffect(() => {
     if (!drawerOpen) return;
-    const prevOverflow = document.body.style.overflow;
+    const root = document.documentElement;
+    const prevBody = document.body.style.overflow;
+    const prevRoot = root.style.overflow;
     document.body.style.overflow = "hidden";
+    root.style.overflow = "hidden";
     navRef.current?.scrollTo({ top: 0 });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = prevBody;
+      root.style.overflow = prevRoot;
+      window.removeEventListener("keydown", onKey);
     };
   }, [drawerOpen]);
 
@@ -277,7 +291,8 @@ function AuthedConsole(props: { onLogout: () => void }) {
     <div className="min-h-dvh bg-bg font-sans text-text antialiased">
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 w-60 max-w-[85vw] flex-col border-r border-line bg-surface pt-safe pb-safe pl-safe shadow-[var(--rd-elev)] lg:flex lg:shadow-none",
+          "fixed inset-y-0 left-0 z-40 w-60 max-w-[85vw] flex-col border-r border-line bg-surface pt-safe pb-safe pl-safe shadow-[var(--rd-elev)]",
+          pinnedSidebar && "lg:flex lg:shadow-none",
           drawerOpen ? "flex" : "hidden",
         )}
         aria-label="侧边栏"
@@ -303,7 +318,10 @@ function AuthedConsole(props: { onLogout: () => void }) {
           {/* 移动端导航全部收进抽屉：给一个显式关闭按钮，不强制只能点遮罩退出。 */}
           <button
             type="button"
-            className="ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text lg:hidden"
+            className={cn(
+              "ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text",
+              pinnedSidebar && "lg:hidden",
+            )}
             onClick={closeDrawer}
             aria-label="关闭菜单"
           >
@@ -415,20 +433,23 @@ function AuthedConsole(props: { onLogout: () => void }) {
 
       {drawerOpen ? (
         <div
-          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+          className={cn("fixed inset-0 z-30 bg-black/50", pinnedSidebar && "lg:hidden")}
           onClick={closeDrawer}
           aria-hidden="true"
         />
       ) : null}
 
-      <div className="flex min-h-dvh flex-col lg:pl-60">
+      <div className={cn("flex min-h-dvh flex-col", pinnedSidebar && "lg:pl-60")}>
         <header className="sticky top-0 z-20 border-b border-line bg-bg/80 pt-app-safe backdrop-blur-md">
           <div className="flex h-13 items-center gap-3 pr-[calc(1rem_+_var(--safe-right))] pl-[calc(1rem_+_var(--safe-left))] sm:pr-[calc(1.5rem_+_var(--safe-right))] sm:pl-[calc(1.5rem_+_var(--safe-left))]">
           <button
             type="button"
-            className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text lg:hidden"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="打开菜单"
+            className={cn(
+              "flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text",
+              pinnedSidebar && "lg:hidden",
+            )}
+            onClick={() => setDrawerOpen((open) => !open)}
+            aria-label={drawerOpen ? "关闭菜单" : "打开菜单"}
             aria-expanded={drawerOpen}
           >
             <Menu className="size-[18px]" aria-hidden="true" />

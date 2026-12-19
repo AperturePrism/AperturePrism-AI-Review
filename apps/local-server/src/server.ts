@@ -127,6 +127,7 @@ export interface LocalServerRuntime {
     input: ManualTaskInput,
     actor?: string,
   ) => Promise<ManualTaskResult>;
+  listAvailableRepositories?: () => Promise<unknown>;
   cancelTasks?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
   rerunTasks?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
   deleteResults?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
@@ -1448,6 +1449,16 @@ export function createLocalServer(
       await respondWithApi(response, origin, () =>
         listSubjectResults(type, number),
       );
+      return;
+    }
+
+    if (pathname === "/repositories/available") {
+      const listAvailable = runtime?.listAvailableRepositories;
+      if (!listAvailable) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listAvailable());
       return;
     }
 
