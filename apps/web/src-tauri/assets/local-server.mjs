@@ -6594,21 +6594,173 @@ function createSqliteTaskStore(db) {
   };
 }
 
-// apps/local-server/src/migrations.generated.ts
-var sqliteMigrations = [
-  {
-    name: "0000_init.sql",
-    sql: "CREATE TABLE `analysis_tasks` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_type` text NOT NULL,\n	`repository_id` text,\n	`subject_number` integer,\n	`subject_revision` text NOT NULL,\n	`policy_version` text NOT NULL,\n	`dedupe_key` text NOT NULL,\n	`status` text DEFAULT 'queued' NOT NULL,\n	`priority` integer DEFAULT 0 NOT NULL,\n	`payload` text NOT NULL,\n	`pending_payload` text,\n	`lease_owner` text,\n	`lease_expires_at` integer,\n	`heartbeat_at` integer,\n	`attempt_count` integer DEFAULT 0 NOT NULL,\n	`max_attempts` integer DEFAULT 3 NOT NULL,\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`last_error_category` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `analysis_tasks_dedupe_key_unique` ON `analysis_tasks` (`dedupe_key`);--> statement-breakpoint\nCREATE INDEX `analysis_tasks_claim_idx` ON `analysis_tasks` (`status`,`next_attempt_at`,`priority`);--> statement-breakpoint\nCREATE INDEX `analysis_tasks_lease_expiry_idx` ON `analysis_tasks` (`lease_expires_at`);--> statement-breakpoint\nCREATE TABLE `audit_logs` (\n	`id` text PRIMARY KEY NOT NULL,\n	`actor` text DEFAULT '' NOT NULL,\n	`action` text NOT NULL,\n	`target` text,\n	`detail` text DEFAULT '{}' NOT NULL,\n	`ip` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `audit_logs_created_idx` ON `audit_logs` (`created_at`);--> statement-breakpoint\nCREATE TABLE `external_publications` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`idempotency_key` text NOT NULL,\n	`external_object_id` text,\n	`channel` text NOT NULL,\n	`check_run_completed_at` integer,\n	`issue_comment_pending_attempt_id` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `external_publications_idempotency_unique` ON `external_publications` (`idempotency_key`);--> statement-breakpoint\nCREATE INDEX `external_publications_pending_check_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'check_run' and \"external_publications\".\"check_run_completed_at\" is null;--> statement-breakpoint\nCREATE INDEX `external_publications_pending_issue_comment_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'github_issue_comment' and \"external_publications\".\"issue_comment_pending_attempt_id\" is not null;--> statement-breakpoint\nCREATE TABLE `github_installations` (\n	`id` text PRIMARY KEY NOT NULL,\n	`github_installation_id` text NOT NULL,\n	`account_login` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `github_installations_external_id_unique` ON `github_installations` (`github_installation_id`);--> statement-breakpoint\nCREATE TABLE `issue_documents` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`issue_number` integer NOT NULL,\n	`title` text NOT NULL,\n	`body` text NOT NULL,\n	`versions` text DEFAULT '[]' NOT NULL,\n	`error_codes` text DEFAULT '[]' NOT NULL,\n	`paths` text DEFAULT '[]' NOT NULL,\n	`languages` text DEFAULT '[]' NOT NULL,\n	`has_stack_trace` integer DEFAULT false NOT NULL,\n	`has_reproduction` integer DEFAULT false NOT NULL,\n	`content_hash` text,\n	`indexed_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `issue_documents_repo_issue_unique` ON `issue_documents` (`repository_id`,`issue_number`);--> statement-breakpoint\nCREATE TABLE `label_rules` (\n	`id` text PRIMARY KEY NOT NULL,\n	`key` text NOT NULL,\n	`label` text NOT NULL,\n	`enabled` integer DEFAULT true NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `label_rules_key_unique` ON `label_rules` (`key`);--> statement-breakpoint\nCREATE TABLE `model_role_policies` (\n	`id` text PRIMARY KEY NOT NULL,\n	`role` text NOT NULL,\n	`version` text NOT NULL,\n	`candidates` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `model_role_policies_role_version_unique` ON `model_role_policies` (`role`,`version`);--> statement-breakpoint\nCREATE TABLE `outbox_events` (\n	`id` text PRIMARY KEY NOT NULL,\n	`topic` text NOT NULL,\n	`aggregate_id` text NOT NULL,\n	`payload` text NOT NULL,\n	`available_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`published_at` integer,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `outbox_events_publish_idx` ON `outbox_events` (`published_at`,`available_at`);--> statement-breakpoint\nCREATE TABLE `provider_accounts` (\n	`id` text PRIMARY KEY NOT NULL,\n	`provider` text NOT NULL,\n	`name` text NOT NULL,\n	`encrypted_credential` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `provider_accounts_provider_name_unique` ON `provider_accounts` (`provider`,`name`);--> statement-breakpoint\nCREATE TABLE `pull_request_auto_merges` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`repository_id` text NOT NULL,\n	`installation_id` text NOT NULL,\n	`repository_full_name` text NOT NULL,\n	`pull_number` integer NOT NULL,\n	`head_sha` text NOT NULL,\n	`method` text DEFAULT 'squash' NOT NULL,\n	`status` text DEFAULT 'pending' NOT NULL,\n	`reason` text DEFAULT 'awaiting_checks' NOT NULL,\n	`message` text,\n	`merge_commit_sha` text,\n	`attempts` integer DEFAULT 0 NOT NULL,\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`completed_at` integer,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE cascade,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade,\n	CONSTRAINT \"pull_request_auto_merges_pull_positive\" CHECK(\"pull_request_auto_merges\".\"pull_number\" > 0),\n	CONSTRAINT \"pull_request_auto_merges_attempts_nonnegative\" CHECK(\"pull_request_auto_merges\".\"attempts\" >= 0),\n	CONSTRAINT \"pull_request_auto_merges_method_valid\" CHECK(\"pull_request_auto_merges\".\"method\" in ('merge', 'squash', 'rebase')),\n	CONSTRAINT \"pull_request_auto_merges_status_valid\" CHECK(\"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked', 'merged', 'canceled'))\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `pull_request_auto_merges_task_unique` ON `pull_request_auto_merges` (`task_id`);--> statement-breakpoint\nCREATE INDEX `pull_request_auto_merges_pending_idx` ON `pull_request_auto_merges` (`next_attempt_at`,`id`) WHERE \"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked');--> statement-breakpoint\nCREATE INDEX `pull_request_auto_merges_repository_idx` ON `pull_request_auto_merges` (`repository_id`,`created_at`);--> statement-breakpoint\nCREATE TABLE `repo_memory` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`kind` text NOT NULL,\n	`title` text NOT NULL,\n	`content` text NOT NULL,\n	`source_type` text,\n	`source_ref` text,\n	`consolidated` integer DEFAULT false NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `repo_memory_repo_kind_idx` ON `repo_memory` (`repository_id`,`kind`);--> statement-breakpoint\nCREATE INDEX `repo_memory_consolidated_idx` ON `repo_memory` (`consolidated`);--> statement-breakpoint\nCREATE TABLE `repositories` (\n	`id` text PRIMARY KEY NOT NULL,\n	`github_id` text NOT NULL,\n	`owner` text NOT NULL,\n	`name` text NOT NULL,\n	`installation_id` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `repositories_github_id_unique` ON `repositories` (`github_id`);--> statement-breakpoint\nCREATE TABLE `repository_grants` (\n	`user_login` text NOT NULL,\n	`repository_id` text NOT NULL,\n	`access` text DEFAULT 'view' NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	PRIMARY KEY(`user_login`, `repository_id`),\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `repository_grants_repo_idx` ON `repository_grants` (`repository_id`);--> statement-breakpoint\nCREATE TABLE `repository_settings` (\n	`repository_id` text NOT NULL,\n	`key` text NOT NULL,\n	`value` text NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	PRIMARY KEY(`repository_id`, `key`),\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `repository_settings_repo_idx` ON `repository_settings` (`repository_id`);--> statement-breakpoint\nCREATE TABLE `scan_configs` (\n	`repository_id` text PRIMARY KEY NOT NULL,\n	`enabled` integer DEFAULT true NOT NULL,\n	`interval_minutes` integer DEFAULT 1440 NOT NULL,\n	`max_issues` integer DEFAULT 50 NOT NULL,\n	`max_prs` integer DEFAULT 20 NOT NULL,\n	`auto_analyze_issues` integer DEFAULT true NOT NULL,\n	`auto_analyze_prs` integer DEFAULT true NOT NULL,\n	`create_tracking_issues` integer DEFAULT false NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE TABLE `scan_runs` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`finished_at` integer,\n	`status` text DEFAULT 'running' NOT NULL,\n	`trigger` text DEFAULT 'scheduled' NOT NULL,\n	`scanned_issues` integer DEFAULT 0 NOT NULL,\n	`scanned_prs` integer DEFAULT 0 NOT NULL,\n	`created_issue_tasks` integer DEFAULT 0 NOT NULL,\n	`created_pr_tasks` integer DEFAULT 0 NOT NULL,\n	`created_tracking_issues` integer DEFAULT 0 NOT NULL,\n	`skipped` integer DEFAULT 0 NOT NULL,\n	`error` text,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `scan_runs_repo_started_idx` ON `scan_runs` (`repository_id`,`started_at`);--> statement-breakpoint\nCREATE TABLE `scan_tracking` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`subject_type` text NOT NULL,\n	`subject_number` integer NOT NULL,\n	`tracking_issue_number` integer NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `scan_tracking_repo_subject_unique` ON `scan_tracking` (`repository_id`,`subject_type`,`subject_number`);--> statement-breakpoint\nCREATE TABLE `subject_results` (\n	`id` text PRIMARY KEY NOT NULL,\n	`subject_type` text NOT NULL,\n	`subject_number` integer NOT NULL,\n	`repository_full_name` text NOT NULL,\n	`revision` text NOT NULL,\n	`task_id` text,\n	`result` text NOT NULL,\n	`published` integer DEFAULT false NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `subject_results_task_unique` ON `subject_results` (`task_id`);--> statement-breakpoint\nCREATE INDEX `subject_results_type_number_idx` ON `subject_results` (`subject_type`,`subject_number`,`created_at`);--> statement-breakpoint\nCREATE TABLE `system_settings` (\n	`key` text PRIMARY KEY NOT NULL,\n	`value` text NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `system_settings_key_idx` ON `system_settings` (`key`);--> statement-breakpoint\nCREATE TABLE `task_attempts` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`attempt_number` integer NOT NULL,\n	`worker_id` text NOT NULL,\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`finished_at` integer,\n	`error_category` text,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `task_attempts_task_number_unique` ON `task_attempts` (`task_id`,`attempt_number`);--> statement-breakpoint\nCREATE TABLE `task_events` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`event_type` text NOT NULL,\n	`data` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `task_events_task_created_idx` ON `task_events` (`task_id`,`created_at`);--> statement-breakpoint\nCREATE TABLE `user_sessions` (\n	`id` text PRIMARY KEY NOT NULL,\n	`user_login` text NOT NULL,\n	`token_hash` text NOT NULL,\n	`auth_method` text NOT NULL,\n	`issued_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`expires_at` integer NOT NULL,\n	`last_seen_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`revoked_at` integer,\n	`user_agent` text,\n	`ip` text,\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `user_sessions_token_hash_unique` ON `user_sessions` (`token_hash`);--> statement-breakpoint\nCREATE INDEX `user_sessions_user_revoked_idx` ON `user_sessions` (`user_login`,`revoked_at`);--> statement-breakpoint\nCREATE TABLE `users` (\n	`id` text PRIMARY KEY NOT NULL,\n	`login` text NOT NULL,\n	`display_name` text DEFAULT '' NOT NULL,\n	`is_admin` integer DEFAULT false NOT NULL,\n	`is_read_only` integer DEFAULT false NOT NULL,\n	`password_hash` text,\n	`totp_secret` text,\n	`totp_enabled` integer DEFAULT false NOT NULL,\n	`last_login_at` integer,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `users_login_unique` ON `users` (`login`);--> statement-breakpoint\nCREATE TABLE `webhook_deliveries` (\n	`id` text PRIMARY KEY NOT NULL,\n	`delivery_id` text NOT NULL,\n	`event_name` text NOT NULL,\n	`payload` text NOT NULL,\n	`received_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`processed_at` integer,\n	`processing_status` text DEFAULT 'received' NOT NULL,\n	`task_id` text,\n	`outcome_reason` text\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `webhook_deliveries_delivery_id_unique` ON `webhook_deliveries` (`delivery_id`);"
-  },
-  {
-    name: "0001_fts.sql",
-    sql: "CREATE VIRTUAL TABLE `issue_documents_fts` USING fts5(\n	`title`,\n	`body`,\n	content = 'issue_documents',\n	content_rowid = 'rowid',\n	tokenize = 'trigram'\n);\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ai` AFTER INSERT ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n	VALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ad` AFTER DELETE ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_au` AFTER UPDATE ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n	VALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n"
-  },
-  {
-    name: "0002_issue_documents_embedding.sql",
-    sql: "ALTER TABLE `issue_documents` ADD `embedding` text;--> statement-breakpoint\n"
+// apps/local-server/src/audit-api.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+
+// packages/observability/src/redaction.ts
+var SENSITIVE_KEY = /(?:authorization|cookie|password|passwd|secret|credential|privatekey|apikey|accesstoken|refreshtoken|sessiontoken|githubinstallationtoken|prompt|repositorysource|messages)/i;
+function redactDiagnosticText(value, maxLength = 500) {
+  if (!Number.isSafeInteger(maxLength) || maxLength < 1)
+    throw new RangeError("maxLength must be a positive integer");
+  return value.replace(
+    /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g,
+    "[REDACTED PRIVATE KEY]"
+  ).replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]").replace(
+    /\b(?:sk|ghp|github_pat|gho|ghu|ghs|ghr)[-_][A-Za-z0-9._-]{8,}/g,
+    "[REDACTED TOKEN]"
+  ).replace(
+    /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
+    "[REDACTED JWT]"
+  ).replace(
+    /(https?:\/\/|postgres(?:ql)?:\/\/|rediss?:\/\/)([^\s/@]+)@/gi,
+    "$1[REDACTED]@"
+  ).replace(
+    /([?&](?:token|key|secret|password|signature|authorization|access_token|api_key)=)[^&#\s]*/gi,
+    "$1[REDACTED]"
+  ).replace(
+    /((?:api[_-]?key|access[_-]?token|password|secret)\s*[=:]\s*)[^\s,;&#]+/gi,
+    "$1[REDACTED]"
+  ).slice(0, maxLength);
+}
+function redactDiagnosticValue(value, options = {}) {
+  const maxDepth = options.maxDepth ?? 8;
+  const maxStringLength = options.maxStringLength ?? 500;
+  const maxItems = options.maxItems ?? 100;
+  for (const [name, limit] of Object.entries({
+    maxDepth,
+    maxStringLength,
+    maxItems
+  })) {
+    if (!Number.isSafeInteger(limit) || limit < 1)
+      throw new RangeError(`${name} must be a positive integer`);
   }
-];
+  const seen = /* @__PURE__ */ new WeakSet();
+  const censor = options.censor ?? "[REDACTED]";
+  const visit2 = (item, depth) => {
+    if (typeof item === "string")
+      return redactDiagnosticText(item, maxStringLength);
+    if (typeof item === "bigint") return item.toString();
+    if (item === null || typeof item !== "object") return item;
+    if (seen.has(item)) return "[Circular]";
+    if (depth >= maxDepth) return "[Depth limit]";
+    seen.add(item);
+    if (item instanceof Date)
+      return Number.isFinite(item.getTime()) ? item.toISOString() : "[Invalid date]";
+    if (item instanceof Error)
+      return {
+        name: item.name,
+        message: redactDiagnosticText(item.message, maxStringLength)
+      };
+    if (Array.isArray(item))
+      return item.slice(0, maxItems).map((entry) => visit2(entry, depth + 1));
+    const result = /* @__PURE__ */ Object.create(null);
+    for (const [key, nested] of Object.entries(item).slice(0, maxItems)) {
+      result[key] = SENSITIVE_KEY.test(key.replace(/[_-]/g, "")) ? censor : visit2(nested, depth + 1);
+    }
+    return result;
+  };
+  return visit2(value, 0);
+}
+
+// apps/local-server/src/api-error.ts
+var LocalApiError = class extends Error {
+  status;
+  reason;
+  /** 给人看的具体原因（如非法设置值），不得包含凭据或上游响应正文。 */
+  detail;
+  constructor(status, reason, detail) {
+    super(reason);
+    this.name = "LocalApiError";
+    this.status = status;
+    this.reason = reason;
+    this.detail = detail;
+  }
+};
+
+// apps/local-server/src/audit-api.ts
+var AUDIT_DEFAULT_LIMIT = 50;
+var AUDIT_MAX_LIMIT = 200;
+var DETAIL_MAX_STRING = 200;
+var DETAIL_MAX_ITEMS = 20;
+var DETAIL_MAX_DEPTH = 4;
+function sanitizeAuditDetail(detail) {
+  if (detail === void 0 || detail === null) return {};
+  const redacted = redactDiagnosticValue(detail, {
+    maxDepth: DETAIL_MAX_DEPTH,
+    maxStringLength: DETAIL_MAX_STRING,
+    maxItems: DETAIL_MAX_ITEMS
+  });
+  if (typeof redacted !== "object" || redacted === null || Array.isArray(redacted))
+    return {};
+  return { ...redacted };
+}
+async function recordAudit(db, input2) {
+  const target = input2.target?.trim() ?? "";
+  await db.insert(auditLogs).values({
+    id: randomUUID2(),
+    actor: input2.actor.trim() || "local",
+    action: input2.action,
+    detail: sanitizeAuditDetail(input2.detail),
+    createdAt: /* @__PURE__ */ new Date(),
+    ...target === "" ? {} : { target },
+    ...input2.ip ? { ip: input2.ip } : {}
+  });
+}
+function parseLimit(raw) {
+  if (raw === null || raw.trim() === "") return AUDIT_DEFAULT_LIMIT;
+  const value = Number(raw.trim());
+  if (!Number.isInteger(value) || value < 1 || value > AUDIT_MAX_LIMIT) {
+    throw new LocalApiError(400, "invalid_limit");
+  }
+  return value;
+}
+function parseOffset(raw) {
+  if (raw === null || raw.trim() === "") return 0;
+  const value = Number(raw.trim());
+  if (!Number.isInteger(value) || value < 0) {
+    throw new LocalApiError(400, "invalid_offset");
+  }
+  return value;
+}
+function parseInstant(raw, reason) {
+  if (raw === null || raw.trim() === "") return null;
+  const parsed = new Date(raw.trim());
+  if (!Number.isFinite(parsed.getTime())) {
+    throw new LocalApiError(400, reason);
+  }
+  return parsed;
+}
+async function listAuditLogs(db, searchParams) {
+  const limit = parseLimit(searchParams.get("limit"));
+  const offset = parseOffset(searchParams.get("offset"));
+  const action = searchParams.get("action")?.trim() ?? "";
+  const actor = searchParams.get("actor")?.trim() ?? "";
+  const since = parseInstant(searchParams.get("since"), "invalid_since");
+  const until = parseInstant(searchParams.get("until"), "invalid_until");
+  const conditions = [
+    action === "" ? void 0 : eq(auditLogs.action, action),
+    actor === "" ? void 0 : eq(auditLogs.actor, actor),
+    since === null ? void 0 : gte(auditLogs.createdAt, since),
+    until === null ? void 0 : lte(auditLogs.createdAt, until)
+  ].filter((value) => value !== void 0);
+  const where = conditions.length === 0 ? void 0 : and(...conditions);
+  const rows = await db.select({
+    id: auditLogs.id,
+    actor: auditLogs.actor,
+    action: auditLogs.action,
+    target: auditLogs.target,
+    detail: auditLogs.detail,
+    ip: auditLogs.ip,
+    createdAt: auditLogs.createdAt
+  }).from(auditLogs).where(where).orderBy(desc(auditLogs.createdAt), desc(auditLogs.id)).limit(limit).offset(offset);
+  const totals = await db.select({ value: count() }).from(auditLogs).where(where);
+  const total = Number(totals[0]?.value ?? 0);
+  const items = rows.map((row) => ({
+    ...row,
+    detail: sanitizeAuditDetail(row.detail)
+  }));
+  return items.length === limit ? { items, total, nextOffset: offset + limit } : { items, total };
+}
 
 // packages/github-adapter/src/client.ts
 import { createSign } from "node:crypto";
@@ -7749,7 +7901,7 @@ for (const [address, prefix2] of [
 }
 
 // apps/local-server/src/local-store.ts
-import { randomUUID as randomUUID2 } from "node:crypto";
+import { randomUUID as randomUUID3 } from "node:crypto";
 function splitRepositoryFullName(fullName) {
   const trimmed2 = fullName.trim();
   const separator = trimmed2.indexOf("/");
@@ -7779,7 +7931,7 @@ async function ensureRepository(db, fullName) {
   if (!identity3) return null;
   const existing = await findRepositoryByFullName(db, fullName);
   if (existing) return existing;
-  const id = randomUUID2();
+  const id = randomUUID3();
   const now = /* @__PURE__ */ new Date();
   await db.insert(repositories).values({
     id,
@@ -7846,7 +7998,7 @@ async function findSubjectResult(db, taskId) {
 async function upsertSubjectResult(db, input2) {
   const now = /* @__PURE__ */ new Date();
   const values = {
-    id: input2.id ?? randomUUID2(),
+    id: input2.id ?? randomUUID3(),
     taskId: input2.taskId,
     subjectType: input2.subjectType,
     subjectNumber: input2.subjectNumber,
@@ -7877,7 +8029,7 @@ async function findPublicationExternalId(db, idempotencyKey) {
 async function recordPublication(db, input2) {
   const now = /* @__PURE__ */ new Date();
   await db.insert(externalPublications).values({
-    id: randomUUID2(),
+    id: randomUUID3(),
     taskId: input2.taskId,
     idempotencyKey: input2.idempotencyKey,
     externalObjectId: input2.externalObjectId,
@@ -7953,7 +8105,7 @@ async function listScanTargets(db) {
   return rows;
 }
 async function startScanRun(db, repositoryId) {
-  const id = randomUUID2();
+  const id = randomUUID3();
   await db.insert(scanRuns).values({
     id,
     repositoryId,
@@ -7987,7 +8139,7 @@ async function findIssueDocumentHash(db, repositoryId, issueNumber) {
 async function upsertIssueDocument(db, input2) {
   const now = /* @__PURE__ */ new Date();
   await db.insert(issueDocuments).values({
-    id: randomUUID2(),
+    id: randomUUID3(),
     repositoryId: input2.repositoryId,
     issueNumber: input2.issueNumber,
     title: input2.title,
@@ -8565,174 +8717,6 @@ function reviewEventTone(tone) {
   if (tone === "approve") return "APPROVE";
   if (tone === "changes_requested") return "REQUEST_CHANGES";
   return "COMMENT";
-}
-
-// apps/local-server/src/audit-api.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
-
-// packages/observability/src/redaction.ts
-var SENSITIVE_KEY = /(?:authorization|cookie|password|passwd|secret|credential|privatekey|apikey|accesstoken|refreshtoken|sessiontoken|githubinstallationtoken|prompt|repositorysource|messages)/i;
-function redactDiagnosticText(value, maxLength = 500) {
-  if (!Number.isSafeInteger(maxLength) || maxLength < 1)
-    throw new RangeError("maxLength must be a positive integer");
-  return value.replace(
-    /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g,
-    "[REDACTED PRIVATE KEY]"
-  ).replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]").replace(
-    /\b(?:sk|ghp|github_pat|gho|ghu|ghs|ghr)[-_][A-Za-z0-9._-]{8,}/g,
-    "[REDACTED TOKEN]"
-  ).replace(
-    /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
-    "[REDACTED JWT]"
-  ).replace(
-    /(https?:\/\/|postgres(?:ql)?:\/\/|rediss?:\/\/)([^\s/@]+)@/gi,
-    "$1[REDACTED]@"
-  ).replace(
-    /([?&](?:token|key|secret|password|signature|authorization|access_token|api_key)=)[^&#\s]*/gi,
-    "$1[REDACTED]"
-  ).replace(
-    /((?:api[_-]?key|access[_-]?token|password|secret)\s*[=:]\s*)[^\s,;&#]+/gi,
-    "$1[REDACTED]"
-  ).slice(0, maxLength);
-}
-function redactDiagnosticValue(value, options = {}) {
-  const maxDepth = options.maxDepth ?? 8;
-  const maxStringLength = options.maxStringLength ?? 500;
-  const maxItems = options.maxItems ?? 100;
-  for (const [name, limit] of Object.entries({
-    maxDepth,
-    maxStringLength,
-    maxItems
-  })) {
-    if (!Number.isSafeInteger(limit) || limit < 1)
-      throw new RangeError(`${name} must be a positive integer`);
-  }
-  const seen = /* @__PURE__ */ new WeakSet();
-  const censor = options.censor ?? "[REDACTED]";
-  const visit2 = (item, depth) => {
-    if (typeof item === "string")
-      return redactDiagnosticText(item, maxStringLength);
-    if (typeof item === "bigint") return item.toString();
-    if (item === null || typeof item !== "object") return item;
-    if (seen.has(item)) return "[Circular]";
-    if (depth >= maxDepth) return "[Depth limit]";
-    seen.add(item);
-    if (item instanceof Date)
-      return Number.isFinite(item.getTime()) ? item.toISOString() : "[Invalid date]";
-    if (item instanceof Error)
-      return {
-        name: item.name,
-        message: redactDiagnosticText(item.message, maxStringLength)
-      };
-    if (Array.isArray(item))
-      return item.slice(0, maxItems).map((entry) => visit2(entry, depth + 1));
-    const result = /* @__PURE__ */ Object.create(null);
-    for (const [key, nested] of Object.entries(item).slice(0, maxItems)) {
-      result[key] = SENSITIVE_KEY.test(key.replace(/[_-]/g, "")) ? censor : visit2(nested, depth + 1);
-    }
-    return result;
-  };
-  return visit2(value, 0);
-}
-
-// apps/local-server/src/api-error.ts
-var LocalApiError = class extends Error {
-  status;
-  reason;
-  /** 给人看的具体原因（如非法设置值），不得包含凭据或上游响应正文。 */
-  detail;
-  constructor(status, reason, detail) {
-    super(reason);
-    this.name = "LocalApiError";
-    this.status = status;
-    this.reason = reason;
-    this.detail = detail;
-  }
-};
-
-// apps/local-server/src/audit-api.ts
-var AUDIT_DEFAULT_LIMIT = 50;
-var AUDIT_MAX_LIMIT = 200;
-var DETAIL_MAX_STRING = 200;
-var DETAIL_MAX_ITEMS = 20;
-var DETAIL_MAX_DEPTH = 4;
-function sanitizeAuditDetail(detail) {
-  if (detail === void 0 || detail === null) return {};
-  const redacted = redactDiagnosticValue(detail, {
-    maxDepth: DETAIL_MAX_DEPTH,
-    maxStringLength: DETAIL_MAX_STRING,
-    maxItems: DETAIL_MAX_ITEMS
-  });
-  if (typeof redacted !== "object" || redacted === null || Array.isArray(redacted))
-    return {};
-  return { ...redacted };
-}
-async function recordAudit(db, input2) {
-  const target = input2.target?.trim() ?? "";
-  await db.insert(auditLogs).values({
-    id: randomUUID3(),
-    actor: input2.actor.trim() || "local",
-    action: input2.action,
-    detail: sanitizeAuditDetail(input2.detail),
-    createdAt: /* @__PURE__ */ new Date(),
-    ...target === "" ? {} : { target },
-    ...input2.ip ? { ip: input2.ip } : {}
-  });
-}
-function parseLimit(raw) {
-  if (raw === null || raw.trim() === "") return AUDIT_DEFAULT_LIMIT;
-  const value = Number(raw.trim());
-  if (!Number.isInteger(value) || value < 1 || value > AUDIT_MAX_LIMIT) {
-    throw new LocalApiError(400, "invalid_limit");
-  }
-  return value;
-}
-function parseOffset(raw) {
-  if (raw === null || raw.trim() === "") return 0;
-  const value = Number(raw.trim());
-  if (!Number.isInteger(value) || value < 0) {
-    throw new LocalApiError(400, "invalid_offset");
-  }
-  return value;
-}
-function parseInstant(raw, reason) {
-  if (raw === null || raw.trim() === "") return null;
-  const parsed = new Date(raw.trim());
-  if (!Number.isFinite(parsed.getTime())) {
-    throw new LocalApiError(400, reason);
-  }
-  return parsed;
-}
-async function listAuditLogs(db, searchParams) {
-  const limit = parseLimit(searchParams.get("limit"));
-  const offset = parseOffset(searchParams.get("offset"));
-  const action = searchParams.get("action")?.trim() ?? "";
-  const actor = searchParams.get("actor")?.trim() ?? "";
-  const since = parseInstant(searchParams.get("since"), "invalid_since");
-  const until = parseInstant(searchParams.get("until"), "invalid_until");
-  const conditions = [
-    action === "" ? void 0 : eq(auditLogs.action, action),
-    actor === "" ? void 0 : eq(auditLogs.actor, actor),
-    since === null ? void 0 : gte(auditLogs.createdAt, since),
-    until === null ? void 0 : lte(auditLogs.createdAt, until)
-  ].filter((value) => value !== void 0);
-  const where = conditions.length === 0 ? void 0 : and(...conditions);
-  const rows = await db.select({
-    id: auditLogs.id,
-    actor: auditLogs.actor,
-    action: auditLogs.action,
-    target: auditLogs.target,
-    detail: auditLogs.detail,
-    ip: auditLogs.ip,
-    createdAt: auditLogs.createdAt
-  }).from(auditLogs).where(where).orderBy(desc(auditLogs.createdAt), desc(auditLogs.id)).limit(limit).offset(offset);
-  const totals = await db.select({ value: count() }).from(auditLogs).where(where);
-  const total = Number(totals[0]?.value ?? 0);
-  const items = rows.map((row) => ({
-    ...row,
-    detail: sanitizeAuditDetail(row.detail)
-  }));
-  return items.length === limit ? { items, total, nextOffset: offset + limit } : { items, total };
 }
 
 // packages/config/src/credentials.ts
@@ -9795,6 +9779,94 @@ async function getTaskDetail(db, taskId) {
 function integrationStatus(db, env) {
   return readIntegrationStatus(db, env);
 }
+
+// apps/local-server/src/task-actions-api.ts
+var MAX_BATCH = 200;
+var CANCELABLE = ["queued", "leased", "retry_wait"];
+var RERUNNABLE = ["failed", "canceled"];
+function readTaskIds(body) {
+  const ids = body.taskIds;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_BATCH || ids.some((id) => typeof id !== "string" || id === "")) {
+    throw new LocalTaskRequestError(400, "invalid_task_ids");
+  }
+  return [...new Set(ids)];
+}
+async function cancelTasks(db, body, actor) {
+  const ids = readTaskIds(body);
+  const updated = await db.update(analysisTasks).set({ status: "canceled", leaseOwner: null, updatedAt: /* @__PURE__ */ new Date() }).where(
+    and(inArray(analysisTasks.id, ids), inArray(analysisTasks.status, [...CANCELABLE]))
+  ).returning({ id: analysisTasks.id });
+  await recordAudit(db, {
+    actor,
+    action: "task.cancel",
+    detail: { requested: ids.length, canceled: updated.length }
+  });
+  return { status: "ok", canceled: updated.length, skipped: ids.length - updated.length };
+}
+async function rerunTasks(db, body, actor) {
+  const ids = readTaskIds(body);
+  const now = /* @__PURE__ */ new Date();
+  const updated = await db.update(analysisTasks).set({
+    status: "queued",
+    attemptCount: 0,
+    leaseOwner: null,
+    lastErrorCategory: null,
+    nextAttemptAt: now,
+    updatedAt: now
+  }).where(
+    and(inArray(analysisTasks.id, ids), inArray(analysisTasks.status, [...RERUNNABLE]))
+  ).returning({ id: analysisTasks.id });
+  await recordAudit(db, {
+    actor,
+    action: "task.rerun",
+    detail: { requested: ids.length, rerun: updated.length }
+  });
+  return { status: "ok", rerun: updated.length, skipped: ids.length - updated.length };
+}
+async function deleteResults(db, body, actor) {
+  const items = body.items;
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_BATCH) {
+    throw new LocalTaskRequestError(400, "invalid_items");
+  }
+  let deleted = 0;
+  for (const raw of items) {
+    const item = raw ?? {};
+    if (item.subjectType !== "issue" && item.subjectType !== "pr" || typeof item.subjectNumber !== "number" || typeof item.repositoryFullName !== "string" || typeof item.revision !== "string") {
+      throw new LocalTaskRequestError(400, "invalid_items");
+    }
+    const removed = await db.delete(subjectResults).where(
+      and(
+        eq(subjectResults.subjectType, item.subjectType),
+        eq(subjectResults.subjectNumber, item.subjectNumber),
+        eq(subjectResults.repositoryFullName, item.repositoryFullName),
+        eq(subjectResults.revision, item.revision)
+      )
+    ).returning({ id: subjectResults.id });
+    deleted += removed.length;
+  }
+  await recordAudit(db, {
+    actor,
+    action: "result.delete",
+    detail: { requested: items.length, deleted }
+  });
+  return { status: "ok", deleted, notFound: items.length - deleted };
+}
+
+// apps/local-server/src/migrations.generated.ts
+var sqliteMigrations = [
+  {
+    name: "0000_init.sql",
+    sql: "CREATE TABLE `analysis_tasks` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_type` text NOT NULL,\n	`repository_id` text,\n	`subject_number` integer,\n	`subject_revision` text NOT NULL,\n	`policy_version` text NOT NULL,\n	`dedupe_key` text NOT NULL,\n	`status` text DEFAULT 'queued' NOT NULL,\n	`priority` integer DEFAULT 0 NOT NULL,\n	`payload` text NOT NULL,\n	`pending_payload` text,\n	`lease_owner` text,\n	`lease_expires_at` integer,\n	`heartbeat_at` integer,\n	`attempt_count` integer DEFAULT 0 NOT NULL,\n	`max_attempts` integer DEFAULT 3 NOT NULL,\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`last_error_category` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `analysis_tasks_dedupe_key_unique` ON `analysis_tasks` (`dedupe_key`);--> statement-breakpoint\nCREATE INDEX `analysis_tasks_claim_idx` ON `analysis_tasks` (`status`,`next_attempt_at`,`priority`);--> statement-breakpoint\nCREATE INDEX `analysis_tasks_lease_expiry_idx` ON `analysis_tasks` (`lease_expires_at`);--> statement-breakpoint\nCREATE TABLE `audit_logs` (\n	`id` text PRIMARY KEY NOT NULL,\n	`actor` text DEFAULT '' NOT NULL,\n	`action` text NOT NULL,\n	`target` text,\n	`detail` text DEFAULT '{}' NOT NULL,\n	`ip` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `audit_logs_created_idx` ON `audit_logs` (`created_at`);--> statement-breakpoint\nCREATE TABLE `external_publications` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`idempotency_key` text NOT NULL,\n	`external_object_id` text,\n	`channel` text NOT NULL,\n	`check_run_completed_at` integer,\n	`issue_comment_pending_attempt_id` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `external_publications_idempotency_unique` ON `external_publications` (`idempotency_key`);--> statement-breakpoint\nCREATE INDEX `external_publications_pending_check_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'check_run' and \"external_publications\".\"check_run_completed_at\" is null;--> statement-breakpoint\nCREATE INDEX `external_publications_pending_issue_comment_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'github_issue_comment' and \"external_publications\".\"issue_comment_pending_attempt_id\" is not null;--> statement-breakpoint\nCREATE TABLE `github_installations` (\n	`id` text PRIMARY KEY NOT NULL,\n	`github_installation_id` text NOT NULL,\n	`account_login` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `github_installations_external_id_unique` ON `github_installations` (`github_installation_id`);--> statement-breakpoint\nCREATE TABLE `issue_documents` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`issue_number` integer NOT NULL,\n	`title` text NOT NULL,\n	`body` text NOT NULL,\n	`versions` text DEFAULT '[]' NOT NULL,\n	`error_codes` text DEFAULT '[]' NOT NULL,\n	`paths` text DEFAULT '[]' NOT NULL,\n	`languages` text DEFAULT '[]' NOT NULL,\n	`has_stack_trace` integer DEFAULT false NOT NULL,\n	`has_reproduction` integer DEFAULT false NOT NULL,\n	`content_hash` text,\n	`indexed_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `issue_documents_repo_issue_unique` ON `issue_documents` (`repository_id`,`issue_number`);--> statement-breakpoint\nCREATE TABLE `label_rules` (\n	`id` text PRIMARY KEY NOT NULL,\n	`key` text NOT NULL,\n	`label` text NOT NULL,\n	`enabled` integer DEFAULT true NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `label_rules_key_unique` ON `label_rules` (`key`);--> statement-breakpoint\nCREATE TABLE `model_role_policies` (\n	`id` text PRIMARY KEY NOT NULL,\n	`role` text NOT NULL,\n	`version` text NOT NULL,\n	`candidates` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `model_role_policies_role_version_unique` ON `model_role_policies` (`role`,`version`);--> statement-breakpoint\nCREATE TABLE `outbox_events` (\n	`id` text PRIMARY KEY NOT NULL,\n	`topic` text NOT NULL,\n	`aggregate_id` text NOT NULL,\n	`payload` text NOT NULL,\n	`available_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`published_at` integer,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `outbox_events_publish_idx` ON `outbox_events` (`published_at`,`available_at`);--> statement-breakpoint\nCREATE TABLE `provider_accounts` (\n	`id` text PRIMARY KEY NOT NULL,\n	`provider` text NOT NULL,\n	`name` text NOT NULL,\n	`encrypted_credential` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `provider_accounts_provider_name_unique` ON `provider_accounts` (`provider`,`name`);--> statement-breakpoint\nCREATE TABLE `pull_request_auto_merges` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`repository_id` text NOT NULL,\n	`installation_id` text NOT NULL,\n	`repository_full_name` text NOT NULL,\n	`pull_number` integer NOT NULL,\n	`head_sha` text NOT NULL,\n	`method` text DEFAULT 'squash' NOT NULL,\n	`status` text DEFAULT 'pending' NOT NULL,\n	`reason` text DEFAULT 'awaiting_checks' NOT NULL,\n	`message` text,\n	`merge_commit_sha` text,\n	`attempts` integer DEFAULT 0 NOT NULL,\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`completed_at` integer,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE cascade,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade,\n	CONSTRAINT \"pull_request_auto_merges_pull_positive\" CHECK(\"pull_request_auto_merges\".\"pull_number\" > 0),\n	CONSTRAINT \"pull_request_auto_merges_attempts_nonnegative\" CHECK(\"pull_request_auto_merges\".\"attempts\" >= 0),\n	CONSTRAINT \"pull_request_auto_merges_method_valid\" CHECK(\"pull_request_auto_merges\".\"method\" in ('merge', 'squash', 'rebase')),\n	CONSTRAINT \"pull_request_auto_merges_status_valid\" CHECK(\"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked', 'merged', 'canceled'))\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `pull_request_auto_merges_task_unique` ON `pull_request_auto_merges` (`task_id`);--> statement-breakpoint\nCREATE INDEX `pull_request_auto_merges_pending_idx` ON `pull_request_auto_merges` (`next_attempt_at`,`id`) WHERE \"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked');--> statement-breakpoint\nCREATE INDEX `pull_request_auto_merges_repository_idx` ON `pull_request_auto_merges` (`repository_id`,`created_at`);--> statement-breakpoint\nCREATE TABLE `repo_memory` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`kind` text NOT NULL,\n	`title` text NOT NULL,\n	`content` text NOT NULL,\n	`source_type` text,\n	`source_ref` text,\n	`consolidated` integer DEFAULT false NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `repo_memory_repo_kind_idx` ON `repo_memory` (`repository_id`,`kind`);--> statement-breakpoint\nCREATE INDEX `repo_memory_consolidated_idx` ON `repo_memory` (`consolidated`);--> statement-breakpoint\nCREATE TABLE `repositories` (\n	`id` text PRIMARY KEY NOT NULL,\n	`github_id` text NOT NULL,\n	`owner` text NOT NULL,\n	`name` text NOT NULL,\n	`installation_id` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `repositories_github_id_unique` ON `repositories` (`github_id`);--> statement-breakpoint\nCREATE TABLE `repository_grants` (\n	`user_login` text NOT NULL,\n	`repository_id` text NOT NULL,\n	`access` text DEFAULT 'view' NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	PRIMARY KEY(`user_login`, `repository_id`),\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `repository_grants_repo_idx` ON `repository_grants` (`repository_id`);--> statement-breakpoint\nCREATE TABLE `repository_settings` (\n	`repository_id` text NOT NULL,\n	`key` text NOT NULL,\n	`value` text NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	PRIMARY KEY(`repository_id`, `key`),\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `repository_settings_repo_idx` ON `repository_settings` (`repository_id`);--> statement-breakpoint\nCREATE TABLE `scan_configs` (\n	`repository_id` text PRIMARY KEY NOT NULL,\n	`enabled` integer DEFAULT true NOT NULL,\n	`interval_minutes` integer DEFAULT 1440 NOT NULL,\n	`max_issues` integer DEFAULT 50 NOT NULL,\n	`max_prs` integer DEFAULT 20 NOT NULL,\n	`auto_analyze_issues` integer DEFAULT true NOT NULL,\n	`auto_analyze_prs` integer DEFAULT true NOT NULL,\n	`create_tracking_issues` integer DEFAULT false NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE TABLE `scan_runs` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`finished_at` integer,\n	`status` text DEFAULT 'running' NOT NULL,\n	`trigger` text DEFAULT 'scheduled' NOT NULL,\n	`scanned_issues` integer DEFAULT 0 NOT NULL,\n	`scanned_prs` integer DEFAULT 0 NOT NULL,\n	`created_issue_tasks` integer DEFAULT 0 NOT NULL,\n	`created_pr_tasks` integer DEFAULT 0 NOT NULL,\n	`created_tracking_issues` integer DEFAULT 0 NOT NULL,\n	`skipped` integer DEFAULT 0 NOT NULL,\n	`error` text,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `scan_runs_repo_started_idx` ON `scan_runs` (`repository_id`,`started_at`);--> statement-breakpoint\nCREATE TABLE `scan_tracking` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`subject_type` text NOT NULL,\n	`subject_number` integer NOT NULL,\n	`tracking_issue_number` integer NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `scan_tracking_repo_subject_unique` ON `scan_tracking` (`repository_id`,`subject_type`,`subject_number`);--> statement-breakpoint\nCREATE TABLE `subject_results` (\n	`id` text PRIMARY KEY NOT NULL,\n	`subject_type` text NOT NULL,\n	`subject_number` integer NOT NULL,\n	`repository_full_name` text NOT NULL,\n	`revision` text NOT NULL,\n	`task_id` text,\n	`result` text NOT NULL,\n	`published` integer DEFAULT false NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `subject_results_task_unique` ON `subject_results` (`task_id`);--> statement-breakpoint\nCREATE INDEX `subject_results_type_number_idx` ON `subject_results` (`subject_type`,`subject_number`,`created_at`);--> statement-breakpoint\nCREATE TABLE `system_settings` (\n	`key` text PRIMARY KEY NOT NULL,\n	`value` text NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `system_settings_key_idx` ON `system_settings` (`key`);--> statement-breakpoint\nCREATE TABLE `task_attempts` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`attempt_number` integer NOT NULL,\n	`worker_id` text NOT NULL,\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`finished_at` integer,\n	`error_category` text,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `task_attempts_task_number_unique` ON `task_attempts` (`task_id`,`attempt_number`);--> statement-breakpoint\nCREATE TABLE `task_events` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`event_type` text NOT NULL,\n	`data` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `task_events_task_created_idx` ON `task_events` (`task_id`,`created_at`);--> statement-breakpoint\nCREATE TABLE `user_sessions` (\n	`id` text PRIMARY KEY NOT NULL,\n	`user_login` text NOT NULL,\n	`token_hash` text NOT NULL,\n	`auth_method` text NOT NULL,\n	`issued_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`expires_at` integer NOT NULL,\n	`last_seen_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`revoked_at` integer,\n	`user_agent` text,\n	`ip` text,\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `user_sessions_token_hash_unique` ON `user_sessions` (`token_hash`);--> statement-breakpoint\nCREATE INDEX `user_sessions_user_revoked_idx` ON `user_sessions` (`user_login`,`revoked_at`);--> statement-breakpoint\nCREATE TABLE `users` (\n	`id` text PRIMARY KEY NOT NULL,\n	`login` text NOT NULL,\n	`display_name` text DEFAULT '' NOT NULL,\n	`is_admin` integer DEFAULT false NOT NULL,\n	`is_read_only` integer DEFAULT false NOT NULL,\n	`password_hash` text,\n	`totp_secret` text,\n	`totp_enabled` integer DEFAULT false NOT NULL,\n	`last_login_at` integer,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `users_login_unique` ON `users` (`login`);--> statement-breakpoint\nCREATE TABLE `webhook_deliveries` (\n	`id` text PRIMARY KEY NOT NULL,\n	`delivery_id` text NOT NULL,\n	`event_name` text NOT NULL,\n	`payload` text NOT NULL,\n	`received_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`processed_at` integer,\n	`processing_status` text DEFAULT 'received' NOT NULL,\n	`task_id` text,\n	`outcome_reason` text\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `webhook_deliveries_delivery_id_unique` ON `webhook_deliveries` (`delivery_id`);"
+  },
+  {
+    name: "0001_fts.sql",
+    sql: "CREATE VIRTUAL TABLE `issue_documents_fts` USING fts5(\n	`title`,\n	`body`,\n	content = 'issue_documents',\n	content_rowid = 'rowid',\n	tokenize = 'trigram'\n);\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ai` AFTER INSERT ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n	VALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ad` AFTER DELETE ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_au` AFTER UPDATE ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n	VALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n"
+  },
+  {
+    name: "0002_issue_documents_embedding.sql",
+    sql: "ALTER TABLE `issue_documents` ADD `embedding` text;--> statement-breakpoint\n"
+  }
+];
 
 // apps/local-server/src/results-api.ts
 var resultColumns = {
@@ -40827,6 +40899,20 @@ function createLocalRuntime(options) {
     enqueueManualTask(input2, actor) {
       return enqueueManualTask(apiOptions, input2, actor);
     },
+    cancelTasks(body, actor = "local") {
+      return cancelTasks(client.db, body, actor);
+    },
+    rerunTasks(body, actor = "local") {
+      return rerunTasks(client.db, body, actor);
+    },
+    deleteResults(body, actor = "local") {
+      return deleteResults(client.db, body, actor);
+    },
+    async triggerScan(actor = "local") {
+      void runWorkerOnce("scan");
+      await recordAudit(client.db, { actor, action: "scan.run" });
+      return { status: "ok" };
+    },
     listRepoSubjects(fullName, type, limit) {
       return listRepoSubjects(apiOptions, fullName, type, limit);
     },
@@ -41365,6 +41451,10 @@ function createLocalServer(options, runtime) {
         sendError(response, error62.status, error62.reason, origin, error62.detail);
         return;
       }
+      if (error62 instanceof LocalTaskRequestError) {
+        sendError(response, error62.status, error62.message, origin);
+        return;
+      }
       throw error62;
     }
   }
@@ -41426,6 +41516,31 @@ function createLocalServer(options, runtime) {
     if (request.method === "POST") {
       if (pathname === "/tasks/manual") {
         await handleManualTask(request, response, origin, account.login);
+        return;
+      }
+      const bodyActions = {
+        "/tasks/cancel": runtime?.cancelTasks,
+        "/tasks/rerun": runtime?.rerunTasks,
+        "/results/delete": runtime?.deleteResults
+      };
+      if (pathname in bodyActions) {
+        const action = bodyActions[pathname];
+        if (!action) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => action(body, account.login));
+        return;
+      }
+      if (pathname === "/scans/run") {
+        const triggerScan = runtime?.triggerScan;
+        if (!triggerScan) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        await respondWithApi(response, origin, () => triggerScan(account.login));
         return;
       }
       if (pathname === "/app-bundles/rollback") {
