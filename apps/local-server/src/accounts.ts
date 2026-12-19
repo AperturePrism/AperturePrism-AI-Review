@@ -320,6 +320,8 @@ export function createAccountService(options: AccountServiceOptions) {
       items: rows.map((row) => ({
         login: row.login,
         displayName: row.displayName || row.login,
+        isAdmin: row.isAdmin,
+        isReadOnly: row.isAdmin ? false : row.isReadOnly,
         role: roleOf(toAccount(row, "github")),
         lastLoginAt: row.lastLoginAt,
         createdAt: row.createdAt,
@@ -331,32 +333,50 @@ export function createAccountService(options: AccountServiceOptions) {
     body: Record<string, unknown>,
   ): Promise<Record<string, unknown>> {
     const login = bodyString(body, "login").toLowerCase();
-    const role = bodyString(body, "role");
     if (!login) throw new LocalApiError(400, "login_required");
-    if (role !== "admin" && role !== "member" && role !== "readonly") {
-      throw new LocalApiError(400, "invalid_role");
-    }
     const [existing] = await db
-      .select({ login: users.login })
+      .select({
+        login: users.login,
+        isAdmin: users.isAdmin,
+        isReadOnly: users.isReadOnly,
+      })
       .from(users)
       .where(eq(users.login, login))
       .limit(1);
     if (!existing) throw new LocalApiError(404, "user_not_found");
+
+    // 角色位：管理员 / 只读操作员，各自独立；未提供则保持原值。
+    // 兼容旧调用方传入的三态 role。
+    let isAdmin = existing.isAdmin;
+    let isReadOnly = existing.isReadOnly;
+    const legacyRole = bodyString(body, "role");
+    if (legacyRole !== "") {
+      if (legacyRole !== "admin" && legacyRole !== "member" && legacyRole !== "readonly") {
+        throw new LocalApiError(400, "invalid_role");
+      }
+      isAdmin = legacyRole === "admin";
+      isReadOnly = legacyRole === "readonly";
+    }
+    if (typeof body.isAdmin === "boolean") {
+      isAdmin = body.isAdmin;
+      if (isAdmin) isReadOnly = false;
+    }
+    if (typeof body.isReadOnly === "boolean") {
+      isReadOnly = body.isReadOnly;
+      if (isReadOnly) isAdmin = false;
+    }
+
     await db
       .update(users)
-      .set({
-        isAdmin: role === "admin",
-        isReadOnly: role === "readonly",
-        updatedAt: new Date(now()),
-      })
+      .set({ isAdmin, isReadOnly, updatedAt: new Date(now()) })
       .where(eq(users.login, login));
     await recordAudit(db, {
       actor: login,
       action: "users.update_role",
       target: login,
-      detail: { role },
+      detail: { isAdmin, isReadOnly },
     });
-    return { status: "ok", login, role };
+    return { status: "ok", login, isAdmin, isReadOnly };
   }
 
   async function deleteUser(

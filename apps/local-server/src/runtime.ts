@@ -75,6 +75,11 @@ import {
 } from "./app-bundles.js";
 import { listAuditLogs } from "./audit-api.js";
 import {
+  readCapabilities,
+  saveAgentTeamEnabled,
+} from "./capabilities-api.js";
+import { readAlerts, readMetrics } from "./metrics-api.js";
+import {
   createBackup,
   deleteBackup,
   importBackup,
@@ -234,6 +239,12 @@ export interface LocalRuntime {
   listUsers(): Promise<unknown>;
   updateUser(body: Record<string, unknown>): Promise<unknown>;
   deleteUser(body: Record<string, unknown>): Promise<unknown>;
+  /** Agent 能力目录与专家团队开关（/capabilities）。 */
+  getCapabilities(): Promise<unknown>;
+  setAgentTeamEnabled(enabled: boolean, actor?: string): Promise<unknown>;
+  /** 运行时指标与告警（/metrics、/alerts）。 */
+  getMetrics(): Promise<unknown>;
+  getAlerts(): Promise<unknown>;
   getBotStatus(): Promise<unknown>;
   getBotConfig(): Promise<unknown>;
   saveBotConfig(body: Record<string, unknown>, actor?: string): Promise<unknown>;
@@ -786,6 +797,11 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     listUsers: () => accounts.listUsers(),
     updateUser: (body) => accounts.updateUser(body),
     deleteUser: (body) => accounts.deleteUser(body),
+    getCapabilities: () => readCapabilities(client.db),
+    setAgentTeamEnabled: (enabled, actor) =>
+      saveAgentTeamEnabled(client.db, enabled, actor),
+    getMetrics: () => readMetrics(client.db),
+    getAlerts: () => readAlerts(client.db),
     getBotStatus() {
       return bot.status();
     },
