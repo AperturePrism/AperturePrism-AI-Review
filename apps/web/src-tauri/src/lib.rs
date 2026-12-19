@@ -12,6 +12,7 @@ mod apk_signature;
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod bundle_store;
 mod local_server;
+mod safe_area;
 
 /// 前端通过 invoke 获取本地后端地址；端口取自实际启动的本地服务。
 ///
@@ -72,6 +73,14 @@ fn app_platform() -> &'static str {
     }
 }
 
+/// 当前窗口被系统栏（状态栏 / 导航栏 / 刘海）遮挡的安全区，单位 dp（= CSS px）。
+/// 返回 `[top, right, bottom, left]`；内容没有和系统栏重叠的那条边为 0。
+/// WebView 里 `env(safe-area-inset-*)` 在 Android 上多为 0，前端用该命令写入 `--safe-*`。
+#[tauri::command]
+fn window_insets() -> [f32; 4] {
+    safe_area::window_insets()
+}
+
 /// 把已下载的更新包交给系统安装器（覆盖安装）；仅 Android 可用。
 ///
 /// 覆盖安装前先停掉内嵌 Node：否则安装流程中仍有进程占用旧安装包里的文件。
@@ -119,7 +128,14 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .manage(local_server::LocalServerState::default())
-        .invoke_handler(tauri::generate_handler![local_api_base, local_api_token, android_install_apk, restart_local_server, app_platform])
+        .invoke_handler(tauri::generate_handler![
+            local_api_base,
+            local_api_token,
+            android_install_apk,
+            restart_local_server,
+            app_platform,
+            window_insets,
+        ])
         .setup(|app| {
             // 开发环境（未经过安装包）需要运行时注册协议；安装包由打包器写入注册表。
             #[cfg(any(windows, target_os = "linux"))]

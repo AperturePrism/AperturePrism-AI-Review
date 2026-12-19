@@ -931,7 +931,7 @@ select.input {
 }
 
 @media (max-width: 480px) {
-  .main { padding: 14px 12px 52px; padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
+  .main { padding: 14px 12px 52px; padding-bottom: calc(52px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
   .kpi-value { font-size: 22px; }
   .kpi { padding: 12px 12px 10px; }
   .page-title { font-size: 17px; }
@@ -953,7 +953,7 @@ select.input {
    ============================================================ */
 .toast-viewport {
   position: fixed;
-  top: 16px;
+  top: calc(16px + var(--safe-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 1200;

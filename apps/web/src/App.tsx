@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, LayoutGrid, LogOut, Menu, Moon, Search, Sun, UserCircle } from "lucide-react";
+import { ChevronDown, LogOut, Menu, Moon, Search, Sun, UserCircle, X } from "lucide-react";
 import { useEventStream } from "./hooks/useSse";
 import { navigate, tabOf, useHashRoute } from "./hooks/useHash";
 import { useTheme } from "./hooks/useTheme";
@@ -29,9 +29,6 @@ const STATUS_TONE: Record<string, string> = {
   online: "border-ok/25 bg-ok/10 text-ok",
   offline: "border-err/25 bg-err/10 text-err",
 };
-
-/** 移动端底部主导航的固定入口（其余页面收进「更多」抽屉）。 */
-const MOBILE_PRIMARY_PATHS = ["/tasks", "/workbench", "/repos", "/logs"];
 
 /** 侧栏分组折叠状态（按分组标题记，纯前端偏好，不跟随账号）。 */
 const SIDEBAR_COLLAPSED_KEY = "ap.sidebar.collapsed";
@@ -270,14 +267,6 @@ function AuthedConsole(props: { onLogout: () => void }) {
     return { eyebrow: "工作台", title: "关于" };
   }, [route, active]);
 
-  const mobileTabs = useMemo(
-    () =>
-      MOBILE_PRIMARY_PATHS.map((path) =>
-        nav.flatMap((group) => group.items).find((item) => item.path === path),
-      ).filter((item): item is NonNullable<typeof item> => item !== undefined),
-    [nav],
-  );
-
   let page = renderConsolePage(active || "/", { route, sse }, localMode);
 
   // ErrorBoundary 按路由 key 重置：切页自动清除上一次的错误态，页面组件抛错
@@ -288,7 +277,7 @@ function AuthedConsole(props: { onLogout: () => void }) {
     <div className="min-h-dvh bg-bg font-sans text-text antialiased">
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 w-60 flex-col border-r border-line bg-surface pt-safe shadow-[var(--rd-elev)] lg:flex lg:shadow-none",
+          "fixed inset-y-0 left-0 z-40 w-60 max-w-[85vw] flex-col border-r border-line bg-surface pt-safe pb-safe pl-safe shadow-[var(--rd-elev)] lg:flex lg:shadow-none",
           drawerOpen ? "flex" : "hidden",
         )}
         aria-label="侧边栏"
@@ -302,6 +291,7 @@ function AuthedConsole(props: { onLogout: () => void }) {
               onClick={(e) => {
                 e.preventDefault();
                 navigate("/");
+                closeDrawer();
               }}
             >
               AperturePrism
@@ -310,6 +300,15 @@ function AuthedConsole(props: { onLogout: () => void }) {
               AI Code Review
             </div>
           </div>
+          {/* 移动端导航全部收进抽屉：给一个显式关闭按钮，不强制只能点遮罩退出。 */}
+          <button
+            type="button"
+            className="ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text lg:hidden"
+            onClick={closeDrawer}
+            aria-label="关闭菜单"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
         </div>
 
         <nav className="rd-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" ref={navRef} aria-label="主导航">
@@ -424,7 +423,7 @@ function AuthedConsole(props: { onLogout: () => void }) {
 
       <div className="flex min-h-dvh flex-col lg:pl-60">
         <header className="sticky top-0 z-20 border-b border-line bg-bg/80 pt-app-safe backdrop-blur-md">
-          <div className="flex h-13 items-center gap-3 px-4 sm:px-6">
+          <div className="flex h-13 items-center gap-3 pr-[calc(1rem_+_var(--safe-right))] pl-[calc(1rem_+_var(--safe-left))] sm:pr-[calc(1.5rem_+_var(--safe-right))] sm:pl-[calc(1.5rem_+_var(--safe-left))]">
           <button
             type="button"
             className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text lg:hidden"
@@ -486,50 +485,14 @@ function AuthedConsole(props: { onLogout: () => void }) {
           </div>
           </div>
         </header>
+        {/* 底部不再是固定导航条，改为普通文档流的底部留白 + 系统导航栏安全区。 */}
         <main
           id="main"
-          className="rd-scroll mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-28 sm:px-6 sm:pt-5 lg:pb-10"
+          className="rd-scroll mx-auto w-full max-w-[1440px] flex-1 pt-4 pr-[calc(1rem_+_var(--safe-right))] pb-[calc(1.5rem_+_var(--safe-bottom))] pl-[calc(1rem_+_var(--safe-left))] sm:pt-5 sm:pr-[calc(1.5rem_+_var(--safe-right))] sm:pl-[calc(1.5rem_+_var(--safe-left))] lg:pb-10"
         >
           {page}
         </main>
       </div>
-
-      {/* 移动端底部主导航：4 个高频入口 + 「更多」打开侧栏抽屉。 */}
-      <nav
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/95 pb-safe backdrop-blur-md lg:hidden"
-        aria-label="底部导航"
-      >
-        {mobileTabs.map((item) => {
-          const Icon = item.icon;
-          const isActive = active === item.path;
-          return (
-            <a
-              key={item.path}
-              href={`#${item.path}`}
-              aria-current={isActive ? "page" : undefined}
-              className={cn(
-                "flex flex-1 flex-col items-center gap-1 py-2.5 text-[10px] font-medium no-underline transition-colors hover:no-underline",
-                isActive ? "text-accent" : "text-muted",
-              )}
-              onClick={(event) => {
-                event.preventDefault();
-                navigate(item.path);
-              }}
-            >
-              <Icon size={18} />
-              <span className="max-w-full truncate px-1">{item.label}</span>
-            </a>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          className="flex flex-1 flex-col items-center gap-1 py-2.5 text-[10px] font-medium text-muted transition-colors hover:text-text"
-        >
-          <LayoutGrid className="size-[18px]" aria-hidden="true" />
-          <span>更多</span>
-        </button>
-      </nav>
 
       <CommandPalette nav={nav} open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>

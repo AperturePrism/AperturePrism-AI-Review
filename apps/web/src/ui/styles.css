@@ -182,9 +182,18 @@ html.app-zoom-locked body {
   .rd-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
   .rd-scroll::-webkit-scrollbar-thumb { background: var(--rd-line-strong); border-radius: 999px; }
 }
-/* ---------- APP 安全区适配（Android / iOS WebView 状态栏、刘海、手势条） ---------- */
+/* ---------- APP 安全区适配（Android / iOS WebView 状态栏、刘海、手势条） ----------
+   默认值取 CSS env()（浏览器 / iOS 可用）；Android APP 的 WebView 里 env() 多为 0，
+   由 src/lib/safe-area.ts 在首屏渲染前按原生命令 window_insets 的结果写入内联
+   `--safe-*` 覆盖。所有贴边 / 固定定位元素统一用这套变量，不再直接写 env()。 */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
 @utility pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--safe-top);
 }
 /* APP 端页首额外留白：APP 版 WebView 顶部没有地址栏缓冲，顶栏贴着状态栏显得局促。
    main.tsx 在 Tauri 壳内给 <html> 标记 data-runtime="app"，这里把安全区再叠加一段，
@@ -192,16 +201,16 @@ html.app-zoom-locked body {
 :root { --rd-app-top-gap: 0px; }
 :root[data-runtime="app"] { --rd-app-top-gap: 16px; }
 @utility pt-app-safe {
-  padding-top: calc(env(safe-area-inset-top, 0px) + var(--rd-app-top-gap));
+  padding-top: calc(var(--safe-top) + var(--rd-app-top-gap));
 }
 @utility pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--safe-bottom);
 }
 @utility pl-safe {
-  padding-left: env(safe-area-inset-left, 0px);
+  padding-left: var(--safe-left);
 }
 @utility pr-safe {
-  padding-right: env(safe-area-inset-right, 0px);
+  padding-right: var(--safe-right);
 }
 
 /* ---------- NoticeBanner：顶部提示横幅 ---------- */

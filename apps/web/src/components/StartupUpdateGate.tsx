@@ -121,7 +121,7 @@ export function StartupUpdateGate(props: { children: ReactNode }) {
 
   const shown = latest ? displayVersion(latest.version) : "";
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-bg px-4 pt-[calc(2.5rem+env(safe-area-inset-top,0px))] pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] font-sans text-text antialiased">
+    <div className="flex min-h-dvh items-center justify-center bg-bg px-4 pt-[calc(2.5rem_+_var(--safe-top))] pb-[calc(2.5rem_+_var(--safe-bottom))] pl-[calc(1rem_+_var(--safe-left))] pr-[calc(1rem_+_var(--safe-right))] font-sans text-text antialiased">
       <div className="w-full max-w-[420px]">
         <div className="mb-6 flex items-center justify-center gap-3">
           <img src="/aprism-logo.png" alt="AperturePrism" className="size-11 rounded-xl ring-1 ring-line" />

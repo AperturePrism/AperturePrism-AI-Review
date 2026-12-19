@@ -24,7 +24,7 @@ const TONE_ICON: Record<NoticeTone, ReactNode> = {
  * 设计约束：
  * - 始终是一张有圆角、有边框的卡片，不再贴屏幕/内容区边缘；
  * - `sticky` 时吸附在顶栏下方并留出 8px 呼吸位，同时在顶部叠加 APP 安全区
- *   `env(safe-area-inset-top)`，Android / iOS WebView 里不会被状态栏或刘海压住；
+ *   `--safe-top`（原生壳注入的真实安全区 / env() 回退），不会被状态栏或刘海压住；
  * - 文案超过两行时自动换行，关闭按钮与操作按钮保持在首行对齐。
  */
 export function NoticeBanner({
@@ -53,7 +53,7 @@ export function NoticeBanner({
         "rd-notice-banner flex w-full items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed backdrop-blur-md",
         TONE_CLASS[tone],
         sticky &&
-          "sticky z-10 top-[calc(3.25rem+env(safe-area-inset-top,0px)+0.5rem)]",
+          "sticky z-10 top-[calc(3.75rem_+_var(--safe-top)_+_var(--rd-app-top-gap))]",
         className,
       )}
     >

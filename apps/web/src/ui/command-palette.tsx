@@ -33,7 +33,7 @@ export function CommandPalette({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="rd-overlay fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
-        <Dialog.Content className="rd-content fixed top-[16%] left-1/2 z-50 w-[min(560px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--rd-elev)] outline-none">
+        <Dialog.Content className="rd-content fixed top-[calc(16%_+_var(--safe-top))] left-1/2 z-50 w-[min(560px,calc(100vw_-_24px))] -translate-x-1/2 overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--rd-elev)] outline-none">
           <Dialog.Title className="sr-only">命令面板</Dialog.Title>
           <Command className="rd-command" label="命令面板">
             <div className="flex items-center gap-2 border-b border-line px-3">
