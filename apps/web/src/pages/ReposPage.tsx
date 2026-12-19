@@ -279,6 +279,7 @@ export function ReposPage() {
 
   const [triggerType, setTriggerType] = useState<"issue" | "pr">("issue");
   const [triggerRepo, setTriggerRepo] = useState<string>("");
+  const [manualRepo, setManualRepo] = useState(false);
   // 单机模式：令牌能访问的仓库，作为输入框的下拉候选；拿不到就只靠手输。
   const [availableRepos, setAvailableRepos] = useState<string[]>([]);
   useEffect(() => {
@@ -473,31 +474,54 @@ export function ReposPage() {
           </p>
           <div className="grid gap-2 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.5fr)_minmax(0,1.4fr)_110px_auto] md:items-center">
             {localMode ? (
-              <>
-                <Input
-                  className="w-full"
-                  list="local-repo-options"
-                  value={triggerRepo}
-                  placeholder="owner/仓库名，如 octo/demo"
+              <div className="flex min-w-0 gap-2">
+                <Select
+                  className="min-w-0 flex-1"
+                  value={manualRepo ? "__manual__" : triggerRepo}
                   aria-label="审查仓库"
-                  autoComplete="off"
-                  data-lpignore="true"
-                  disabled={triggerBusy || batchBusy}
                   onChange={(event) => {
+                    const value = event.target.value;
                     setSubjects([]);
                     setTriggerNumber("");
                     setSubjectsError(null);
-                    setTriggerRepo(event.target.value.trim());
+                    if (value === "__manual__") {
+                      setManualRepo(true);
+                      setTriggerRepo("");
+                    } else {
+                      setManualRepo(false);
+                      setTriggerRepo(value);
+                    }
                   }}
-                />
-                <datalist id="local-repo-options">
+                  disabled={triggerBusy || batchBusy}
+                >
+                  <option value="">选择仓库…</option>
                   {[...new Set([...(repos?.map((repo) => repo.fullName) ?? []), ...availableRepos])].map(
                     (fullName) => (
-                      <option key={fullName} value={fullName} />
+                      <option key={fullName} value={fullName}>
+                        {fullName}
+                      </option>
                     ),
                   )}
-                </datalist>
-              </>
+                  <option value="__manual__">手动输入…</option>
+                </Select>
+                {manualRepo ? (
+                  <Input
+                    className="min-w-0 flex-1"
+                    value={triggerRepo}
+                    placeholder="owner/仓库名，如 octo/demo"
+                    aria-label="手动输入审查仓库"
+                    autoComplete="off"
+                    data-lpignore="true"
+                    disabled={triggerBusy || batchBusy}
+                    onChange={(event) => {
+                      setSubjects([]);
+                      setTriggerNumber("");
+                      setSubjectsError(null);
+                      setTriggerRepo(event.target.value.trim());
+                    }}
+                  />
+                ) : null}
+              </div>
             ) : (
               <Select
                 className="w-full"
