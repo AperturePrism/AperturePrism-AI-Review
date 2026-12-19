@@ -110,7 +110,9 @@ jobs:
         shell: bash
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          PREV=$(git tag --sort=-version:refname | grep -v '^v0\.' | sed -n '2p')
+          # 只看 Docker/网页部署版自己的 v* 标签（排除 APP 版的 app-v*），
+          # 避免两套发行版 tag 混在同一个版本排序里选错上一个版本。
+          PREV=$(git tag -l 'v*' --sort=-version:refname | grep -v '^v0\.' | grep -vx "$TAG" | sed -n '1p')
           if [ -z "$PREV" ]; then PREV=""; fi
           {
             echo "## $TAG"
