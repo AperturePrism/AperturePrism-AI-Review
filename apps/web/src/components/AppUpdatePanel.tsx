@@ -3,10 +3,6 @@ import { fetchMe } from "../lib/api";
 import { checkAppUpdate, downloadAndInstall, type AppUpdateCheck } from "../lib/api/app-update";
 import { useToast } from "./Toast";
 import { RefreshIcon } from "./icons";
-import { Badge, MonoTag } from "../ui/badge";
-import { Button } from "../ui/button";
-import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
-import { NoticeBanner } from "../ui/notice-banner";
 
 declare const __APP_VERSION__: string;
 
@@ -55,80 +51,52 @@ export function AppUpdatePanel() {
 
   const latest = result?.latest ?? null;
   const shownVersion = latest ? latest.version.replace(/^app-/, "").replace(/^v/, "") : "";
-  const statusTone = result?.updateAvailable && latest ? "warn" : latest ? "ok" : "neutral";
-  const statusText =
-    result?.updateAvailable && latest
-      ? `发现新版本 ${shownVersion}`
-      : latest
-        ? "已是最新版本"
-        : "没有找到可用的安装包";
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>应用更新</CardTitle>
-        <MonoTag className="ml-auto">v{__APP_VERSION__}</MonoTag>
-      </CardHeader>
-      <CardBody className="flex flex-col gap-3">
-        <p className="text-[13px] leading-relaxed text-muted">
-          下载新版安装包后由系统完成安装，原有设置和数据都会保留。若系统提示与已安装的应用冲突，请先在本地备份中导出数据，卸载后再安装新版。
+    <section className="rounded-xl border border-line bg-surface p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2>应用更新</h2>
+        <span className="text-xs tabular-nums text-faint font-mono">v{__APP_VERSION__}</span>
+      </div>
+      <p className="mt-1 text-[13px] text-muted">
+        下载新版安装包后由系统完成安装，原有设置和数据都会保留。若系统提示与已安装的应用冲突，请先在本地备份中导出数据，卸载后再安装新版。
+      </p>
+      {result ? (
+        <p className="text-[13px] text-muted" style={{ margin: "0 0 8px" }}>
+          {result.updateAvailable && latest
+            ? `发现新版本 ${shownVersion}`
+            : latest
+              ? "已是最新版本"
+              : "没有找到可用的安装包"}
         </p>
-
-        {result ? (
-          <div>
-            <Badge tone={statusTone} dot>
-              {statusText}
-            </Badge>
-          </div>
+      ) : null}
+      {latest?.notes && result?.updateAvailable ? (
+        <details style={{ marginBottom: 8 }}>
+          <summary className="text-faint" style={{ fontSize: 12, cursor: "pointer" }}>查看更新内容</summary>
+          <pre className="rounded-lg border border-line bg-surface-2" style={{ maxHeight: 200, marginTop: 8, whiteSpace: "pre-wrap" }}>{latest.notes}</pre>
+        </details>
+      ) : null}
+      {result?.updateAvailable && !isAdmin ? <p className="text-[13px] text-muted">安装新版需要管理员权限。</p> : null}
+      {error ? <p className="text-[13px] text-muted state-error" role="alert">{error}</p> : null}
+      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, margin: "0 0 10px" }}>
+        <input
+          type="checkbox"
+          checked={prerelease}
+          onChange={(event) => { setPrerelease(event.target.checked); setResult(null); }}
+          disabled={busy !== null}
+        />
+        同时检查测试版
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-line bg-surface-2 text-text hover:bg-raised hover:border-line-strong" onClick={() => void check()} disabled={busy !== null}>
+          <RefreshIcon size={14} />
+          {busy === "check" ? "检查中…" : "检查更新"}
+        </button>
+        {result?.updateAvailable && latest && isAdmin ? (
+          <button className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 cursor-pointer border-transparent bg-accent text-accent-fg hover:bg-accent/90" onClick={() => void install()} disabled={busy !== null}>
+            {busy === "install" ? "下载中…" : "下载并安装"}
+          </button>
         ) : null}
-
-        {latest?.notes && result?.updateAvailable ? (
-          <details className="rounded-lg border border-line bg-surface-2/60 px-3 py-2">
-            <summary className="cursor-pointer text-xs font-medium select-none">
-              查看更新内容
-            </summary>
-            <pre className="rd-scroll mt-2 max-h-[200px] overflow-auto rounded-md bg-surface p-2 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap text-muted">
-              {latest.notes}
-            </pre>
-          </details>
-        ) : null}
-
-        {result?.updateAvailable && !isAdmin ? (
-          <p className="text-xs text-warn">安装新版需要管理员权限。</p>
-        ) : null}
-
-        {error ? (
-          <NoticeBanner tone="err" title="更新失败">
-            {error}
-          </NoticeBanner>
-        ) : null}
-
-        <label className="flex items-center gap-2 text-[13px] text-muted">
-          <input
-            type="checkbox"
-            className="size-3.5 accent-accent"
-            checked={prerelease}
-            onChange={(event) => {
-              setPrerelease(event.target.checked);
-              setResult(null);
-            }}
-            disabled={busy !== null}
-          />
-          同时检查测试版
-        </label>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => void check()} disabled={busy !== null}>
-            <RefreshIcon size={14} />
-            {busy === "check" ? "检查中…" : "检查更新"}
-          </Button>
-          {result?.updateAvailable && latest && isAdmin ? (
-            <Button variant="primary" onClick={() => void install()} disabled={busy !== null}>
-              {busy === "install" ? "下载中…" : "下载并安装"}
-            </Button>
-          ) : null}
-        </div>
-      </CardBody>
-    </Card>
+      </div>
+    </section>
   );
 }
