@@ -10,6 +10,7 @@ import { SHARED_CASES } from "../../../scripts/lib/rollback-plan.cases.mjs";
 import { buildRollbackPlan as buildJsRollbackPlan } from "../../../scripts/lib/rollback-plan.mjs";
 import type { UpdateHistoryEntry } from "./update-history.js";
 import { loadSchemaManifest } from "./schema-manifest.js";
+import { currentVersion } from "./update.js";
 
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 
@@ -240,7 +241,8 @@ describe("compatible rollback keeps the database", () => {
     expect(history.items()[0]).toMatchObject({
       kind: "rollback",
       mode: "compatible",
-      from: "v1.3.0-beta.12",
+      // 回滚发起时的版本取自运行时 package.json，不要在断言里写死版本号，否则每次发版 CI 都会红。
+      from: currentVersion(),
       to: "v1.3.0-beta.10",
       status: "running",
       schemaBefore: manifest.schemaVersion,
