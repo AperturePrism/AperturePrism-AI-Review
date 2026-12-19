@@ -30,6 +30,7 @@ pub fn validate_apk_path(data_dir: &Path, file: &str) -> Result<PathBuf, String>
 /// `<dataDir>/files/updates`；而本地服务把 APK 下载到 `<dataDir>/updates`。
 /// 直接对后者调用 `getUriForFile` 会报「找不到配置根」，安装器也就打不开安装包。
 /// 安装前复制到 files/updates（保留原文件，失败后还能重试），并清理上一次的旧包。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn stage_for_install(data_dir: &Path, apk: &Path) -> Result<PathBuf, String> {
     let staging = data_dir.join("files").join("updates");
     fs::create_dir_all(&staging).map_err(|e| format!("create staging dir failed: {e}"))?;
