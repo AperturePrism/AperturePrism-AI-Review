@@ -18,6 +18,7 @@ import {
   fetchRepositories,
   fetchRepositorySettings,
   fetchRepoSubjects,
+  fetchAvailableRepositories,
   saveRepositorySetting,
   syncRepositories,
   triggerManualTask,
@@ -278,6 +279,14 @@ export function ReposPage() {
 
   const [triggerType, setTriggerType] = useState<"issue" | "pr">("issue");
   const [triggerRepo, setTriggerRepo] = useState<string>("");
+  // 单机模式：令牌能访问的仓库，作为输入框的下拉候选；拿不到就只靠手输。
+  const [availableRepos, setAvailableRepos] = useState<string[]>([]);
+  useEffect(() => {
+    if (!localMode) return;
+    fetchAvailableRepositories()
+      .then(setAvailableRepos)
+      .catch(() => setAvailableRepos([]));
+  }, [localMode]);
   const [triggerNumber, setTriggerNumber] = useState<string>("");
   const [triggerBusy, setTriggerBusy] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -341,7 +350,8 @@ export function ReposPage() {
 
   // 选择仓库/类型后，拉取最近的 open Issue / PR 供下拉选择（也可手动输入编号）。
   useEffect(() => {
-    if (!triggerRepo) {
+    // 单机模式下仓库名是手输的，写成 owner/name 之后才去拉列表。
+    if (!triggerRepo || (localMode && !/^[^/\s]+\/[^/\s]+$/.test(triggerRepo))) {
       setSubjects([]);
       setSubjectsError(null);
       setSubjectsBusy(false);
@@ -372,7 +382,7 @@ export function ReposPage() {
     return () => {
       cancelled = true;
     };
-  }, [triggerRepo, triggerType]);
+  }, [triggerRepo, triggerType, localMode]);
 
   const trigger = async () => {
     const number = Number(triggerNumber);
@@ -462,27 +472,55 @@ export function ReposPage() {
             直接把该条目加入审查队列，分析完成后再发布评论 / Review。
           </p>
           <div className="grid gap-2 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.5fr)_minmax(0,1.4fr)_110px_auto] md:items-center">
-            <Select
-              className="w-full"
-              value={triggerRepo}
-              aria-label="审查仓库"
-              onChange={(event) => {
-                setSubjects([]);
-                setTriggerNumber("");
-                setSubjectsError(null);
-                setTriggerRepo(event.target.value);
-              }}
-              disabled={!repos || repos.length === 0 || triggerBusy || batchBusy}
-            >
-              <option value="">
-                {repos && repos.length > 0 ? "选择仓库…" : "暂无可选仓库"}
-              </option>
-              {repos?.map((repo) => (
-                <option key={repo.id} value={repo.fullName}>
-                  {repo.fullName}
+            {localMode ? (
+              <>
+                <Input
+                  className="w-full"
+                  list="local-repo-options"
+                  value={triggerRepo}
+                  placeholder="owner/仓库名，如 octo/demo"
+                  aria-label="审查仓库"
+                  autoComplete="off"
+                  data-lpignore="true"
+                  disabled={triggerBusy || batchBusy}
+                  onChange={(event) => {
+                    setSubjects([]);
+                    setTriggerNumber("");
+                    setSubjectsError(null);
+                    setTriggerRepo(event.target.value.trim());
+                  }}
+                />
+                <datalist id="local-repo-options">
+                  {[...new Set([...(repos?.map((repo) => repo.fullName) ?? []), ...availableRepos])].map(
+                    (fullName) => (
+                      <option key={fullName} value={fullName} />
+                    ),
+                  )}
+                </datalist>
+              </>
+            ) : (
+              <Select
+                className="w-full"
+                value={triggerRepo}
+                aria-label="审查仓库"
+                onChange={(event) => {
+                  setSubjects([]);
+                  setTriggerNumber("");
+                  setSubjectsError(null);
+                  setTriggerRepo(event.target.value);
+                }}
+                disabled={!repos || repos.length === 0 || triggerBusy || batchBusy}
+              >
+                <option value="">
+                  {repos && repos.length > 0 ? "选择仓库…" : "暂无可选仓库"}
                 </option>
-              ))}
-            </Select>
+                {repos?.map((repo) => (
+                  <option key={repo.id} value={repo.fullName}>
+                    {repo.fullName}
+                  </option>
+                ))}
+              </Select>
+            )}
             <Select
               className="w-full"
               value={triggerType}
