@@ -18,6 +18,7 @@ import type {
 import type { IntegrationStatus } from "./model-runtime.js";
 import type { LocalAccount } from "./accounts.js";
 import { LOCAL_SERVER_VERSION } from "./version.js";
+import { metrics } from "../../../packages/observability/src/metrics.js";
 
 /** 健康检查里暴露的本地服务版本，与 APP 版本保持一致。 */
 export { LOCAL_SERVER_VERSION };
@@ -188,6 +189,15 @@ export interface LocalServerRuntime {
   listUsers?: () => Promise<unknown>;
   updateUser?: (body: Record<string, unknown>) => Promise<unknown>;
   deleteUser?: (body: Record<string, unknown>) => Promise<unknown>;
+  /** Agent 能力目录与专家团队开关（/capabilities）。 */
+  getCapabilities?: () => Promise<unknown>;
+  setAgentTeamEnabled?: (
+    enabled: boolean,
+    actor?: string,
+  ) => Promise<unknown>;
+  /** 运行时指标与告警（/metrics、/alerts，仅管理员）。 */
+  getMetrics?: () => Promise<unknown>;
+  getAlerts?: () => Promise<unknown>;
   getBotStatus?: () => Promise<unknown>;
   getBotConfig?: () => Promise<unknown>;
   saveBotConfig?: (
@@ -800,6 +810,14 @@ export function createLocalServer(
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const pathname = url.pathname;
 
+    // 与服务器端同名指标：请求总数、5xx 与耗时，供「运维」页展示。
+    const requestStartedAt = performance.now();
+    response.once("finish", () => {
+      metrics.increment("http.requests");
+      if (response.statusCode >= 500) metrics.increment("http.errors_5xx");
+      metrics.recordDuration("http.request_ms", performance.now() - requestStartedAt);
+    });
+
     // 健康探针不返回敏感数据，允许免鉴权（Rust 仍会校验 pid/version）；
     // GitHub 登录的两个接口本来就是用来换取身份的。
     const isPublic =
@@ -824,6 +842,14 @@ export function createLocalServer(
     }
     // 审计日志只对管理员开放（与服务器端 GET /audit 一致）。
     if (pathname === "/audit" && !account.isAdmin) {
+      sendError(response, 403, "forbidden", origin);
+      return;
+    }
+    // 运行时指标与告警同样只对管理员开放（与服务器端 /metrics、/alerts 一致）。
+    if (
+      (pathname === "/metrics" || pathname === "/alerts") &&
+      !account.isAdmin
+    ) {
       sendError(response, 403, "forbidden", origin);
       return;
     }
@@ -1109,6 +1135,43 @@ export function createLocalServer(
     }
 
     if (request.method === "PUT") {
+      if (pathname === "/capabilities") {
+        const setAgentTeamEnabled = runtime?.setAgentTeamEnabled;
+        if (!setAgentTeamEnabled) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () =>
+          setAgentTeamEnabled(body.enabled === true, account.login),
+        );
+        return;
+      }
+      if (pathname.startsWith("/users/")) {
+        const updateUser = runtime?.updateUser;
+        if (!updateUser) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        let login = "";
+        try {
+          login = decodeURIComponent(pathname.slice("/users/".length)).trim();
+        } catch {
+          sendError(response, 400, "invalid_login", origin);
+          return;
+        }
+        if (!login) {
+          sendError(response, 400, "login_required", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () =>
+          updateUser({ ...body, login }),
+        );
+        return;
+      }
       if (pathname === "/label-rules") {
         const saveLabelRule = runtime?.saveLabelRule;
         if (!saveLabelRule) {
@@ -1545,6 +1608,36 @@ export function createLocalServer(
         return;
       }
       await respondWithApi(response, origin, () => listUsers());
+      return;
+    }
+
+    if (pathname === "/capabilities") {
+      const getCapabilities = runtime?.getCapabilities;
+      if (!getCapabilities) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getCapabilities());
+      return;
+    }
+
+    if (pathname === "/metrics") {
+      const getMetrics = runtime?.getMetrics;
+      if (!getMetrics) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getMetrics());
+      return;
+    }
+
+    if (pathname === "/alerts") {
+      const getAlerts = runtime?.getAlerts;
+      if (!getAlerts) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => getAlerts());
       return;
     }
 

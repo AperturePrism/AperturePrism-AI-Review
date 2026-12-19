@@ -16,6 +16,7 @@ import {
   type SettingItem,
   type UserRow,
 } from "../lib/api";
+import { isLocalRuntime } from "../lib/api-base";
 import { Gauge, RefreshCw, ShieldCheck } from "lucide-react";
 import { ErrorPanel, LoadingRows } from "../components/ui";
 import { PageHeader } from "../ui/page-header";
@@ -25,6 +26,11 @@ import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
 
 const ACTION_TEXT: Record<string, string> = {
   "user.set_admin": "修改管理员角色",
+  "users.update_role": "修改用户角色",
+  "users.delete": "删除用户",
+  "auth.login": "登录",
+  "auth.logout": "退出登录",
+  "capabilities.toggle": "切换专家团队",
   "backup.import": "导入配置备份",
   "setup.init": "一键初始化",
   "settings.update": "更新运行时设置",
@@ -40,6 +46,7 @@ function fmtTime(value: string): string {
 }
 
 export function SecurityPage() {
+  const local = isLocalRuntime();
   const [cfg, setCfg] = useState<RuntimeConfig | null>(null);
   const [settings, setSettings] = useState<SettingItem[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -50,7 +57,9 @@ export function SecurityPage() {
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    Promise.all([fetchConfig(), fetchSettings(), fetchUsers(), fetchAuditLog()])
+    // 本地服务没有 /config（Webhook、限流等服务器配置），其余接口同名可用。
+    const configRequest = local ? Promise.resolve(null) : fetchConfig();
+    Promise.all([configRequest, fetchSettings(), fetchUsers(), fetchAuditLog()])
       .then(([c, s, u, a]) => {
         setCfg(c);
         setSettings(s.items);
@@ -67,14 +76,21 @@ export function SecurityPage() {
         setAudit([]);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [local]);
 
   useEffect(() => load(), [load]);
 
   const webhookSetting = settings.find((s) => s.key === "github_webhook_enabled");
-  const webhookOn = webhookSetting
-    ? webhookSetting.value.trim() === "true"
-    : Boolean(cfg?.githubWebhookConfigured);
+  const webhookOn = local
+    ? false
+    : webhookSetting
+      ? webhookSetting.value.trim() === "true"
+      : Boolean(cfg?.githubWebhookConfigured);
+  // 本地模式没有 /config，OAuth 是否可用直接看 oauth_client_id 设置（库内或 env）。
+  const oauthSetting = settings.find((s) => s.key === "oauth_client_id");
+  const oauthOn = local
+    ? Boolean(oauthSetting && (oauthSetting.hasValue || oauthSetting.envConfigured))
+    : Boolean(cfg?.oauthConfigured);
 
   const admins = users.filter((u) => u.isAdmin);
 
@@ -106,7 +122,36 @@ export function SecurityPage() {
                 </CardTitle>
               </CardHeader>
               <CardBody>
-                {cfg && (
+                {local ? (
+                  <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-x-4 gap-y-3 items-center">
+                    <dt className="text-xs text-faint">监听地址</dt>
+                    <dd><Badge tone="ok" dot>仅 127.0.0.1</Badge></dd>
+                    <dt className="text-xs text-faint">Host 校验</dt>
+                    <dd><Badge tone="ok" dot>强制回环 Host</Badge></dd>
+                    <dt className="text-xs text-faint">WebUI 认证</dt>
+                    <dd><Badge tone="ok" dot>Bearer 令牌已启用</Badge></dd>
+                    <dt className="text-xs text-faint">GitHub Webhook 入口</dt>
+                    <dd><Badge tone="neutral" dot>本地模式不接收</Badge></dd>
+                    <dt className="text-xs text-faint">GitHub OAuth 登录</dt>
+                    <dd>
+                      <Badge tone={oauthOn ? "ok" : "neutral"} dot>
+                        {oauthOn ? "已配置" : "未配置"}
+                      </Badge>
+                    </dd>
+                    <dt className="text-xs text-faint">管理员</dt>
+                    <dd>
+                      {admins.length === 0 ? (
+                        <span className="text-xs text-faint">无</span>
+                      ) : (
+                        <span className="flex flex-wrap gap-1.5">
+                          {admins.map((u) => (
+                            <Badge key={u.login} tone="info">{u.login}</Badge>
+                          ))}
+                        </span>
+                      )}
+                    </dd>
+                  </dl>
+                ) : cfg && (
                   <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-x-4 gap-y-3 items-center">
                     <dt className="text-xs text-faint">WebUI 认证</dt>
                     <dd>
@@ -149,20 +194,31 @@ export function SecurityPage() {
                   <Gauge className="size-3.5 text-faint" aria-hidden="true" />
                   速率限制
                 </CardTitle>
-                <span className="text-xs text-faint">每 IP / 每分钟</span>
+                <span className="text-xs text-faint">
+                  {local ? "仅回环访问" : "每 IP / 每分钟"}
+                </span>
               </CardHeader>
               <CardBody className="flex flex-col gap-3">
-                {cfg && (
-                  <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-x-4 gap-y-3">
-                    <dt className="text-xs text-faint">WebUI API</dt>
-                    <dd className="font-mono text-[13px] text-text">{cfg.apiRateLimit} 次/分</dd>
-                    <dt className="text-xs text-faint">GitHub Webhook</dt>
-                    <dd className="font-mono text-[13px] text-text">{cfg.webhookRateLimit} 次/分</dd>
-                  </dl>
+                {local ? (
+                  <p className="text-xs leading-relaxed text-faint">
+                    本地服务只绑定 127.0.0.1 并校验 Host，不启用按 IP 的速率限制；
+                    所有请求仍需要 APP 内置的 Bearer 令牌。
+                  </p>
+                ) : (
+                  <>
+                    {cfg && (
+                      <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-x-4 gap-y-3">
+                        <dt className="text-xs text-faint">WebUI API</dt>
+                        <dd className="font-mono text-[13px] text-text">{cfg.apiRateLimit} 次/分</dd>
+                        <dt className="text-xs text-faint">GitHub Webhook</dt>
+                        <dd className="font-mono text-[13px] text-text">{cfg.webhookRateLimit} 次/分</dd>
+                      </dl>
+                    )}
+                    <p className="text-xs leading-relaxed text-faint">
+                      基于滑动令牌桶的内存限流；超限返回 429。修改需改环境变量并重启。
+                    </p>
+                  </>
                 )}
-                <p className="text-xs leading-relaxed text-faint">
-                  基于滑动令牌桶的内存限流；超限返回 429。修改需改环境变量并重启。
-                </p>
               </CardBody>
             </Card>
           </div>
