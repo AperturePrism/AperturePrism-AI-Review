@@ -2,8 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { createSqliteDatabase, type SqliteClient } from "@apertureprism/database/sqlite/client";
 import { applySqliteMigrations } from "@apertureprism/database/sqlite/migrate";
+import { analysisTasks } from "@apertureprism/database/sqlite/schema";
 import { createSqliteTaskStore } from "@apertureprism/database/sqlite/task-store";
 import { sqliteMigrations } from "./migrations.generated.js";
 import {
@@ -125,6 +127,54 @@ describe("local tasks api", () => {
     expect(detail).not.toBeNull();
     expect(detail?.result).toBeNull();
     expect(Array.isArray(detail?.timeline)).toBe(true);
+  });
+
+  it("requeues a failed PR task when retriggered manually", async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          number: 7,
+          title: "修复启动崩溃",
+          body: "补充空值检查",
+          state: "open",
+          changed_files: 1,
+          additions: 2,
+          deletions: 1,
+          head: { sha: "sha-pr-7", ref: "fix/startup" },
+          base: { sha: "sha-base", ref: "main" },
+          user: { login: "octo" },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    ) as unknown as typeof fetch;
+    const input = {
+      db: client.db,
+      store,
+      env: { GITHUB_PAT: "t" },
+      fetchImpl,
+    };
+    const first = await enqueueManualTask(input, {
+      repositoryFullName: "octo/demo",
+      number: 7,
+      taskType: "pr_review",
+    });
+    await client.db
+      .update(analysisTasks)
+      .set({ status: "failed", attemptCount: 3 })
+      .where(eq(analysisTasks.id, first.id));
+
+    const retried = await enqueueManualTask(input, {
+      repositoryFullName: "octo/demo",
+      number: 7,
+      taskType: "pr_review",
+    });
+    expect(retried.outcome).toBe("requeued");
+    expect(retried.id).toBe(first.id);
+    expect(retried.status).toBe("queued");
+
+    const task = await getTaskDetail(client.db, first.id);
+    expect(task?.status).toBe("queued");
+    expect(task?.attemptCount).toBe(0);
   });
 
   it("keeps external publications idempotent per key", async () => {

@@ -2,6 +2,8 @@
  * 本地 HTTP API 的业务层：手动入队、任务列表/详情、集成状态。
  * 只接收已校验的输入，错误以 LocalTaskRequestError 表达给 server 映射状态码。
  */
+import { and, eq, inArray } from "drizzle-orm";
+import { analysisTasks } from "@apertureprism/database/sqlite/schema";
 import { createPatGithubClient } from "../../../packages/github-adapter/src/index.js";
 import { GitHubApiError } from "../../../packages/github-adapter/src/index.js";
 import type { SqliteDatabase } from "@apertureprism/database/sqlite/client";
@@ -41,7 +43,7 @@ export type ManualTaskInput = {
 };
 
 export type ManualTaskResult = {
-  outcome: "created" | "duplicate";
+  outcome: "created" | "requeued" | "duplicate";
   id: string;
   taskType: "issue_analysis" | "pr_review";
   repositoryId: string;
@@ -201,6 +203,40 @@ export async function enqueueManualTask(
     },
   });
 
+  let outcome: ManualTaskResult["outcome"] = result.outcome;
+  let task = result.task;
+  // 与网页端 triggerManualAnalysis 一致：失败/取消的任务再次手动触发时
+  // 不能只返回 duplicate，否则用户修好配置后也永远不会重新分析。
+  if (
+    outcome === "duplicate" &&
+    (task.status === "failed" || task.status === "canceled")
+  ) {
+    const now = new Date();
+    const [reset] = await options.db
+      .update(analysisTasks)
+      .set({
+        status: "queued",
+        attemptCount: 0,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        heartbeatAt: null,
+        lastErrorCategory: null,
+        nextAttemptAt: now,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(analysisTasks.id, task.id),
+          inArray(analysisTasks.status, ["failed", "canceled"]),
+        ),
+      )
+      .returning({ id: analysisTasks.id });
+    if (reset) {
+      outcome = "requeued";
+      task = { ...task, status: "queued", attemptCount: 0 };
+    }
+  }
+
   // 手动任务创建属于写操作：留痕后再返回，保证「入队了但没记录」不会发生。
   await recordAudit(options.db, {
     actor,
@@ -209,20 +245,20 @@ export async function enqueueManualTask(
     detail: {
       taskType: input.taskType,
       taskId: result.id,
-      outcome: result.outcome,
-      status: result.task.status,
+      outcome,
+      status: task.status,
     },
   });
 
   return {
-    outcome: result.outcome,
+    outcome,
     id: result.id,
     taskType: input.taskType,
     repositoryId: repository.id,
     repositoryFullName: fullName,
     subjectNumber: input.number,
     subjectRevision,
-    status: result.task.status,
+    status: task.status,
   };
 }
 export type TaskListQuery = {
