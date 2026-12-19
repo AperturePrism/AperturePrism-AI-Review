@@ -11,6 +11,7 @@ import {
   findRepositoryByFullName,
   getTaskDetail,
   integrationStatus,
+  listRepoSubjects,
   listTasks,
 } from "./tasks-api.js";
 import {
@@ -56,6 +57,28 @@ describe("local tasks api", () => {
 
     const repository = await findRepositoryByFullName(client.db, "octo/demo");
     expect(repository?.id).toBe(first.repositoryId);
+  });
+
+  it("lists open issues for the manual trigger dropdown, and explains a missing token", async () => {
+    await expect(
+      listRepoSubjects({ db: client.db, store, env: {} }, "octo/demo", "issue", 20),
+    ).rejects.toMatchObject({ status: 400 });
+
+    const fetchImpl = vi.fn(async () =>
+      new Response(
+        JSON.stringify([
+          { number: 3, title: "崩溃", state: "open", body: "", user: { login: "a" }, labels: [], created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", html_url: "https://github.com/octo/demo/issues/3" },
+        ]),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    ) as unknown as typeof fetch;
+    const result = await listRepoSubjects(
+      { db: client.db, store, env: { GITHUB_PAT: "t" }, fetchImpl },
+      "octo/demo",
+      "issue",
+      20,
+    );
+    expect(result.items).toEqual([{ number: 3, title: "崩溃" }]);
   });
 
   it("deduplicates the same manual task and lists it by status", async () => {

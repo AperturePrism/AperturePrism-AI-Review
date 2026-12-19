@@ -7,6 +7,7 @@ export const consolePages: ConsolePage[] = [{ path: "/about", label: "关于", g
 import { useCallback, useEffect, useState } from "react";
 import { Bug, Info, RefreshCw } from "lucide-react";
 import { fetchUpdateStatus } from "../lib/api";
+import { isLocalRuntime } from "../lib/api-base";
 import { PageHeader } from "../ui/page-header";
 import { Button } from "../ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "../ui/card";
@@ -37,11 +38,15 @@ export function AboutPage() {
   // 不能因为接口失败把整个页面拖垮。
   const [backendVersion, setBackendVersion] = useState<string | null>(null);
 
+  // 单机模式没有独立后端，不查询、也不显示后端版本。
+  const localMode = isLocalRuntime();
+
   const loadBackend = useCallback(() => {
+    if (localMode) return;
     fetchUpdateStatus()
       .then((status) => setBackendVersion(status.current.version || "unknown"))
       .catch(() => setBackendVersion(null));
-  }, []);
+  }, [localMode]);
 
   useEffect(() => {
     loadBackend();
@@ -66,10 +71,12 @@ export function AboutPage() {
         }
         description="AperturePrism — 独立开发的 GitHub Issue 分析与 PR 审查平台"
         actions={
-          <Button onClick={loadBackend}>
-            <RefreshCw className="size-3.5" aria-hidden="true" />
-            刷新
-          </Button>
+          localMode ? null : (
+            <Button onClick={loadBackend}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              刷新
+            </Button>
+          )
         }
       />
 
@@ -115,8 +122,12 @@ export function AboutPage() {
           <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-2">
             <dt className="text-xs text-faint">前端构建</dt>
             <dd className="font-mono text-[13px] text-text">{frontendVersion}</dd>
-            <dt className="text-xs text-faint">后端运行</dt>
-            <dd className="font-mono text-[13px] text-text">{backendVersion === null ? "未知" : backendVersion}</dd>
+            {localMode ? null : (
+              <>
+                <dt className="text-xs text-faint">后端运行</dt>
+                <dd className="font-mono text-[13px] text-text">{backendVersion === null ? "未知" : backendVersion}</dd>
+              </>
+            )}
           </dl>
           {versionMismatch ? (
             <p className="text-xs leading-relaxed text-warn">

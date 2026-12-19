@@ -6594,21 +6594,173 @@ function createSqliteTaskStore(db) {
   };
 }
 
-// apps/local-server/src/migrations.generated.ts
-var sqliteMigrations = [
-  {
-    name: "0000_init.sql",
-    sql: "CREATE TABLE `analysis_tasks` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_type` text NOT NULL,\n	`repository_id` text,\n	`subject_number` integer,\n	`subject_revision` text NOT NULL,\n	`policy_version` text NOT NULL,\n	`dedupe_key` text NOT NULL,\n	`status` text DEFAULT 'queued' NOT NULL,\n	`priority` integer DEFAULT 0 NOT NULL,\n	`payload` text NOT NULL,\n	`pending_payload` text,\n	`lease_owner` text,\n	`lease_expires_at` integer,\n	`heartbeat_at` integer,\n	`attempt_count` integer DEFAULT 0 NOT NULL,\n	`max_attempts` integer DEFAULT 3 NOT NULL,\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`last_error_category` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `analysis_tasks_dedupe_key_unique` ON `analysis_tasks` (`dedupe_key`);--> statement-breakpoint\nCREATE INDEX `analysis_tasks_claim_idx` ON `analysis_tasks` (`status`,`next_attempt_at`,`priority`);--> statement-breakpoint\nCREATE INDEX `analysis_tasks_lease_expiry_idx` ON `analysis_tasks` (`lease_expires_at`);--> statement-breakpoint\nCREATE TABLE `audit_logs` (\n	`id` text PRIMARY KEY NOT NULL,\n	`actor` text DEFAULT '' NOT NULL,\n	`action` text NOT NULL,\n	`target` text,\n	`detail` text DEFAULT '{}' NOT NULL,\n	`ip` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `audit_logs_created_idx` ON `audit_logs` (`created_at`);--> statement-breakpoint\nCREATE TABLE `external_publications` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`idempotency_key` text NOT NULL,\n	`external_object_id` text,\n	`channel` text NOT NULL,\n	`check_run_completed_at` integer,\n	`issue_comment_pending_attempt_id` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `external_publications_idempotency_unique` ON `external_publications` (`idempotency_key`);--> statement-breakpoint\nCREATE INDEX `external_publications_pending_check_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'check_run' and \"external_publications\".\"check_run_completed_at\" is null;--> statement-breakpoint\nCREATE INDEX `external_publications_pending_issue_comment_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'github_issue_comment' and \"external_publications\".\"issue_comment_pending_attempt_id\" is not null;--> statement-breakpoint\nCREATE TABLE `github_installations` (\n	`id` text PRIMARY KEY NOT NULL,\n	`github_installation_id` text NOT NULL,\n	`account_login` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `github_installations_external_id_unique` ON `github_installations` (`github_installation_id`);--> statement-breakpoint\nCREATE TABLE `issue_documents` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`issue_number` integer NOT NULL,\n	`title` text NOT NULL,\n	`body` text NOT NULL,\n	`versions` text DEFAULT '[]' NOT NULL,\n	`error_codes` text DEFAULT '[]' NOT NULL,\n	`paths` text DEFAULT '[]' NOT NULL,\n	`languages` text DEFAULT '[]' NOT NULL,\n	`has_stack_trace` integer DEFAULT false NOT NULL,\n	`has_reproduction` integer DEFAULT false NOT NULL,\n	`content_hash` text,\n	`indexed_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `issue_documents_repo_issue_unique` ON `issue_documents` (`repository_id`,`issue_number`);--> statement-breakpoint\nCREATE TABLE `label_rules` (\n	`id` text PRIMARY KEY NOT NULL,\n	`key` text NOT NULL,\n	`label` text NOT NULL,\n	`enabled` integer DEFAULT true NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `label_rules_key_unique` ON `label_rules` (`key`);--> statement-breakpoint\nCREATE TABLE `model_role_policies` (\n	`id` text PRIMARY KEY NOT NULL,\n	`role` text NOT NULL,\n	`version` text NOT NULL,\n	`candidates` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `model_role_policies_role_version_unique` ON `model_role_policies` (`role`,`version`);--> statement-breakpoint\nCREATE TABLE `outbox_events` (\n	`id` text PRIMARY KEY NOT NULL,\n	`topic` text NOT NULL,\n	`aggregate_id` text NOT NULL,\n	`payload` text NOT NULL,\n	`available_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`published_at` integer,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `outbox_events_publish_idx` ON `outbox_events` (`published_at`,`available_at`);--> statement-breakpoint\nCREATE TABLE `provider_accounts` (\n	`id` text PRIMARY KEY NOT NULL,\n	`provider` text NOT NULL,\n	`name` text NOT NULL,\n	`encrypted_credential` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `provider_accounts_provider_name_unique` ON `provider_accounts` (`provider`,`name`);--> statement-breakpoint\nCREATE TABLE `pull_request_auto_merges` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`repository_id` text NOT NULL,\n	`installation_id` text NOT NULL,\n	`repository_full_name` text NOT NULL,\n	`pull_number` integer NOT NULL,\n	`head_sha` text NOT NULL,\n	`method` text DEFAULT 'squash' NOT NULL,\n	`status` text DEFAULT 'pending' NOT NULL,\n	`reason` text DEFAULT 'awaiting_checks' NOT NULL,\n	`message` text,\n	`merge_commit_sha` text,\n	`attempts` integer DEFAULT 0 NOT NULL,\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`completed_at` integer,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE cascade,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade,\n	CONSTRAINT \"pull_request_auto_merges_pull_positive\" CHECK(\"pull_request_auto_merges\".\"pull_number\" > 0),\n	CONSTRAINT \"pull_request_auto_merges_attempts_nonnegative\" CHECK(\"pull_request_auto_merges\".\"attempts\" >= 0),\n	CONSTRAINT \"pull_request_auto_merges_method_valid\" CHECK(\"pull_request_auto_merges\".\"method\" in ('merge', 'squash', 'rebase')),\n	CONSTRAINT \"pull_request_auto_merges_status_valid\" CHECK(\"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked', 'merged', 'canceled'))\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `pull_request_auto_merges_task_unique` ON `pull_request_auto_merges` (`task_id`);--> statement-breakpoint\nCREATE INDEX `pull_request_auto_merges_pending_idx` ON `pull_request_auto_merges` (`next_attempt_at`,`id`) WHERE \"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked');--> statement-breakpoint\nCREATE INDEX `pull_request_auto_merges_repository_idx` ON `pull_request_auto_merges` (`repository_id`,`created_at`);--> statement-breakpoint\nCREATE TABLE `repo_memory` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`kind` text NOT NULL,\n	`title` text NOT NULL,\n	`content` text NOT NULL,\n	`source_type` text,\n	`source_ref` text,\n	`consolidated` integer DEFAULT false NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `repo_memory_repo_kind_idx` ON `repo_memory` (`repository_id`,`kind`);--> statement-breakpoint\nCREATE INDEX `repo_memory_consolidated_idx` ON `repo_memory` (`consolidated`);--> statement-breakpoint\nCREATE TABLE `repositories` (\n	`id` text PRIMARY KEY NOT NULL,\n	`github_id` text NOT NULL,\n	`owner` text NOT NULL,\n	`name` text NOT NULL,\n	`installation_id` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `repositories_github_id_unique` ON `repositories` (`github_id`);--> statement-breakpoint\nCREATE TABLE `repository_grants` (\n	`user_login` text NOT NULL,\n	`repository_id` text NOT NULL,\n	`access` text DEFAULT 'view' NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	PRIMARY KEY(`user_login`, `repository_id`),\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `repository_grants_repo_idx` ON `repository_grants` (`repository_id`);--> statement-breakpoint\nCREATE TABLE `repository_settings` (\n	`repository_id` text NOT NULL,\n	`key` text NOT NULL,\n	`value` text NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	PRIMARY KEY(`repository_id`, `key`),\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `repository_settings_repo_idx` ON `repository_settings` (`repository_id`);--> statement-breakpoint\nCREATE TABLE `scan_configs` (\n	`repository_id` text PRIMARY KEY NOT NULL,\n	`enabled` integer DEFAULT true NOT NULL,\n	`interval_minutes` integer DEFAULT 1440 NOT NULL,\n	`max_issues` integer DEFAULT 50 NOT NULL,\n	`max_prs` integer DEFAULT 20 NOT NULL,\n	`auto_analyze_issues` integer DEFAULT true NOT NULL,\n	`auto_analyze_prs` integer DEFAULT true NOT NULL,\n	`create_tracking_issues` integer DEFAULT false NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE TABLE `scan_runs` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`finished_at` integer,\n	`status` text DEFAULT 'running' NOT NULL,\n	`trigger` text DEFAULT 'scheduled' NOT NULL,\n	`scanned_issues` integer DEFAULT 0 NOT NULL,\n	`scanned_prs` integer DEFAULT 0 NOT NULL,\n	`created_issue_tasks` integer DEFAULT 0 NOT NULL,\n	`created_pr_tasks` integer DEFAULT 0 NOT NULL,\n	`created_tracking_issues` integer DEFAULT 0 NOT NULL,\n	`skipped` integer DEFAULT 0 NOT NULL,\n	`error` text,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `scan_runs_repo_started_idx` ON `scan_runs` (`repository_id`,`started_at`);--> statement-breakpoint\nCREATE TABLE `scan_tracking` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`subject_type` text NOT NULL,\n	`subject_number` integer NOT NULL,\n	`tracking_issue_number` integer NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `scan_tracking_repo_subject_unique` ON `scan_tracking` (`repository_id`,`subject_type`,`subject_number`);--> statement-breakpoint\nCREATE TABLE `subject_results` (\n	`id` text PRIMARY KEY NOT NULL,\n	`subject_type` text NOT NULL,\n	`subject_number` integer NOT NULL,\n	`repository_full_name` text NOT NULL,\n	`revision` text NOT NULL,\n	`task_id` text,\n	`result` text NOT NULL,\n	`published` integer DEFAULT false NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `subject_results_task_unique` ON `subject_results` (`task_id`);--> statement-breakpoint\nCREATE INDEX `subject_results_type_number_idx` ON `subject_results` (`subject_type`,`subject_number`,`created_at`);--> statement-breakpoint\nCREATE TABLE `system_settings` (\n	`key` text PRIMARY KEY NOT NULL,\n	`value` text NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `system_settings_key_idx` ON `system_settings` (`key`);--> statement-breakpoint\nCREATE TABLE `task_attempts` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`attempt_number` integer NOT NULL,\n	`worker_id` text NOT NULL,\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`finished_at` integer,\n	`error_category` text,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `task_attempts_task_number_unique` ON `task_attempts` (`task_id`,`attempt_number`);--> statement-breakpoint\nCREATE TABLE `task_events` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`event_type` text NOT NULL,\n	`data` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `task_events_task_created_idx` ON `task_events` (`task_id`,`created_at`);--> statement-breakpoint\nCREATE TABLE `user_sessions` (\n	`id` text PRIMARY KEY NOT NULL,\n	`user_login` text NOT NULL,\n	`token_hash` text NOT NULL,\n	`auth_method` text NOT NULL,\n	`issued_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`expires_at` integer NOT NULL,\n	`last_seen_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`revoked_at` integer,\n	`user_agent` text,\n	`ip` text,\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `user_sessions_token_hash_unique` ON `user_sessions` (`token_hash`);--> statement-breakpoint\nCREATE INDEX `user_sessions_user_revoked_idx` ON `user_sessions` (`user_login`,`revoked_at`);--> statement-breakpoint\nCREATE TABLE `users` (\n	`id` text PRIMARY KEY NOT NULL,\n	`login` text NOT NULL,\n	`display_name` text DEFAULT '' NOT NULL,\n	`is_admin` integer DEFAULT false NOT NULL,\n	`is_read_only` integer DEFAULT false NOT NULL,\n	`password_hash` text,\n	`totp_secret` text,\n	`totp_enabled` integer DEFAULT false NOT NULL,\n	`last_login_at` integer,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `users_login_unique` ON `users` (`login`);--> statement-breakpoint\nCREATE TABLE `webhook_deliveries` (\n	`id` text PRIMARY KEY NOT NULL,\n	`delivery_id` text NOT NULL,\n	`event_name` text NOT NULL,\n	`payload` text NOT NULL,\n	`received_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`processed_at` integer,\n	`processing_status` text DEFAULT 'received' NOT NULL,\n	`task_id` text,\n	`outcome_reason` text\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `webhook_deliveries_delivery_id_unique` ON `webhook_deliveries` (`delivery_id`);"
-  },
-  {
-    name: "0001_fts.sql",
-    sql: "CREATE VIRTUAL TABLE `issue_documents_fts` USING fts5(\n	`title`,\n	`body`,\n	content = 'issue_documents',\n	content_rowid = 'rowid',\n	tokenize = 'trigram'\n);\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ai` AFTER INSERT ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n	VALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ad` AFTER DELETE ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_au` AFTER UPDATE ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n	VALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n"
-  },
-  {
-    name: "0002_issue_documents_embedding.sql",
-    sql: "ALTER TABLE `issue_documents` ADD `embedding` text;--> statement-breakpoint\n"
+// apps/local-server/src/audit-api.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+
+// packages/observability/src/redaction.ts
+var SENSITIVE_KEY = /(?:authorization|cookie|password|passwd|secret|credential|privatekey|apikey|accesstoken|refreshtoken|sessiontoken|githubinstallationtoken|prompt|repositorysource|messages)/i;
+function redactDiagnosticText(value, maxLength = 500) {
+  if (!Number.isSafeInteger(maxLength) || maxLength < 1)
+    throw new RangeError("maxLength must be a positive integer");
+  return value.replace(
+    /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g,
+    "[REDACTED PRIVATE KEY]"
+  ).replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]").replace(
+    /\b(?:sk|ghp|github_pat|gho|ghu|ghs|ghr)[-_][A-Za-z0-9._-]{8,}/g,
+    "[REDACTED TOKEN]"
+  ).replace(
+    /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
+    "[REDACTED JWT]"
+  ).replace(
+    /(https?:\/\/|postgres(?:ql)?:\/\/|rediss?:\/\/)([^\s/@]+)@/gi,
+    "$1[REDACTED]@"
+  ).replace(
+    /([?&](?:token|key|secret|password|signature|authorization|access_token|api_key)=)[^&#\s]*/gi,
+    "$1[REDACTED]"
+  ).replace(
+    /((?:api[_-]?key|access[_-]?token|password|secret)\s*[=:]\s*)[^\s,;&#]+/gi,
+    "$1[REDACTED]"
+  ).slice(0, maxLength);
+}
+function redactDiagnosticValue(value, options = {}) {
+  const maxDepth = options.maxDepth ?? 8;
+  const maxStringLength = options.maxStringLength ?? 500;
+  const maxItems = options.maxItems ?? 100;
+  for (const [name, limit] of Object.entries({
+    maxDepth,
+    maxStringLength,
+    maxItems
+  })) {
+    if (!Number.isSafeInteger(limit) || limit < 1)
+      throw new RangeError(`${name} must be a positive integer`);
   }
-];
+  const seen = /* @__PURE__ */ new WeakSet();
+  const censor = options.censor ?? "[REDACTED]";
+  const visit2 = (item, depth) => {
+    if (typeof item === "string")
+      return redactDiagnosticText(item, maxStringLength);
+    if (typeof item === "bigint") return item.toString();
+    if (item === null || typeof item !== "object") return item;
+    if (seen.has(item)) return "[Circular]";
+    if (depth >= maxDepth) return "[Depth limit]";
+    seen.add(item);
+    if (item instanceof Date)
+      return Number.isFinite(item.getTime()) ? item.toISOString() : "[Invalid date]";
+    if (item instanceof Error)
+      return {
+        name: item.name,
+        message: redactDiagnosticText(item.message, maxStringLength)
+      };
+    if (Array.isArray(item))
+      return item.slice(0, maxItems).map((entry) => visit2(entry, depth + 1));
+    const result = /* @__PURE__ */ Object.create(null);
+    for (const [key, nested] of Object.entries(item).slice(0, maxItems)) {
+      result[key] = SENSITIVE_KEY.test(key.replace(/[_-]/g, "")) ? censor : visit2(nested, depth + 1);
+    }
+    return result;
+  };
+  return visit2(value, 0);
+}
+
+// apps/local-server/src/api-error.ts
+var LocalApiError = class extends Error {
+  status;
+  reason;
+  /** 给人看的具体原因（如非法设置值），不得包含凭据或上游响应正文。 */
+  detail;
+  constructor(status, reason, detail) {
+    super(reason);
+    this.name = "LocalApiError";
+    this.status = status;
+    this.reason = reason;
+    this.detail = detail;
+  }
+};
+
+// apps/local-server/src/audit-api.ts
+var AUDIT_DEFAULT_LIMIT = 50;
+var AUDIT_MAX_LIMIT = 200;
+var DETAIL_MAX_STRING = 200;
+var DETAIL_MAX_ITEMS = 20;
+var DETAIL_MAX_DEPTH = 4;
+function sanitizeAuditDetail(detail) {
+  if (detail === void 0 || detail === null) return {};
+  const redacted = redactDiagnosticValue(detail, {
+    maxDepth: DETAIL_MAX_DEPTH,
+    maxStringLength: DETAIL_MAX_STRING,
+    maxItems: DETAIL_MAX_ITEMS
+  });
+  if (typeof redacted !== "object" || redacted === null || Array.isArray(redacted))
+    return {};
+  return { ...redacted };
+}
+async function recordAudit(db, input2) {
+  const target = input2.target?.trim() ?? "";
+  await db.insert(auditLogs).values({
+    id: randomUUID2(),
+    actor: input2.actor.trim() || "local",
+    action: input2.action,
+    detail: sanitizeAuditDetail(input2.detail),
+    createdAt: /* @__PURE__ */ new Date(),
+    ...target === "" ? {} : { target },
+    ...input2.ip ? { ip: input2.ip } : {}
+  });
+}
+function parseLimit(raw) {
+  if (raw === null || raw.trim() === "") return AUDIT_DEFAULT_LIMIT;
+  const value = Number(raw.trim());
+  if (!Number.isInteger(value) || value < 1 || value > AUDIT_MAX_LIMIT) {
+    throw new LocalApiError(400, "invalid_limit");
+  }
+  return value;
+}
+function parseOffset(raw) {
+  if (raw === null || raw.trim() === "") return 0;
+  const value = Number(raw.trim());
+  if (!Number.isInteger(value) || value < 0) {
+    throw new LocalApiError(400, "invalid_offset");
+  }
+  return value;
+}
+function parseInstant(raw, reason) {
+  if (raw === null || raw.trim() === "") return null;
+  const parsed = new Date(raw.trim());
+  if (!Number.isFinite(parsed.getTime())) {
+    throw new LocalApiError(400, reason);
+  }
+  return parsed;
+}
+async function listAuditLogs(db, searchParams) {
+  const limit = parseLimit(searchParams.get("limit"));
+  const offset = parseOffset(searchParams.get("offset"));
+  const action = searchParams.get("action")?.trim() ?? "";
+  const actor = searchParams.get("actor")?.trim() ?? "";
+  const since = parseInstant(searchParams.get("since"), "invalid_since");
+  const until = parseInstant(searchParams.get("until"), "invalid_until");
+  const conditions = [
+    action === "" ? void 0 : eq(auditLogs.action, action),
+    actor === "" ? void 0 : eq(auditLogs.actor, actor),
+    since === null ? void 0 : gte(auditLogs.createdAt, since),
+    until === null ? void 0 : lte(auditLogs.createdAt, until)
+  ].filter((value) => value !== void 0);
+  const where = conditions.length === 0 ? void 0 : and(...conditions);
+  const rows = await db.select({
+    id: auditLogs.id,
+    actor: auditLogs.actor,
+    action: auditLogs.action,
+    target: auditLogs.target,
+    detail: auditLogs.detail,
+    ip: auditLogs.ip,
+    createdAt: auditLogs.createdAt
+  }).from(auditLogs).where(where).orderBy(desc(auditLogs.createdAt), desc(auditLogs.id)).limit(limit).offset(offset);
+  const totals = await db.select({ value: count() }).from(auditLogs).where(where);
+  const total = Number(totals[0]?.value ?? 0);
+  const items = rows.map((row) => ({
+    ...row,
+    detail: sanitizeAuditDetail(row.detail)
+  }));
+  return items.length === limit ? { items, total, nextOffset: offset + limit } : { items, total };
+}
 
 // packages/github-adapter/src/client.ts
 import { createSign } from "node:crypto";
@@ -7749,7 +7901,7 @@ for (const [address, prefix2] of [
 }
 
 // apps/local-server/src/local-store.ts
-import { randomUUID as randomUUID2 } from "node:crypto";
+import { randomUUID as randomUUID3 } from "node:crypto";
 function splitRepositoryFullName(fullName) {
   const trimmed2 = fullName.trim();
   const separator = trimmed2.indexOf("/");
@@ -7779,7 +7931,7 @@ async function ensureRepository(db, fullName) {
   if (!identity3) return null;
   const existing = await findRepositoryByFullName(db, fullName);
   if (existing) return existing;
-  const id = randomUUID2();
+  const id = randomUUID3();
   const now = /* @__PURE__ */ new Date();
   await db.insert(repositories).values({
     id,
@@ -7846,7 +7998,7 @@ async function findSubjectResult(db, taskId) {
 async function upsertSubjectResult(db, input2) {
   const now = /* @__PURE__ */ new Date();
   const values = {
-    id: input2.id ?? randomUUID2(),
+    id: input2.id ?? randomUUID3(),
     taskId: input2.taskId,
     subjectType: input2.subjectType,
     subjectNumber: input2.subjectNumber,
@@ -7877,7 +8029,7 @@ async function findPublicationExternalId(db, idempotencyKey) {
 async function recordPublication(db, input2) {
   const now = /* @__PURE__ */ new Date();
   await db.insert(externalPublications).values({
-    id: randomUUID2(),
+    id: randomUUID3(),
     taskId: input2.taskId,
     idempotencyKey: input2.idempotencyKey,
     externalObjectId: input2.externalObjectId,
@@ -7953,7 +8105,7 @@ async function listScanTargets(db) {
   return rows;
 }
 async function startScanRun(db, repositoryId) {
-  const id = randomUUID2();
+  const id = randomUUID3();
   await db.insert(scanRuns).values({
     id,
     repositoryId,
@@ -7987,7 +8139,7 @@ async function findIssueDocumentHash(db, repositoryId, issueNumber) {
 async function upsertIssueDocument(db, input2) {
   const now = /* @__PURE__ */ new Date();
   await db.insert(issueDocuments).values({
-    id: randomUUID2(),
+    id: randomUUID3(),
     repositoryId: input2.repositoryId,
     issueNumber: input2.issueNumber,
     title: input2.title,
@@ -8565,174 +8717,6 @@ function reviewEventTone(tone) {
   if (tone === "approve") return "APPROVE";
   if (tone === "changes_requested") return "REQUEST_CHANGES";
   return "COMMENT";
-}
-
-// apps/local-server/src/audit-api.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
-
-// packages/observability/src/redaction.ts
-var SENSITIVE_KEY = /(?:authorization|cookie|password|passwd|secret|credential|privatekey|apikey|accesstoken|refreshtoken|sessiontoken|githubinstallationtoken|prompt|repositorysource|messages)/i;
-function redactDiagnosticText(value, maxLength = 500) {
-  if (!Number.isSafeInteger(maxLength) || maxLength < 1)
-    throw new RangeError("maxLength must be a positive integer");
-  return value.replace(
-    /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g,
-    "[REDACTED PRIVATE KEY]"
-  ).replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]").replace(
-    /\b(?:sk|ghp|github_pat|gho|ghu|ghs|ghr)[-_][A-Za-z0-9._-]{8,}/g,
-    "[REDACTED TOKEN]"
-  ).replace(
-    /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
-    "[REDACTED JWT]"
-  ).replace(
-    /(https?:\/\/|postgres(?:ql)?:\/\/|rediss?:\/\/)([^\s/@]+)@/gi,
-    "$1[REDACTED]@"
-  ).replace(
-    /([?&](?:token|key|secret|password|signature|authorization|access_token|api_key)=)[^&#\s]*/gi,
-    "$1[REDACTED]"
-  ).replace(
-    /((?:api[_-]?key|access[_-]?token|password|secret)\s*[=:]\s*)[^\s,;&#]+/gi,
-    "$1[REDACTED]"
-  ).slice(0, maxLength);
-}
-function redactDiagnosticValue(value, options = {}) {
-  const maxDepth = options.maxDepth ?? 8;
-  const maxStringLength = options.maxStringLength ?? 500;
-  const maxItems = options.maxItems ?? 100;
-  for (const [name, limit] of Object.entries({
-    maxDepth,
-    maxStringLength,
-    maxItems
-  })) {
-    if (!Number.isSafeInteger(limit) || limit < 1)
-      throw new RangeError(`${name} must be a positive integer`);
-  }
-  const seen = /* @__PURE__ */ new WeakSet();
-  const censor = options.censor ?? "[REDACTED]";
-  const visit2 = (item, depth) => {
-    if (typeof item === "string")
-      return redactDiagnosticText(item, maxStringLength);
-    if (typeof item === "bigint") return item.toString();
-    if (item === null || typeof item !== "object") return item;
-    if (seen.has(item)) return "[Circular]";
-    if (depth >= maxDepth) return "[Depth limit]";
-    seen.add(item);
-    if (item instanceof Date)
-      return Number.isFinite(item.getTime()) ? item.toISOString() : "[Invalid date]";
-    if (item instanceof Error)
-      return {
-        name: item.name,
-        message: redactDiagnosticText(item.message, maxStringLength)
-      };
-    if (Array.isArray(item))
-      return item.slice(0, maxItems).map((entry) => visit2(entry, depth + 1));
-    const result = /* @__PURE__ */ Object.create(null);
-    for (const [key, nested] of Object.entries(item).slice(0, maxItems)) {
-      result[key] = SENSITIVE_KEY.test(key.replace(/[_-]/g, "")) ? censor : visit2(nested, depth + 1);
-    }
-    return result;
-  };
-  return visit2(value, 0);
-}
-
-// apps/local-server/src/api-error.ts
-var LocalApiError = class extends Error {
-  status;
-  reason;
-  /** 给人看的具体原因（如非法设置值），不得包含凭据或上游响应正文。 */
-  detail;
-  constructor(status, reason, detail) {
-    super(reason);
-    this.name = "LocalApiError";
-    this.status = status;
-    this.reason = reason;
-    this.detail = detail;
-  }
-};
-
-// apps/local-server/src/audit-api.ts
-var AUDIT_DEFAULT_LIMIT = 50;
-var AUDIT_MAX_LIMIT = 200;
-var DETAIL_MAX_STRING = 200;
-var DETAIL_MAX_ITEMS = 20;
-var DETAIL_MAX_DEPTH = 4;
-function sanitizeAuditDetail(detail) {
-  if (detail === void 0 || detail === null) return {};
-  const redacted = redactDiagnosticValue(detail, {
-    maxDepth: DETAIL_MAX_DEPTH,
-    maxStringLength: DETAIL_MAX_STRING,
-    maxItems: DETAIL_MAX_ITEMS
-  });
-  if (typeof redacted !== "object" || redacted === null || Array.isArray(redacted))
-    return {};
-  return { ...redacted };
-}
-async function recordAudit(db, input2) {
-  const target = input2.target?.trim() ?? "";
-  await db.insert(auditLogs).values({
-    id: randomUUID3(),
-    actor: input2.actor.trim() || "local",
-    action: input2.action,
-    detail: sanitizeAuditDetail(input2.detail),
-    createdAt: /* @__PURE__ */ new Date(),
-    ...target === "" ? {} : { target },
-    ...input2.ip ? { ip: input2.ip } : {}
-  });
-}
-function parseLimit(raw) {
-  if (raw === null || raw.trim() === "") return AUDIT_DEFAULT_LIMIT;
-  const value = Number(raw.trim());
-  if (!Number.isInteger(value) || value < 1 || value > AUDIT_MAX_LIMIT) {
-    throw new LocalApiError(400, "invalid_limit");
-  }
-  return value;
-}
-function parseOffset(raw) {
-  if (raw === null || raw.trim() === "") return 0;
-  const value = Number(raw.trim());
-  if (!Number.isInteger(value) || value < 0) {
-    throw new LocalApiError(400, "invalid_offset");
-  }
-  return value;
-}
-function parseInstant(raw, reason) {
-  if (raw === null || raw.trim() === "") return null;
-  const parsed = new Date(raw.trim());
-  if (!Number.isFinite(parsed.getTime())) {
-    throw new LocalApiError(400, reason);
-  }
-  return parsed;
-}
-async function listAuditLogs(db, searchParams) {
-  const limit = parseLimit(searchParams.get("limit"));
-  const offset = parseOffset(searchParams.get("offset"));
-  const action = searchParams.get("action")?.trim() ?? "";
-  const actor = searchParams.get("actor")?.trim() ?? "";
-  const since = parseInstant(searchParams.get("since"), "invalid_since");
-  const until = parseInstant(searchParams.get("until"), "invalid_until");
-  const conditions = [
-    action === "" ? void 0 : eq(auditLogs.action, action),
-    actor === "" ? void 0 : eq(auditLogs.actor, actor),
-    since === null ? void 0 : gte(auditLogs.createdAt, since),
-    until === null ? void 0 : lte(auditLogs.createdAt, until)
-  ].filter((value) => value !== void 0);
-  const where = conditions.length === 0 ? void 0 : and(...conditions);
-  const rows = await db.select({
-    id: auditLogs.id,
-    actor: auditLogs.actor,
-    action: auditLogs.action,
-    target: auditLogs.target,
-    detail: auditLogs.detail,
-    ip: auditLogs.ip,
-    createdAt: auditLogs.createdAt
-  }).from(auditLogs).where(where).orderBy(desc(auditLogs.createdAt), desc(auditLogs.id)).limit(limit).offset(offset);
-  const totals = await db.select({ value: count() }).from(auditLogs).where(where);
-  const total = Number(totals[0]?.value ?? 0);
-  const items = rows.map((row) => ({
-    ...row,
-    detail: sanitizeAuditDetail(row.detail)
-  }));
-  return items.length === limit ? { items, total, nextOffset: offset + limit } : { items, total };
 }
 
 // packages/config/src/credentials.ts
@@ -9645,6 +9629,33 @@ var LocalTaskRequestError = class extends Error {
     this.status = status;
   }
 };
+async function listRepoSubjects(options, fullName, type, limit) {
+  const parts = splitRepositoryFullName(fullName);
+  if (!parts) throw new LocalTaskRequestError(400, "repositoryFullName must be owner/repo");
+  const pat = await readGithubPat(options.db, options.env);
+  if (!pat) throw new LocalTaskRequestError(400, "\u8BF7\u5148\u5728\u8BBE\u7F6E\u4E2D\u586B\u5199 GitHub \u8BBF\u95EE\u4EE4\u724C");
+  const github = createPatGithubClient(pat, {
+    ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
+  });
+  const input2 = {
+    installationId: "",
+    owner: parts.owner,
+    name: parts.name,
+    state: "open",
+    perPage: Math.min(Math.max(limit, 1), 100)
+  };
+  try {
+    const list = type === "pr" ? await github.listPullRequests(input2) : await github.listIssues(input2);
+    return {
+      items: list.slice(0, input2.perPage).map((item) => ({ number: item.number, title: item.title }))
+    };
+  } catch (error62) {
+    if (error62 instanceof GitHubApiError) {
+      throw new LocalTaskRequestError(error62.category === "not_found" ? 404 : 400, error62.category);
+    }
+    throw error62;
+  }
+}
 async function enqueueManualTask(options, input2, actor = "local") {
   if (input2.taskType !== "issue_analysis" && input2.taskType !== "pr_review") {
     throw new LocalTaskRequestError(400, "taskType must be issue_analysis or pr_review");
@@ -9768,6 +9779,94 @@ async function getTaskDetail(db, taskId) {
 function integrationStatus(db, env) {
   return readIntegrationStatus(db, env);
 }
+
+// apps/local-server/src/task-actions-api.ts
+var MAX_BATCH = 200;
+var CANCELABLE = ["queued", "leased", "retry_wait"];
+var RERUNNABLE = ["failed", "canceled"];
+function readTaskIds(body) {
+  const ids = body.taskIds;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_BATCH || ids.some((id) => typeof id !== "string" || id === "")) {
+    throw new LocalTaskRequestError(400, "invalid_task_ids");
+  }
+  return [...new Set(ids)];
+}
+async function cancelTasks(db, body, actor) {
+  const ids = readTaskIds(body);
+  const updated = await db.update(analysisTasks).set({ status: "canceled", leaseOwner: null, updatedAt: /* @__PURE__ */ new Date() }).where(
+    and(inArray(analysisTasks.id, ids), inArray(analysisTasks.status, [...CANCELABLE]))
+  ).returning({ id: analysisTasks.id });
+  await recordAudit(db, {
+    actor,
+    action: "task.cancel",
+    detail: { requested: ids.length, canceled: updated.length }
+  });
+  return { status: "ok", canceled: updated.length, skipped: ids.length - updated.length };
+}
+async function rerunTasks(db, body, actor) {
+  const ids = readTaskIds(body);
+  const now = /* @__PURE__ */ new Date();
+  const updated = await db.update(analysisTasks).set({
+    status: "queued",
+    attemptCount: 0,
+    leaseOwner: null,
+    lastErrorCategory: null,
+    nextAttemptAt: now,
+    updatedAt: now
+  }).where(
+    and(inArray(analysisTasks.id, ids), inArray(analysisTasks.status, [...RERUNNABLE]))
+  ).returning({ id: analysisTasks.id });
+  await recordAudit(db, {
+    actor,
+    action: "task.rerun",
+    detail: { requested: ids.length, rerun: updated.length }
+  });
+  return { status: "ok", rerun: updated.length, skipped: ids.length - updated.length };
+}
+async function deleteResults(db, body, actor) {
+  const items = body.items;
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_BATCH) {
+    throw new LocalTaskRequestError(400, "invalid_items");
+  }
+  let deleted = 0;
+  for (const raw of items) {
+    const item = raw ?? {};
+    if (item.subjectType !== "issue" && item.subjectType !== "pr" || typeof item.subjectNumber !== "number" || typeof item.repositoryFullName !== "string" || typeof item.revision !== "string") {
+      throw new LocalTaskRequestError(400, "invalid_items");
+    }
+    const removed = await db.delete(subjectResults).where(
+      and(
+        eq(subjectResults.subjectType, item.subjectType),
+        eq(subjectResults.subjectNumber, item.subjectNumber),
+        eq(subjectResults.repositoryFullName, item.repositoryFullName),
+        eq(subjectResults.revision, item.revision)
+      )
+    ).returning({ id: subjectResults.id });
+    deleted += removed.length;
+  }
+  await recordAudit(db, {
+    actor,
+    action: "result.delete",
+    detail: { requested: items.length, deleted }
+  });
+  return { status: "ok", deleted, notFound: items.length - deleted };
+}
+
+// apps/local-server/src/migrations.generated.ts
+var sqliteMigrations = [
+  {
+    name: "0000_init.sql",
+    sql: "CREATE TABLE `analysis_tasks` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_type` text NOT NULL,\n	`repository_id` text,\n	`subject_number` integer,\n	`subject_revision` text NOT NULL,\n	`policy_version` text NOT NULL,\n	`dedupe_key` text NOT NULL,\n	`status` text DEFAULT 'queued' NOT NULL,\n	`priority` integer DEFAULT 0 NOT NULL,\n	`payload` text NOT NULL,\n	`pending_payload` text,\n	`lease_owner` text,\n	`lease_expires_at` integer,\n	`heartbeat_at` integer,\n	`attempt_count` integer DEFAULT 0 NOT NULL,\n	`max_attempts` integer DEFAULT 3 NOT NULL,\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`last_error_category` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `analysis_tasks_dedupe_key_unique` ON `analysis_tasks` (`dedupe_key`);--> statement-breakpoint\nCREATE INDEX `analysis_tasks_claim_idx` ON `analysis_tasks` (`status`,`next_attempt_at`,`priority`);--> statement-breakpoint\nCREATE INDEX `analysis_tasks_lease_expiry_idx` ON `analysis_tasks` (`lease_expires_at`);--> statement-breakpoint\nCREATE TABLE `audit_logs` (\n	`id` text PRIMARY KEY NOT NULL,\n	`actor` text DEFAULT '' NOT NULL,\n	`action` text NOT NULL,\n	`target` text,\n	`detail` text DEFAULT '{}' NOT NULL,\n	`ip` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `audit_logs_created_idx` ON `audit_logs` (`created_at`);--> statement-breakpoint\nCREATE TABLE `external_publications` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`idempotency_key` text NOT NULL,\n	`external_object_id` text,\n	`channel` text NOT NULL,\n	`check_run_completed_at` integer,\n	`issue_comment_pending_attempt_id` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `external_publications_idempotency_unique` ON `external_publications` (`idempotency_key`);--> statement-breakpoint\nCREATE INDEX `external_publications_pending_check_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'check_run' and \"external_publications\".\"check_run_completed_at\" is null;--> statement-breakpoint\nCREATE INDEX `external_publications_pending_issue_comment_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'github_issue_comment' and \"external_publications\".\"issue_comment_pending_attempt_id\" is not null;--> statement-breakpoint\nCREATE TABLE `github_installations` (\n	`id` text PRIMARY KEY NOT NULL,\n	`github_installation_id` text NOT NULL,\n	`account_login` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `github_installations_external_id_unique` ON `github_installations` (`github_installation_id`);--> statement-breakpoint\nCREATE TABLE `issue_documents` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`issue_number` integer NOT NULL,\n	`title` text NOT NULL,\n	`body` text NOT NULL,\n	`versions` text DEFAULT '[]' NOT NULL,\n	`error_codes` text DEFAULT '[]' NOT NULL,\n	`paths` text DEFAULT '[]' NOT NULL,\n	`languages` text DEFAULT '[]' NOT NULL,\n	`has_stack_trace` integer DEFAULT false NOT NULL,\n	`has_reproduction` integer DEFAULT false NOT NULL,\n	`content_hash` text,\n	`indexed_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `issue_documents_repo_issue_unique` ON `issue_documents` (`repository_id`,`issue_number`);--> statement-breakpoint\nCREATE TABLE `label_rules` (\n	`id` text PRIMARY KEY NOT NULL,\n	`key` text NOT NULL,\n	`label` text NOT NULL,\n	`enabled` integer DEFAULT true NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `label_rules_key_unique` ON `label_rules` (`key`);--> statement-breakpoint\nCREATE TABLE `model_role_policies` (\n	`id` text PRIMARY KEY NOT NULL,\n	`role` text NOT NULL,\n	`version` text NOT NULL,\n	`candidates` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `model_role_policies_role_version_unique` ON `model_role_policies` (`role`,`version`);--> statement-breakpoint\nCREATE TABLE `outbox_events` (\n	`id` text PRIMARY KEY NOT NULL,\n	`topic` text NOT NULL,\n	`aggregate_id` text NOT NULL,\n	`payload` text NOT NULL,\n	`available_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`published_at` integer,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `outbox_events_publish_idx` ON `outbox_events` (`published_at`,`available_at`);--> statement-breakpoint\nCREATE TABLE `provider_accounts` (\n	`id` text PRIMARY KEY NOT NULL,\n	`provider` text NOT NULL,\n	`name` text NOT NULL,\n	`encrypted_credential` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `provider_accounts_provider_name_unique` ON `provider_accounts` (`provider`,`name`);--> statement-breakpoint\nCREATE TABLE `pull_request_auto_merges` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`repository_id` text NOT NULL,\n	`installation_id` text NOT NULL,\n	`repository_full_name` text NOT NULL,\n	`pull_number` integer NOT NULL,\n	`head_sha` text NOT NULL,\n	`method` text DEFAULT 'squash' NOT NULL,\n	`status` text DEFAULT 'pending' NOT NULL,\n	`reason` text DEFAULT 'awaiting_checks' NOT NULL,\n	`message` text,\n	`merge_commit_sha` text,\n	`attempts` integer DEFAULT 0 NOT NULL,\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`completed_at` integer,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE cascade,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade,\n	CONSTRAINT \"pull_request_auto_merges_pull_positive\" CHECK(\"pull_request_auto_merges\".\"pull_number\" > 0),\n	CONSTRAINT \"pull_request_auto_merges_attempts_nonnegative\" CHECK(\"pull_request_auto_merges\".\"attempts\" >= 0),\n	CONSTRAINT \"pull_request_auto_merges_method_valid\" CHECK(\"pull_request_auto_merges\".\"method\" in ('merge', 'squash', 'rebase')),\n	CONSTRAINT \"pull_request_auto_merges_status_valid\" CHECK(\"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked', 'merged', 'canceled'))\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `pull_request_auto_merges_task_unique` ON `pull_request_auto_merges` (`task_id`);--> statement-breakpoint\nCREATE INDEX `pull_request_auto_merges_pending_idx` ON `pull_request_auto_merges` (`next_attempt_at`,`id`) WHERE \"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked');--> statement-breakpoint\nCREATE INDEX `pull_request_auto_merges_repository_idx` ON `pull_request_auto_merges` (`repository_id`,`created_at`);--> statement-breakpoint\nCREATE TABLE `repo_memory` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`kind` text NOT NULL,\n	`title` text NOT NULL,\n	`content` text NOT NULL,\n	`source_type` text,\n	`source_ref` text,\n	`consolidated` integer DEFAULT false NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `repo_memory_repo_kind_idx` ON `repo_memory` (`repository_id`,`kind`);--> statement-breakpoint\nCREATE INDEX `repo_memory_consolidated_idx` ON `repo_memory` (`consolidated`);--> statement-breakpoint\nCREATE TABLE `repositories` (\n	`id` text PRIMARY KEY NOT NULL,\n	`github_id` text NOT NULL,\n	`owner` text NOT NULL,\n	`name` text NOT NULL,\n	`installation_id` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `repositories_github_id_unique` ON `repositories` (`github_id`);--> statement-breakpoint\nCREATE TABLE `repository_grants` (\n	`user_login` text NOT NULL,\n	`repository_id` text NOT NULL,\n	`access` text DEFAULT 'view' NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	PRIMARY KEY(`user_login`, `repository_id`),\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `repository_grants_repo_idx` ON `repository_grants` (`repository_id`);--> statement-breakpoint\nCREATE TABLE `repository_settings` (\n	`repository_id` text NOT NULL,\n	`key` text NOT NULL,\n	`value` text NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	PRIMARY KEY(`repository_id`, `key`),\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `repository_settings_repo_idx` ON `repository_settings` (`repository_id`);--> statement-breakpoint\nCREATE TABLE `scan_configs` (\n	`repository_id` text PRIMARY KEY NOT NULL,\n	`enabled` integer DEFAULT true NOT NULL,\n	`interval_minutes` integer DEFAULT 1440 NOT NULL,\n	`max_issues` integer DEFAULT 50 NOT NULL,\n	`max_prs` integer DEFAULT 20 NOT NULL,\n	`auto_analyze_issues` integer DEFAULT true NOT NULL,\n	`auto_analyze_prs` integer DEFAULT true NOT NULL,\n	`create_tracking_issues` integer DEFAULT false NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE TABLE `scan_runs` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`finished_at` integer,\n	`status` text DEFAULT 'running' NOT NULL,\n	`trigger` text DEFAULT 'scheduled' NOT NULL,\n	`scanned_issues` integer DEFAULT 0 NOT NULL,\n	`scanned_prs` integer DEFAULT 0 NOT NULL,\n	`created_issue_tasks` integer DEFAULT 0 NOT NULL,\n	`created_pr_tasks` integer DEFAULT 0 NOT NULL,\n	`created_tracking_issues` integer DEFAULT 0 NOT NULL,\n	`skipped` integer DEFAULT 0 NOT NULL,\n	`error` text,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `scan_runs_repo_started_idx` ON `scan_runs` (`repository_id`,`started_at`);--> statement-breakpoint\nCREATE TABLE `scan_tracking` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`subject_type` text NOT NULL,\n	`subject_number` integer NOT NULL,\n	`tracking_issue_number` integer NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `scan_tracking_repo_subject_unique` ON `scan_tracking` (`repository_id`,`subject_type`,`subject_number`);--> statement-breakpoint\nCREATE TABLE `subject_results` (\n	`id` text PRIMARY KEY NOT NULL,\n	`subject_type` text NOT NULL,\n	`subject_number` integer NOT NULL,\n	`repository_full_name` text NOT NULL,\n	`revision` text NOT NULL,\n	`task_id` text,\n	`result` text NOT NULL,\n	`published` integer DEFAULT false NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `subject_results_task_unique` ON `subject_results` (`task_id`);--> statement-breakpoint\nCREATE INDEX `subject_results_type_number_idx` ON `subject_results` (`subject_type`,`subject_number`,`created_at`);--> statement-breakpoint\nCREATE TABLE `system_settings` (\n	`key` text PRIMARY KEY NOT NULL,\n	`value` text NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `system_settings_key_idx` ON `system_settings` (`key`);--> statement-breakpoint\nCREATE TABLE `task_attempts` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`attempt_number` integer NOT NULL,\n	`worker_id` text NOT NULL,\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`finished_at` integer,\n	`error_category` text,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `task_attempts_task_number_unique` ON `task_attempts` (`task_id`,`attempt_number`);--> statement-breakpoint\nCREATE TABLE `task_events` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`event_type` text NOT NULL,\n	`data` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `task_events_task_created_idx` ON `task_events` (`task_id`,`created_at`);--> statement-breakpoint\nCREATE TABLE `user_sessions` (\n	`id` text PRIMARY KEY NOT NULL,\n	`user_login` text NOT NULL,\n	`token_hash` text NOT NULL,\n	`auth_method` text NOT NULL,\n	`issued_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`expires_at` integer NOT NULL,\n	`last_seen_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`revoked_at` integer,\n	`user_agent` text,\n	`ip` text,\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `user_sessions_token_hash_unique` ON `user_sessions` (`token_hash`);--> statement-breakpoint\nCREATE INDEX `user_sessions_user_revoked_idx` ON `user_sessions` (`user_login`,`revoked_at`);--> statement-breakpoint\nCREATE TABLE `users` (\n	`id` text PRIMARY KEY NOT NULL,\n	`login` text NOT NULL,\n	`display_name` text DEFAULT '' NOT NULL,\n	`is_admin` integer DEFAULT false NOT NULL,\n	`is_read_only` integer DEFAULT false NOT NULL,\n	`password_hash` text,\n	`totp_secret` text,\n	`totp_enabled` integer DEFAULT false NOT NULL,\n	`last_login_at` integer,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `users_login_unique` ON `users` (`login`);--> statement-breakpoint\nCREATE TABLE `webhook_deliveries` (\n	`id` text PRIMARY KEY NOT NULL,\n	`delivery_id` text NOT NULL,\n	`event_name` text NOT NULL,\n	`payload` text NOT NULL,\n	`received_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`processed_at` integer,\n	`processing_status` text DEFAULT 'received' NOT NULL,\n	`task_id` text,\n	`outcome_reason` text\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `webhook_deliveries_delivery_id_unique` ON `webhook_deliveries` (`delivery_id`);"
+  },
+  {
+    name: "0001_fts.sql",
+    sql: "CREATE VIRTUAL TABLE `issue_documents_fts` USING fts5(\n	`title`,\n	`body`,\n	content = 'issue_documents',\n	content_rowid = 'rowid',\n	tokenize = 'trigram'\n);\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ai` AFTER INSERT ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n	VALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ad` AFTER DELETE ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_au` AFTER UPDATE ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n	VALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n"
+  },
+  {
+    name: "0002_issue_documents_embedding.sql",
+    sql: "ALTER TABLE `issue_documents` ADD `embedding` text;--> statement-breakpoint\n"
+  }
+];
 
 // apps/local-server/src/results-api.ts
 var resultColumns = {
@@ -9964,8 +10063,107 @@ async function upsertScanEnabled(db, repositoryId, enabled) {
   });
 }
 
-// apps/local-server/src/providers-api.ts
+// apps/local-server/src/labels-api.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
+
+// packages/database/src/label-rules-core.ts
+var LABEL_RULE_PREFIXES = [
+  "category",
+  "severity",
+  "priority",
+  "quality"
+];
+var DEFAULT_LABEL_RULES = [
+  { key: "category:bug", label: "bug" },
+  { key: "category:security", label: "security" },
+  { key: "category:performance", label: "performance" },
+  { key: "category:dependency", label: "dependency" },
+  { key: "category:documentation", label: "documentation" },
+  { key: "category:testing", label: "testing" },
+  { key: "category:refactor", label: "refactor" },
+  { key: "category:enhancement", label: "enhancement" },
+  { key: "severity:S1", label: "critical" },
+  { key: "severity:S2", label: "major" },
+  { key: "severity:S3", label: "minor" }
+];
+function labelsForAnalysis(analysis, rules2) {
+  const seen = /* @__PURE__ */ new Set();
+  const result = [];
+  const candidates = [
+    `category:${analysis.category}`,
+    `severity:${analysis.severity}`,
+    `priority:${analysis.priority}`,
+    `quality:${analysis.quality}`
+  ];
+  for (const rule of rules2) {
+    if (!rule.enabled) continue;
+    if (!candidates.includes(rule.key)) continue;
+    const label = rule.label.trim();
+    if (label.length === 0 || seen.has(label)) continue;
+    seen.add(label);
+    result.push(label);
+  }
+  return result;
+}
+
+// apps/local-server/src/labels-api.ts
+async function readLabelRules(db) {
+  return db.select({
+    key: labelRules.key,
+    label: labelRules.label,
+    enabled: labelRules.enabled
+  }).from(labelRules).orderBy(asc(labelRules.key));
+}
+async function upsertRule(db, rule) {
+  await db.insert(labelRules).values({ id: randomUUID4(), ...rule }).onConflictDoUpdate({
+    target: labelRules.key,
+    set: { label: rule.label, enabled: rule.enabled, updatedAt: /* @__PURE__ */ new Date() }
+  });
+}
+async function listLabelRules(db) {
+  let items = await readLabelRules(db);
+  if (items.length === 0) {
+    for (const rule of DEFAULT_LABEL_RULES) {
+      await upsertRule(db, { ...rule, enabled: true });
+    }
+    items = await readLabelRules(db);
+  }
+  return { items, prefixes: LABEL_RULE_PREFIXES };
+}
+async function saveLabelRule(db, body, actor = "local") {
+  const key = typeof body.key === "string" ? body.key.trim() : "";
+  const label = typeof body.label === "string" ? body.label.trim() : "";
+  const enabled = body.enabled !== false;
+  if (!key) throw new LocalApiError(400, "rule key required");
+  if (label.length === 0) {
+    await db.delete(labelRules).where(eq(labelRules.key, key));
+  } else {
+    await upsertRule(db, { key, label, enabled });
+  }
+  await recordAudit(db, {
+    actor,
+    action: label.length === 0 ? "label_rule.delete" : "label_rule.save",
+    target: key,
+    detail: { label, enabled }
+  });
+  return { status: "ok", key, label, enabled };
+}
+async function deleteLabelRule(db, key, actor = "local") {
+  const trimmed2 = key.trim();
+  if (!trimmed2) throw new LocalApiError(400, "rule key required");
+  const deleted = await db.delete(labelRules).where(eq(labelRules.key, trimmed2)).returning({ id: labelRules.id });
+  if (deleted.length === 0) throw new LocalApiError(404, "not_found");
+  await recordAudit(db, {
+    actor,
+    action: "label_rule.delete",
+    target: trimmed2,
+    detail: {}
+  });
+  return { status: "ok" };
+}
+
+// apps/local-server/src/providers-api.ts
+import { randomUUID as randomUUID5 } from "node:crypto";
 var SETUP_ROLES = [
   { role: "issue_analysis", version: "issue-analysis-v1" },
   { role: "pr_review", version: "pr-review-v1" },
@@ -9983,6 +10181,9 @@ function openAiApiRoot(rawBaseUrl) {
   base = base.replace(/\/+$/, "");
   if (!/\/v\d+$/i.test(base)) base = `${base}/v1`;
   return base;
+}
+function openAiModelsEndpoint(rawBaseUrl) {
+  return `${openAiApiRoot(rawBaseUrl)}/models`;
 }
 function providerBaseUrlsFromEnv(env) {
   const result = /* @__PURE__ */ new Map();
@@ -10053,7 +10254,7 @@ async function saveProvider(db, env, body, actor = "local") {
   }
   const now = /* @__PURE__ */ new Date();
   await db.insert(providerAccounts).values({
-    id: randomUUID4(),
+    id: randomUUID5(),
     provider,
     name: accountName,
     encryptedCredential: sealed,
@@ -10080,7 +10281,7 @@ async function saveProvider(db, env, body, actor = "local") {
         return !(value.provider === provider && value.accountName === accountName);
       })
     ];
-    await db.insert(modelRolePolicies).values({ id: randomUUID4(), role, version: version4, candidates: merged }).onConflictDoUpdate({
+    await db.insert(modelRolePolicies).values({ id: randomUUID5(), role, version: version4, candidates: merged }).onConflictDoUpdate({
       target: [modelRolePolicies.role, modelRolePolicies.version],
       set: { candidates: merged }
     });
@@ -10126,6 +10327,182 @@ async function deleteProvider(db, body, actor = "local") {
     detail: {}
   });
   return { status: "ok", provider, accountName };
+}
+var MODEL_LIST_TIMEOUT_MS = 15e3;
+var MODEL_LIST_MAX_BYTES = 2 * 1024 * 1024;
+async function probeProviderModels(db, env, body) {
+  let baseUrl = typeof body.baseUrl === "string" ? body.baseUrl.trim() : "";
+  let apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+  let savedCredential = false;
+  if (apiKey.length === 0) {
+    const provider = typeof body.provider === "string" ? body.provider.trim() : "";
+    const accountName = typeof body.accountName === "string" ? body.accountName.trim() : "";
+    if (!provider || !accountName) {
+      throw new LocalApiError(
+        400,
+        "base_url_and_api_key_required",
+        "\u8BF7\u586B\u5199 Base URL \u4E0E API Key\uFF0C\u6216\u9009\u62E9\u5DF2\u4FDD\u5B58\u7684\u8D26\u53F7"
+      );
+    }
+    const [account] = await db.select({ credential: providerAccounts.encryptedCredential }).from(providerAccounts).where(
+      and(
+        eq(providerAccounts.provider, provider),
+        eq(providerAccounts.name, accountName)
+      )
+    ).limit(1);
+    if (!account) {
+      throw new LocalApiError(
+        404,
+        "provider_account_not_found",
+        "\u5DF2\u4FDD\u5B58\u7684\u6A21\u578B\u8D26\u53F7\u4E0D\u5B58\u5728\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5"
+      );
+    }
+    const savedBaseUrl = await getSetting(db, `${BASE_URL_PREFIX}${provider}`) ?? providerBaseUrlsFromEnv(env).get(provider) ?? "";
+    if (savedBaseUrl.length === 0) {
+      throw new LocalApiError(
+        400,
+        "provider_base_url_missing",
+        "\u8BE5\u8D26\u53F7\u5C1A\u672A\u4FDD\u5B58 Base URL\uFF0C\u8BF7\u5148\u4FDD\u5B58\u5730\u5740"
+      );
+    }
+    if (baseUrl.length > 0 && openAiApiRoot(baseUrl) !== openAiApiRoot(savedBaseUrl)) {
+      throw new LocalApiError(
+        400,
+        "saved_provider_url_changed",
+        "Base URL \u5DF2\u4FEE\u6539\uFF1B\u8BF7\u5148\u4FDD\u5B58\u8BE5\u8D26\u53F7\uFF0C\u6216\u8F93\u5165\u65B0 API Key \u9A8C\u8BC1\u65B0\u5730\u5740"
+      );
+    }
+    if (account.credential.length > 0) {
+      const masterKey = (env.CREDENTIAL_MASTER_KEY ?? "").trim();
+      if (masterKey.length === 0) {
+        throw new LocalApiError(
+          503,
+          "master_key_missing",
+          "\u7F3A\u5C11 CREDENTIAL_MASTER_KEY\uFF0C\u65E0\u6CD5\u8BFB\u53D6\u5DF2\u4FDD\u5B58\u7684 API Key"
+        );
+      }
+      try {
+        apiKey = createCredentialCipher(masterKey).open(account.credential);
+      } catch {
+        throw new LocalApiError(
+          503,
+          "saved_credential_unavailable",
+          "\u65E0\u6CD5\u8BFB\u53D6\u5DF2\u4FDD\u5B58\u7684 API Key\uFF0C\u8BF7\u68C0\u67E5\u51ED\u636E\u914D\u7F6E\u6216\u66FF\u6362\u5BC6\u94A5"
+        );
+      }
+    }
+    baseUrl = savedBaseUrl;
+    savedCredential = true;
+  }
+  if (baseUrl.length === 0) {
+    throw new LocalApiError(
+      400,
+      "base_url_and_api_key_required",
+      "\u8BF7\u586B\u5199 Base URL \u4E0E API Key"
+    );
+  }
+  const models = await readProviderModels(baseUrl, apiKey, { savedCredential });
+  return { status: "ok", models };
+}
+async function readProviderModels(baseUrl, apiKey, options = {}) {
+  let endpoint;
+  try {
+    endpoint = new URL(openAiModelsEndpoint(baseUrl));
+    if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash)
+      throw new Error("invalid URL");
+  } catch {
+    throw new LocalApiError(
+      400,
+      "invalid_provider_url",
+      "Base URL \u9700\u4E3A\u4E0D\u5E26\u7528\u6237\u540D\u3001\u5BC6\u7801\u6216\u67E5\u8BE2\u53C2\u6570\u7684 HTTP(S) \u5730\u5740"
+    );
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    options.timeoutMs ?? MODEL_LIST_TIMEOUT_MS
+  );
+  try {
+    const res = await fetch(endpoint, {
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        accept: "application/json"
+      },
+      // 旧密钥只能交给已保存的地址，不能跟随跳转换一个接收方。
+      ...options.savedCredential ? { redirect: "error" } : {},
+      signal: controller.signal
+    });
+    const reader = res.body?.getReader();
+    let body = "";
+    if (reader) {
+      const chunks = [];
+      let size = 0;
+      try {
+        for (; ; ) {
+          const part = await reader.read();
+          if (part.done) break;
+          size += part.value.byteLength;
+          if (size > MODEL_LIST_MAX_BYTES)
+            throw new LocalApiError(
+              502,
+              "models_response_too_large",
+              "\u6A21\u578B\u5217\u8868\u54CD\u5E94\u8FC7\u5927"
+            );
+          chunks.push(part.value);
+        }
+        body = Buffer.concat(chunks).toString("utf8");
+      } finally {
+        await reader.cancel().catch(() => void 0);
+        reader.releaseLock();
+      }
+    }
+    if (!res.ok) {
+      throw new LocalApiError(
+        502,
+        "models_request_failed",
+        `\u8BF7\u68C0\u67E5\u4F9B\u5E94\u5546\u5730\u5740\u3001\u5BC6\u94A5\u548C\u8BBF\u95EE\u6743\u9650\uFF08\u4E0A\u6E38\u72B6\u6001 ${res.status}\uFF09`
+      );
+    }
+    let data;
+    try {
+      data = JSON.parse(body);
+    } catch {
+      throw new LocalApiError(
+        502,
+        "invalid_models_response",
+        "\u4F9B\u5E94\u5546\u672A\u8FD4\u56DE\u6709\u6548\u7684\u6A21\u578B\u5217\u8868 JSON"
+      );
+    }
+    const rows = data && typeof data === "object" && !Array.isArray(data) ? data.data : void 0;
+    if (!Array.isArray(rows) || rows.length > 1e4)
+      throw new LocalApiError(
+        502,
+        "invalid_models_response",
+        "\u4F9B\u5E94\u5546\u8FD4\u56DE\u7684\u6A21\u578B\u5217\u8868\u683C\u5F0F\u4E0D\u6B63\u786E"
+      );
+    const ids = rows.flatMap(
+      (row) => row && typeof row === "object" && typeof row.id === "string" && row.id.trim() ? [row.id] : []
+    );
+    const models = ids.filter(
+      (id) => apiKey.length === 0 || !id.includes(apiKey)
+    );
+    if (ids.length > 0 && models.length === 0)
+      throw new LocalApiError(
+        502,
+        "models_credential_echo",
+        "\u4F9B\u5E94\u5546\u6A21\u578B\u5217\u8868\u5305\u542B\u51ED\u636E\u5185\u5BB9\uFF0C\u5DF2\u62D2\u7EDD\u663E\u793A\uFF1B\u8BF7\u68C0\u67E5\u4F9B\u5E94\u5546\u54CD\u5E94"
+      );
+    return [...new Set(models)].sort();
+  } catch (error62) {
+    if (error62 instanceof LocalApiError) throw error62;
+    throw new LocalApiError(
+      502,
+      controller.signal.aborted ? "models_fetch_timeout" : "models_fetch_failed",
+      controller.signal.aborted ? "\u8BF7\u6C42\u4F9B\u5E94\u5546\u6A21\u578B\u5217\u8868\u8D85\u65F6" : "\u65E0\u6CD5\u8FDE\u63A5\u4F9B\u5E94\u5546\u6A21\u578B\u5217\u8868\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u53CA\u7F51\u7EDC"
+    );
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // apps/local-server/src/scans-api.ts
@@ -10352,6 +10729,10 @@ var DOWNLOAD_TIMEOUT_MS = 10 * 6e4;
 var MAX_APK_BYTES = 300 * 1024 * 1024;
 var NOTES_MAX_CHARS = 2e4;
 var UPDATES_DIR = "updates";
+var DEFAULT_MANIFEST_URL = "https://github.com/AperturePrism/AperturePrism-AI-Review/releases/latest/download/latest.json";
+var MANIFEST_CHANNEL = "stable";
+var MANIFEST_TIMEOUT_MS = 1e4;
+var COMMIT_MAX_CHARS = 64;
 function compareVersions(a, b) {
   const parse3 = (v) => {
     const clean = normalizeTag(v).replace(/\+.*$/, "");
@@ -10458,15 +10839,19 @@ async function downloadAppUpdate(fetchImpl, dataDir, version4, includePrerelease
     (r) => normalizeTag(r.version) === normalizeTag(version4)
   );
   if (!release?.apk) throw new LocalApiError(404, "release_not_found");
+  return downloadVerifiedApk(fetchImpl, dataDir, release.apk, release.version);
+}
+async function downloadVerifiedApk(fetchImpl, dataDir, apk, version4) {
   const dir = join3(dataDir, UPDATES_DIR);
   mkdirSync(dir, { recursive: true, mode: 448 });
   for (const name of readdirSync(dir)) rmSync(join3(dir, name), { force: true });
-  const safeName2 = `AperturePrism-${normalizeTag(release.version).replace(/[^0-9A-Za-z.-]/g, "_")}.apk`;
+  const safeName2 = `AperturePrism-${normalizeTag(version4).replace(/[^0-9A-Za-z.-]/g, "_")}.apk`;
   const target = join3(dir, safeName2);
   const partial2 = `${target}.part`;
+  const maxBytes = apk.size ?? MAX_APK_BYTES;
   let response;
   try {
-    response = await fetchImpl(release.apk.url, {
+    response = await fetchImpl(apk.url, {
       headers: { "user-agent": "apertureprism-app" },
       signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
     });
@@ -10481,7 +10866,7 @@ async function downloadAppUpdate(fetchImpl, dataDir, version4, includePrerelease
     source.on("data", (chunk) => {
       received += chunk.length;
       hash2.update(chunk);
-      if (received > release.apk.size) source.destroy(new Error("too_large"));
+      if (received > maxBytes) source.destroy(new Error("too_large"));
     });
     await pipeline(source, createWriteStream(partial2, { mode: 384 }));
   } catch {
@@ -10489,13 +10874,93 @@ async function downloadAppUpdate(fetchImpl, dataDir, version4, includePrerelease
     throw new LocalApiError(502, "download_failed");
   }
   const sha256 = hash2.digest("hex");
-  if (received !== release.apk.size || release.apk.sha256 !== sha256) {
+  if (apk.size !== null && received !== apk.size || apk.sha256 !== sha256) {
     rmSync(partial2, { force: true });
     throw new LocalApiError(502, "download_corrupt");
   }
   renameSync(partial2, target);
   if (!existsSync(target)) throw new LocalApiError(500, "download_failed");
-  return { file: target, size: received, sha256, version: release.version };
+  return { file: target, size: received, sha256, version: version4 };
+}
+function isHttpsUrl(value) {
+  if (typeof value !== "string") return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+function apkNameFromUrl(url2) {
+  try {
+    return decodeURIComponent(new URL(url2).pathname.split("/").pop() ?? "");
+  } catch {
+    return "";
+  }
+}
+function parseAppManifest(raw) {
+  if (typeof raw !== "object" || raw === null) return null;
+  const item = raw;
+  if (typeof item.channel !== "string" || item.channel !== MANIFEST_CHANNEL) return null;
+  if (typeof item.version !== "string") return null;
+  const version4 = normalizeTag(item.version);
+  if (!VERSION_TAG.test(version4)) return null;
+  if (!isHttpsUrl(item.url) || !isGithubDownloadUrl(item.url)) return null;
+  const sha256 = typeof item.sha256 === "string" ? item.sha256.trim().toLowerCase() : "";
+  if (!/^[0-9a-f]{64}$/.test(sha256)) return null;
+  const size = typeof item.size === "number" ? item.size : Number(item.size);
+  if (item.size !== void 0 && (!Number.isFinite(size) || size <= 0 || size > MAX_APK_BYTES)) {
+    return null;
+  }
+  if (item.name !== void 0 && (typeof item.name !== "string" || !/\.apk$/i.test(item.name))) {
+    return null;
+  }
+  const name = typeof item.name === "string" ? item.name : apkNameFromUrl(item.url);
+  if (!/\.apk$/i.test(name)) return null;
+  return {
+    version: version4,
+    channel: MANIFEST_CHANNEL,
+    commit: typeof item.commit === "string" && item.commit.trim() ? item.commit.trim().slice(0, COMMIT_MAX_CHARS) : null,
+    notes: typeof item.notes === "string" ? item.notes.slice(0, NOTES_MAX_CHARS) : "",
+    apk: {
+      name,
+      size: item.size === void 0 ? null : size,
+      url: item.url,
+      sha256
+    }
+  };
+}
+async function fetchAppManifest(fetchImpl, manifestUrl) {
+  if (!isHttpsUrl(manifestUrl)) throw new LocalApiError(400, "invalid_manifest_url");
+  let body;
+  try {
+    const response = await fetchImpl(manifestUrl, {
+      headers: { accept: "application/json", "user-agent": "apertureprism-app" },
+      signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS)
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`manifest ${response.status}`);
+    body = await response.json();
+  } catch (error62) {
+    if (error62 instanceof LocalApiError) throw error62;
+    throw new LocalApiError(502, "manifest_unreachable");
+  }
+  return parseAppManifest(body);
+}
+async function checkManifestUpdate(fetchImpl, manifestUrl, current) {
+  const manifest = await fetchAppManifest(fetchImpl, manifestUrl);
+  return {
+    current,
+    latest: manifest,
+    updateAvailable: manifest !== null && VERSION_TAG.test(current) && compareVersions(manifest.version, current) > 0
+  };
+}
+async function downloadManifestUpdate(fetchImpl, dataDir, version4, manifestUrl) {
+  if (!VERSION_TAG.test(version4)) throw new LocalApiError(400, "invalid_version");
+  const manifest = await fetchAppManifest(fetchImpl, manifestUrl);
+  if (!manifest || manifest.version !== normalizeTag(version4)) {
+    throw new LocalApiError(404, "release_not_found");
+  }
+  return downloadVerifiedApk(fetchImpl, dataDir, manifest.apk, manifest.version);
 }
 
 // apps/local-server/src/app-bundles.ts
@@ -10586,7 +11051,7 @@ function selectBundle(ctx, raw, version4) {
 }
 
 // apps/local-server/src/backup-api.ts
-import { randomBytes as randomBytes2, randomUUID as randomUUID5 } from "node:crypto";
+import { randomBytes as randomBytes2, randomUUID as randomUUID6 } from "node:crypto";
 import {
   chmodSync as chmodSync2,
   closeSync,
@@ -10846,7 +11311,7 @@ function recordAuditInFile(dbPath, entry) {
     probe.prepare(
       "INSERT INTO audit_logs (id, actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)"
     ).run(
-      randomUUID5(),
+      randomUUID6(),
       entry.actor.trim() || "local",
       entry.action,
       entry.target,
@@ -11183,7 +11648,7 @@ async function exportSarif(db, query) {
 }
 
 // apps/local-server/src/accounts.ts
-import { createHash as createHash4, randomBytes as randomBytes3, randomUUID as randomUUID6 } from "node:crypto";
+import { createHash as createHash4, randomBytes as randomBytes3, randomUUID as randomUUID7 } from "node:crypto";
 function roleOf(account) {
   if (account.isAdmin) return "admin";
   return account.isReadOnly ? "readonly" : "member";
@@ -11286,7 +11751,7 @@ function createAccountService(options) {
     const token = `aps_${randomBytes3(32).toString("base64url")}`;
     const issued = new Date(now());
     await db.insert(userSessions).values({
-      id: randomUUID6(),
+      id: randomUUID7(),
       userLogin: login,
       tokenHash: hashToken(token),
       authMethod: "github",
@@ -11305,7 +11770,7 @@ function createAccountService(options) {
       return { ...existing, displayName };
     }
     const created = {
-      id: randomUUID6(),
+      id: randomUUID7(),
       login: normalized,
       displayName,
       isAdmin: false,
@@ -14141,10 +14606,10 @@ import { createHash as createHash10 } from "node:crypto";
 import { join as join8 } from "node:path";
 
 // packages/review-automation/src/index.ts
-import { createHash as createHash5, randomUUID as randomUUID10 } from "node:crypto";
+import { createHash as createHash5, randomUUID as randomUUID11 } from "node:crypto";
 
 // packages/review-automation/src/records.ts
-import { randomUUID as randomUUID7 } from "node:crypto";
+import { randomUUID as randomUUID8 } from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync as existsSync4, readFileSync as readFileSync2 } from "node:fs";
 import {
@@ -14493,7 +14958,7 @@ var AutomationRecords = class {
         "automation data exceeds the configured size limit",
         507
       );
-    const temporary = join6(this.directory, `automation.${randomUUID7()}.tmp`);
+    const temporary = join6(this.directory, `automation.${randomUUID8()}.tmp`);
     const handle = await open(temporary, "wx", 384);
     try {
       await handle.writeFile(content);
@@ -14559,7 +15024,7 @@ var AutomationRecords = class {
 };
 function writeAutomationAudit(data, repository2, actor, action, target, detail, at) {
   const entry = {
-    id: randomUUID7(),
+    id: randomUUID8(),
     repository: repository2,
     actor,
     action,
@@ -14572,7 +15037,7 @@ function writeAutomationAudit(data, repository2, actor, action, target, detail, 
 }
 
 // packages/review-automation/src/rule.ts
-import { randomUUID as randomUUID8 } from "node:crypto";
+import { randomUUID as randomUUID9 } from "node:crypto";
 
 // packages/review-automation/src/condition.ts
 var FIELDS = /* @__PURE__ */ new Set([
@@ -14858,7 +15323,7 @@ function parseRule(input2, repository2, actor, now, supported, previous) {
   const rate = input2.rate === void 0 ? {} : object2(input2.rate, "rate");
   const budget2 = input2.budget === void 0 ? {} : object2(input2.budget, "budget");
   const rule = {
-    id: previous?.id ?? randomUUID8(),
+    id: previous?.id ?? randomUUID9(),
     repository: repository2,
     name: text3(input2.name, "name"),
     description: input2.description === void 0 || input2.description === "" ? "" : text3(input2.description, "description", 2e3),
@@ -14952,7 +15417,7 @@ function resolveActionInput(input2, event) {
 }
 
 // packages/review-automation/src/run.ts
-import { randomUUID as randomUUID9 } from "node:crypto";
+import { randomUUID as randomUUID10 } from "node:crypto";
 function findRun(data, repository2, id) {
   const run = data.runs.find(
     (candidate) => candidate.repository === repository2 && candidate.id === id
@@ -14994,7 +15459,7 @@ function nativeAction(data, run, step, actor, now) {
   }
   if (step.kind === "approval.request") {
     const approval = {
-      id: randomUUID9(),
+      id: randomUUID10(),
       repository: run.repository,
       runId: run.id,
       stepId: step.id,
@@ -15127,7 +15592,7 @@ async function withDeadline(context, options, kind, duration3) {
 }
 async function resumeRun(records, actor, repository2, runId, options) {
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
-  const owner = randomUUID9();
+  const owner = randomUUID10();
   for (let round = 0; round < 20; round += 1) {
     const current = now();
     const claim2 = await records.change((data) => {
@@ -15251,7 +15716,7 @@ async function resumeRun(records, actor, repository2, runId, options) {
               500
             );
           const artifact = {
-            id: randomUUID9(),
+            id: randomUUID10(),
             repository: repository2,
             runId,
             stepId: step.id,
@@ -15342,7 +15807,7 @@ function publicRows(rows, repository2, input2) {
   return { items: own2.slice(offset, offset + limit), total: own2.length };
 }
 function createRun(rule, event, explanation, actor, now) {
-  const id = randomUUID10();
+  const id = randomUUID11();
   return {
     id,
     repository: rule.repository,
@@ -15354,7 +15819,7 @@ function createRun(rule, event, explanation, actor, now) {
     state: "queued",
     explanation,
     steps: rule.actions.map((action, index2) => ({
-      id: randomUUID10(),
+      id: randomUUID11(),
       kind: action.kind,
       input: resolveActionInput(action.input, event.event),
       costUnits: action.costUnits,
@@ -16037,7 +16502,7 @@ function createAutomationHttp(automation) {
 }
 
 // packages/review-workbench/src/records.ts
-import { randomUUID as randomUUID11 } from "node:crypto";
+import { randomUUID as randomUUID12 } from "node:crypto";
 import { spawn as spawn2 } from "node:child_process";
 import { existsSync as existsSync5, readFileSync as readFileSync3, realpathSync } from "node:fs";
 import {
@@ -16461,7 +16926,7 @@ var Records = class {
         507
       );
     }
-    const temporary = join7(this.directory, `workbench.${randomUUID11()}.tmp`);
+    const temporary = join7(this.directory, `workbench.${randomUUID12()}.tmp`);
     const handle = await open2(temporary, "wx", 384);
     try {
       await handle.writeFile(content, "utf8");
@@ -16545,13 +17010,13 @@ var Records = class {
 };
 
 // packages/review-workbench/src/review.ts
-import { createHash as createHash8, randomUUID as randomUUID13 } from "node:crypto";
+import { createHash as createHash8, randomUUID as randomUUID14 } from "node:crypto";
 
 // packages/review-workbench/src/audit.ts
-import { createHash as createHash6, randomUUID as randomUUID12 } from "node:crypto";
+import { createHash as createHash6, randomUUID as randomUUID13 } from "node:crypto";
 function identity(context) {
   return {
-    id: randomUUID12(),
+    id: randomUUID13(),
     repository: context.repository,
     createdAt: context.now,
     updatedAt: context.now,
@@ -16569,7 +17034,7 @@ function digest(record2) {
 function audit(context, action, target, details = {}) {
   const previousHash = context.data.audit.at(-1)?.hash ?? "";
   const record2 = {
-    id: randomUUID12(),
+    id: randomUUID13(),
     repository: context.repository,
     actor: context.actor.userId,
     action,
@@ -17345,7 +17810,7 @@ function syncReview(context, input2) {
   }
   const gate2 = evaluateGate(context, input2);
   context.data.reviews.push({
-    id: randomUUID13(),
+    id: randomUUID14(),
     repository: context.repository,
     key,
     source,
@@ -40380,6 +40845,7 @@ function createLocalRuntime(options) {
     ...options.bot?.reconnectMaxMs === void 0 ? {} : { reconnectMaxMs: options.bot.reconnectMaxMs }
   });
   const appFetch = options.fetchImpl ?? fetch;
+  const updateManifestUrl = (options.env ?? process.env).AP_UPDATE_MANIFEST_URL?.trim() || DEFAULT_MANIFEST_URL;
   let automationServices = null;
   const getAutomationServices = () => automationServices ??= createLocalAutomationServices({
     dataDir: options.dataDir,
@@ -40414,6 +40880,12 @@ function createLocalRuntime(options) {
     downloadAppUpdate(version4, includePrerelease) {
       return downloadAppUpdate(appFetch, options.dataDir, version4, includePrerelease);
     },
+    checkManifestUpdate(current) {
+      return checkManifestUpdate(appFetch, updateManifestUrl, current);
+    },
+    downloadManifestUpdate(version4) {
+      return downloadManifestUpdate(appFetch, options.dataDir, version4, updateManifestUrl);
+    },
     start,
     close,
     status,
@@ -40426,6 +40898,23 @@ function createLocalRuntime(options) {
     },
     enqueueManualTask(input2, actor) {
       return enqueueManualTask(apiOptions, input2, actor);
+    },
+    cancelTasks(body, actor = "local") {
+      return cancelTasks(client.db, body, actor);
+    },
+    rerunTasks(body, actor = "local") {
+      return rerunTasks(client.db, body, actor);
+    },
+    deleteResults(body, actor = "local") {
+      return deleteResults(client.db, body, actor);
+    },
+    async triggerScan(actor = "local") {
+      void runWorkerOnce("scan");
+      await recordAudit(client.db, { actor, action: "scan.run" });
+      return { status: "ok" };
+    },
+    listRepoSubjects(fullName, type, limit) {
+      return listRepoSubjects(apiOptions, fullName, type, limit);
     },
     listTasks(query) {
       return listTasks(client.db, query);
@@ -40462,11 +40951,23 @@ function createLocalRuntime(options) {
     listProviders() {
       return listProviders(client.db, options.env);
     },
+    listLabelRules() {
+      return listLabelRules(client.db);
+    },
+    saveLabelRule(body, actor) {
+      return saveLabelRule(client.db, body, actor);
+    },
+    deleteLabelRule(key, actor) {
+      return deleteLabelRule(client.db, key, actor);
+    },
     saveProvider(body, actor) {
       return saveProvider(client.db, options.env ?? process.env, body, actor);
     },
     deleteProvider(body, actor) {
       return deleteProvider(client.db, body, actor);
+    },
+    probeProviderModels(body) {
+      return probeProviderModels(client.db, options.env ?? process.env, body);
     },
     getScansConfig() {
       return getScansConfig(client.db);
@@ -40878,7 +41379,7 @@ function createLocalServer(options, runtime) {
       }
       throw error62;
     }
-    const taskType = body.taskType;
+    const taskType = body.taskType ?? (body.type === "issue" ? "issue_analysis" : body.type === "pr" ? "pr_review" : void 0);
     if (taskType !== "issue_analysis" && taskType !== "pr_review") {
       sendError(response, 400, "invalid_task_type", origin);
       return;
@@ -40889,7 +41390,7 @@ function createLocalServer(options, runtime) {
       sendError(response, 400, "repository_required", origin);
       return;
     }
-    const number4 = body.number;
+    const number4 = body.number ?? body.subjectNumber;
     if (typeof number4 !== "number" || !Number.isInteger(number4) || number4 <= 0) {
       sendError(response, 400, "invalid_number", origin);
       return;
@@ -40904,7 +41405,18 @@ function createLocalServer(options, runtime) {
         },
         actor
       );
-      sendJson(response, 200, { status: "ok", task: result }, origin);
+      sendJson(
+        response,
+        200,
+        {
+          status: "ok",
+          task: result,
+          taskId: result.id,
+          outcome: result.outcome,
+          taskStatus: result.status
+        },
+        origin
+      );
     } catch (error62) {
       if (error62 instanceof LocalTaskRequestError) {
         sendError(response, error62.status, error62.message, origin);
@@ -40937,6 +41449,10 @@ function createLocalServer(options, runtime) {
     } catch (error62) {
       if (error62 instanceof LocalApiError) {
         sendError(response, error62.status, error62.reason, origin, error62.detail);
+        return;
+      }
+      if (error62 instanceof LocalTaskRequestError) {
+        sendError(response, error62.status, error62.message, origin);
         return;
       }
       throw error62;
@@ -41002,6 +41518,31 @@ function createLocalServer(options, runtime) {
         await handleManualTask(request, response, origin, account.login);
         return;
       }
+      const bodyActions = {
+        "/tasks/cancel": runtime?.cancelTasks,
+        "/tasks/rerun": runtime?.rerunTasks,
+        "/results/delete": runtime?.deleteResults
+      };
+      if (pathname in bodyActions) {
+        const action = bodyActions[pathname];
+        if (!action) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => action(body, account.login));
+        return;
+      }
+      if (pathname === "/scans/run") {
+        const triggerScan = runtime?.triggerScan;
+        if (!triggerScan) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        await respondWithApi(response, origin, () => triggerScan(account.login));
+        return;
+      }
       if (pathname === "/app-bundles/rollback") {
         const rollback = runtime?.rollbackAppBundle;
         if (!rollback) {
@@ -41035,6 +41576,18 @@ function createLocalServer(options, runtime) {
           origin,
           () => download(version4, body.prerelease === true)
         );
+        return;
+      }
+      if (pathname === "/app-update/manifest/download") {
+        const download = runtime?.downloadManifestUpdate;
+        if (!download) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        const version4 = typeof body.version === "string" ? body.version : "";
+        await respondWithApi(response, origin, () => download(version4));
         return;
       }
       if (pathname === "/repositories") {
@@ -41079,6 +41632,32 @@ function createLocalServer(options, runtime) {
           response,
           origin,
           () => deleteProvider2(body, account.login)
+        );
+        return;
+      }
+      if (pathname === "/setup/models") {
+        const probeModels = runtime?.probeProviderModels;
+        if (!probeModels) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => probeModels(body));
+        return;
+      }
+      if (pathname === "/setup/provider") {
+        const saveProvider2 = runtime?.saveProvider;
+        if (!saveProvider2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(
+          response,
+          origin,
+          () => saveProvider2(body, account.login)
         );
         return;
       }
@@ -41198,6 +41777,21 @@ function createLocalServer(options, runtime) {
       return;
     }
     if (request.method === "PUT") {
+      if (pathname === "/label-rules") {
+        const saveLabelRule2 = runtime?.saveLabelRule;
+        if (!saveLabelRule2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(
+          response,
+          origin,
+          () => saveLabelRule2(body, account.login)
+        );
+        return;
+      }
       if (pathname === "/settings") {
         const saveSetting2 = runtime?.saveSetting;
         if (!saveSetting2) {
@@ -41278,6 +41872,26 @@ function createLocalServer(options, runtime) {
       return;
     }
     if (request.method === "DELETE") {
+      if (pathname.startsWith("/label-rules/")) {
+        const deleteLabelRule2 = runtime?.deleteLabelRule;
+        if (!deleteLabelRule2) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        let key;
+        try {
+          key = decodeURIComponent(pathname.slice("/label-rules/".length));
+        } catch {
+          sendError(response, 400, "invalid_rule_key", origin);
+          return;
+        }
+        await respondWithApi(
+          response,
+          origin,
+          () => deleteLabelRule2(key, account.login)
+        );
+        return;
+      }
       if (pathname.startsWith("/backup/")) {
         const raw = pathname.slice("/backup/".length);
         if (raw.length === 0 || raw.includes("/")) {
@@ -41442,6 +42056,24 @@ function createLocalServer(options, runtime) {
       );
       return;
     }
+    if (pathname === "/repositories/issues") {
+      const listRepoSubjects2 = runtime?.listRepoSubjects;
+      if (!listRepoSubjects2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      const limit = Number(url2.searchParams.get("limit") ?? 20);
+      await respondWithApi(
+        response,
+        origin,
+        () => listRepoSubjects2(
+          url2.searchParams.get("fullName") ?? "",
+          url2.searchParams.get("type") === "pr" ? "pr" : "issue",
+          Number.isFinite(limit) ? limit : 20
+        )
+      );
+      return;
+    }
     if (pathname === "/repositories") {
       const listRepositories2 = runtime?.listRepositories;
       if (!listRepositories2) {
@@ -41449,6 +42081,15 @@ function createLocalServer(options, runtime) {
         return;
       }
       await respondWithApi(response, origin, () => listRepositories2());
+      return;
+    }
+    if (pathname === "/label-rules") {
+      const listLabelRules2 = runtime?.listLabelRules;
+      if (!listLabelRules2) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listLabelRules2());
       return;
     }
     if (pathname === "/providers") {
@@ -41522,6 +42163,19 @@ function createLocalServer(options, runtime) {
           url2.searchParams.get("current") ?? "",
           url2.searchParams.get("prerelease") === "true"
         )
+      );
+      return;
+    }
+    if (pathname === "/app-update/manifest") {
+      const check3 = runtime?.checkManifestUpdate;
+      if (!check3) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(
+        response,
+        origin,
+        () => check3(url2.searchParams.get("current") ?? "")
       );
       return;
     }
@@ -41692,14 +42346,14 @@ function createLocalServer(options, runtime) {
 }
 
 // apps/local-server/src/local-memory.ts
-import { randomUUID as randomUUID14 } from "node:crypto";
+import { randomUUID as randomUUID15 } from "node:crypto";
 var CONSOLIDATION_THRESHOLD = 5;
 var CONSOLIDATION_BATCH = 20;
 var SUMMARY_LIMIT = 50;
 async function writeReflection(db, input2) {
   const now = /* @__PURE__ */ new Date();
   await db.insert(repoMemory).values({
-    id: randomUUID14(),
+    id: randomUUID15(),
     repositoryId: input2.repositoryId,
     kind: "reflection",
     title: input2.title,
@@ -41820,7 +42474,7 @@ UNTRUSTED_INPUT>>>
   const now = /* @__PURE__ */ new Date();
   for (const entry of entries) {
     await db.insert(repoMemory).values({
-      id: randomUUID14(),
+      id: randomUUID15(),
       repositoryId,
       kind: entry.kind,
       title: entry.title,
@@ -42002,7 +42656,7 @@ ${skill.promptFragment}`
 }
 
 // packages/model-router/src/traffic.ts
-import { randomUUID as randomUUID15 } from "node:crypto";
+import { randomUUID as randomUUID16 } from "node:crypto";
 
 // packages/observability/src/metrics.ts
 var DEFAULT_BOUNDS_MS = [
@@ -42394,7 +43048,7 @@ var ModelTraffic = class {
             "model budget requires a configured price"
           );
         holdId = this.budget.reserve(
-          randomUUID15(),
+          randomUUID16(),
           this.estimateUsage(request),
           price
         ).id;
@@ -43689,6 +44343,43 @@ async function recordMemory(options, task, payload, result, signal) {
     });
   }
 }
+async function applyConfiguredLabels(options, github, input2) {
+  try {
+    const rules2 = await readLabelRules(options.db);
+    const ruleLabels = labelsForAnalysis(
+      {
+        category: input2.analysis.category,
+        severity: input2.analysis.severity,
+        priority: input2.analysis.priority,
+        quality: input2.analysis.quality
+      },
+      rules2
+    );
+    const labels = [
+      ...new Set(
+        [...ruleLabels, ...input2.analysis.suggestedLabels].map((label) => label.trim())
+      )
+    ].filter((label) => label.length > 0).slice(0, 15);
+    if (labels.length === 0) return;
+    input2.signal.throwIfAborted();
+    await github.addIssueLabels(
+      {
+        installationId: input2.installationId,
+        owner: input2.owner,
+        name: input2.name,
+        number: input2.issueNumber,
+        labels
+      },
+      input2.signal
+    );
+  } catch (error62) {
+    if (input2.signal.aborted) throw error62;
+    options.logger?.error("[local-analysis] apply labels skipped", {
+      issueNumber: input2.issueNumber,
+      error: error62 instanceof Error ? error62.message : String(error62)
+    });
+  }
+}
 async function runIssueAnalysis(options, task, payload, signal) {
   const identity3 = splitRepositoryFullName(payload.repositoryFullName);
   if (!identity3) throw new LocalAnalysisError("invalid_payload", "invalid repositoryFullName");
@@ -43785,6 +44476,14 @@ UNTRUSTED_INPUT>>>
     name: identity3.name,
     issueNumber: issue2.number,
     body: commentBody,
+    installationId,
+    signal
+  });
+  await applyConfiguredLabels(options, github, {
+    owner: identity3.owner,
+    name: identity3.name,
+    issueNumber: issue2.number,
+    analysis: graded.result,
     installationId,
     signal
   });

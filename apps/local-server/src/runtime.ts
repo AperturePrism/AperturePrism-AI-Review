@@ -24,9 +24,11 @@ import {
   type WorkerIntervals,
   type WorkerName,
 } from "./config.js";
+import { cancelTasks, rerunTasks, deleteResults } from "./task-actions-api.js";
 import { sqliteMigrations } from "./migrations.generated.js";
 import {
   enqueueManualTask,
+  listRepoSubjects,
   getTaskDetail,
   integrationStatus,
   listTasks,
@@ -45,6 +47,11 @@ import {
   listRepositoriesOverview,
   setRepositoryEnabled,
 } from "./repositories-api.js";
+import {
+  deleteLabelRule,
+  listLabelRules,
+  saveLabelRule,
+} from "./labels-api.js";
 import {
   deleteProvider,
   listProviders,
@@ -73,7 +80,7 @@ import {
   type BundleContext,
   type BundleInfo,
 } from "./app-bundles.js";
-import { listAuditLogs } from "./audit-api.js";
+import { listAuditLogs, recordAudit } from "./audit-api.js";
 import {
   createBackup,
   deleteBackup,
@@ -198,6 +205,11 @@ export interface LocalRuntime {
   /** HTTP 接口使用的任务读写能力。 */
   database(): RuntimeHandlerDeps;
   enqueueManualTask(input: ManualTaskInput, actor?: string): Promise<ManualTaskResult>;
+  cancelTasks(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  rerunTasks(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  deleteResults(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  triggerScan(actor?: string): Promise<unknown>;
+  listRepoSubjects(fullName: string, type: "issue" | "pr", limit: number): Promise<{ items: { number: number; title: string }[] }>;
   listTasks(
     query: TaskListQuery,
   ): Promise<{ items: unknown[]; nextOffset?: number }>;
@@ -217,6 +229,9 @@ export interface LocalRuntime {
     actor?: string,
   ): Promise<unknown>;
   listProviders(): Promise<unknown>;
+  listLabelRules(): Promise<unknown>;
+  saveLabelRule(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  deleteLabelRule(key: string, actor?: string): Promise<unknown>;
   saveProvider(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   deleteProvider(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   probeProviderModels(body: Record<string, unknown>): Promise<unknown>;
@@ -714,6 +729,24 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     enqueueManualTask(input, actor) {
       return enqueueManualTask(apiOptions, input, actor);
     },
+    cancelTasks(body, actor = "local") {
+      return cancelTasks(client.db, body, actor);
+    },
+    rerunTasks(body, actor = "local") {
+      return rerunTasks(client.db, body, actor);
+    },
+    deleteResults(body, actor = "local") {
+      return deleteResults(client.db, body, actor);
+    },
+    async triggerScan(actor = "local") {
+      // 立即跑一轮扫描；不等待结果，进度在「扫描」页的运行记录里看。
+      void runWorkerOnce("scan");
+      await recordAudit(client.db, { actor, action: "scan.run" });
+      return { status: "ok" };
+    },
+    listRepoSubjects(fullName, type, limit) {
+      return listRepoSubjects(apiOptions, fullName, type, limit);
+    },
     listTasks(query) {
       return listTasks(client.db, query);
     },
@@ -748,6 +781,15 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     listProviders() {
       return listProviders(client.db, options.env);
+    },
+    listLabelRules() {
+      return listLabelRules(client.db);
+    },
+    saveLabelRule(body, actor) {
+      return saveLabelRule(client.db, body, actor);
+    },
+    deleteLabelRule(key, actor) {
+      return deleteLabelRule(client.db, key, actor);
     },
     saveProvider(body, actor) {
       return saveProvider(client.db, options.env ?? process.env, body, actor);

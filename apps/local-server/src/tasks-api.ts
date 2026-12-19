@@ -58,6 +58,43 @@ export type TasksApiOptions = {
   fetchImpl?: typeof fetch;
 };
 
+export type RepoSubject = { number: number; title: string };
+
+/** 手动触发页的下拉列表：该仓库最近的 open Issue 或 PR。没有令牌时返回明确原因。 */
+export async function listRepoSubjects(
+  options: TasksApiOptions,
+  fullName: string,
+  type: "issue" | "pr",
+  limit: number,
+): Promise<{ items: RepoSubject[] }> {
+  const parts = splitRepositoryFullName(fullName);
+  if (!parts) throw new LocalTaskRequestError(400, "repositoryFullName must be owner/repo");
+  const pat = await readGithubPat(options.db, options.env);
+  if (!pat) throw new LocalTaskRequestError(400, "请先在设置中填写 GitHub 访问令牌");
+  const github = createPatGithubClient(pat, {
+    ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+  });
+  const input = {
+    installationId: "",
+    owner: parts.owner,
+    name: parts.name,
+    state: "open" as const,
+    perPage: Math.min(Math.max(limit, 1), 100),
+  };
+  try {
+    const list =
+      type === "pr" ? await github.listPullRequests(input) : await github.listIssues(input);
+    return {
+      items: list.slice(0, input.perPage).map((item) => ({ number: item.number, title: item.title })),
+    };
+  } catch (error) {
+    if (error instanceof GitHubApiError) {
+      throw new LocalTaskRequestError(error.category === "not_found" ? 404 : 400, error.category);
+    }
+    throw error;
+  }
+}
+
 export async function enqueueManualTask(
   options: TasksApiOptions,
   input: ManualTaskInput,

@@ -125,6 +125,15 @@ export interface LocalServerRuntime {
     input: ManualTaskInput,
     actor?: string,
   ) => Promise<ManualTaskResult>;
+  cancelTasks?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
+  rerunTasks?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
+  deleteResults?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
+  triggerScan?: (actor: string) => Promise<unknown>;
+  listRepoSubjects?: (
+    fullName: string,
+    type: "issue" | "pr",
+    limit: number,
+  ) => Promise<unknown>;
   listTasks?: (
     query: TaskListQuery,
   ) => Promise<{ items: unknown[]; nextOffset?: number }>;
@@ -147,6 +156,9 @@ export interface LocalServerRuntime {
     actor?: string,
   ) => Promise<unknown>;
   listProviders?: () => Promise<unknown>;
+  listLabelRules?: () => Promise<unknown>;
+  saveLabelRule?: (body: Record<string, unknown>, actor?: string) => Promise<unknown>;
+  deleteLabelRule?: (key: string, actor?: string) => Promise<unknown>;
   saveProvider?: (
     body: Record<string, unknown>,
     actor?: string,
@@ -645,7 +657,14 @@ export function createLocalServer(
       throw error;
     }
 
-    const taskType = body.taskType;
+    // 网页端的手动触发表单使用 type / subjectNumber，这里一并接受。
+    const taskType =
+      body.taskType ??
+      (body.type === "issue"
+        ? "issue_analysis"
+        : body.type === "pr"
+          ? "pr_review"
+          : undefined);
     if (taskType !== "issue_analysis" && taskType !== "pr_review") {
       sendError(response, 400, "invalid_task_type", origin);
       return;
@@ -660,7 +679,7 @@ export function createLocalServer(
       sendError(response, 400, "repository_required", origin);
       return;
     }
-    const number = body.number;
+    const number = body.number ?? body.subjectNumber;
     if (
       typeof number !== "number" ||
       !Number.isInteger(number) ||
@@ -680,7 +699,18 @@ export function createLocalServer(
         },
         actor,
       );
-      sendJson(response, 200, { status: "ok", task: result }, origin);
+      sendJson(
+        response,
+        200,
+        {
+          status: "ok",
+          task: result,
+          taskId: result.id,
+          outcome: result.outcome,
+          taskStatus: result.status,
+        },
+        origin,
+      );
     } catch (error) {
       if (error instanceof LocalTaskRequestError) {
         sendError(response, error.status, error.message, origin);
@@ -729,6 +759,10 @@ export function createLocalServer(
     } catch (error) {
       if (error instanceof LocalApiError) {
         sendError(response, error.status, error.reason, origin, error.detail);
+        return;
+      }
+      if (error instanceof LocalTaskRequestError) {
+        sendError(response, error.status, error.message, origin);
         return;
       }
       throw error;
@@ -815,6 +849,34 @@ export function createLocalServer(
     if (request.method === "POST") {
       if (pathname === "/tasks/manual") {
         await handleManualTask(request, response, origin, account.login);
+        return;
+      }
+      const bodyActions: Record<
+        string,
+        ((body: Record<string, unknown>, actor: string) => Promise<unknown>) | undefined
+      > = {
+        "/tasks/cancel": runtime?.cancelTasks,
+        "/tasks/rerun": runtime?.rerunTasks,
+        "/results/delete": runtime?.deleteResults,
+      };
+      if (pathname in bodyActions) {
+        const action = bodyActions[pathname];
+        if (!action) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => action(body, account.login));
+        return;
+      }
+      if (pathname === "/scans/run") {
+        const triggerScan = runtime?.triggerScan;
+        if (!triggerScan) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        await respondWithApi(response, origin, () => triggerScan(account.login));
         return;
       }
       if (pathname === "/app-bundles/rollback") {
@@ -1047,6 +1109,19 @@ export function createLocalServer(
     }
 
     if (request.method === "PUT") {
+      if (pathname === "/label-rules") {
+        const saveLabelRule = runtime?.saveLabelRule;
+        if (!saveLabelRule) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () =>
+          saveLabelRule(body, account.login),
+        );
+        return;
+      }
       if (pathname === "/settings") {
         const saveSetting = runtime?.saveSetting;
         if (!saveSetting) {
@@ -1121,6 +1196,24 @@ export function createLocalServer(
     }
 
     if (request.method === "DELETE") {
+      if (pathname.startsWith("/label-rules/")) {
+        const deleteLabelRule = runtime?.deleteLabelRule;
+        if (!deleteLabelRule) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        let key: string;
+        try {
+          key = decodeURIComponent(pathname.slice("/label-rules/".length));
+        } catch {
+          sendError(response, 400, "invalid_rule_key", origin);
+          return;
+        }
+        await respondWithApi(response, origin, () =>
+          deleteLabelRule(key, account.login),
+        );
+        return;
+      }
       // 删除本机备份：DELETE /backup/<name>。
       if (pathname.startsWith("/backup/")) {
         const raw = pathname.slice("/backup/".length);
@@ -1294,6 +1387,23 @@ export function createLocalServer(
       return;
     }
 
+    if (pathname === "/repositories/issues") {
+      const listRepoSubjects = runtime?.listRepoSubjects;
+      if (!listRepoSubjects) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      const limit = Number(url.searchParams.get("limit") ?? 20);
+      await respondWithApi(response, origin, () =>
+        listRepoSubjects(
+          url.searchParams.get("fullName") ?? "",
+          url.searchParams.get("type") === "pr" ? "pr" : "issue",
+          Number.isFinite(limit) ? limit : 20,
+        ),
+      );
+      return;
+    }
+
     if (pathname === "/repositories") {
       const listRepositories = runtime?.listRepositories;
       if (!listRepositories) {
@@ -1301,6 +1411,16 @@ export function createLocalServer(
         return;
       }
       await respondWithApi(response, origin, () => listRepositories());
+      return;
+    }
+
+    if (pathname === "/label-rules") {
+      const listLabelRules = runtime?.listLabelRules;
+      if (!listLabelRules) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      await respondWithApi(response, origin, () => listLabelRules());
       return;
     }
 

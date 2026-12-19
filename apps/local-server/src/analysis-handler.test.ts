@@ -15,6 +15,7 @@ import {
 import { sqliteMigrations } from "./migrations.generated.js";
 import { createLocalAnalysisHandler } from "./analysis-handler.js";
 import { findSubjectResult } from "./local-store.js";
+import { saveLabelRule } from "./labels-api.js";
 import { ISSUE_POLICY_VERSION } from "./analysis-contract.js";
 
 const MODEL_URL = "https://model.test/v1/chat/completions";
@@ -120,6 +121,9 @@ describe("createLocalAnalysisHandler", () => {
           updated_at: "2026-01-02T00:00:00.000Z",
         });
       }
+      if (url.endsWith("/repos/octo/demo/issues/3/labels") && method === "POST") {
+        return jsonResponse([]);
+      }
       return jsonResponse({ message: "not found" }, 404);
     };
   }
@@ -191,6 +195,55 @@ describe("createLocalAnalysisHandler", () => {
           call.url.endsWith("/issues/3/comments") && call.method === "POST",
       ),
     ).toHaveLength(1);
+  });
+
+  it("按标签配置给 Issue 打标签：规则匹配加模型建议，去重", async () => {
+    await saveLabelRule(client.db, { key: "severity:S2", label: "major" });
+    await saveLabelRule(client.db, { key: "category:bug", label: "bug" });
+    await saveLabelRule(client.db, { key: "priority:P2", label: "off", enabled: false });
+    const handler = createLocalAnalysisHandler({
+      db: client.db,
+      store,
+      env: {
+        GITHUB_PAT: "pat",
+        LOCAL_LLM_BASE_URL: "https://model.test/v1",
+        LOCAL_LLM_MODEL: "test-model",
+      },
+      fetchImpl: stubFetch(),
+    });
+    const task = await enqueueAndClaim("issue:labels");
+    await expect(handler(task, new AbortController().signal)).resolves.toEqual({
+      outcome: "completed",
+    });
+    const posted = calls.filter(
+      (call) => call.method === "POST" && call.url.endsWith("/issues/3/labels"),
+    );
+    expect(posted).toHaveLength(1);
+    expect(JSON.parse(posted[0]?.body ?? "{}")).toEqual({ labels: ["bug", "major"] });
+  });
+
+  it("打标签失败不影响分析任务完成", async () => {
+    const base = stubFetch();
+    const handler = createLocalAnalysisHandler({
+      db: client.db,
+      store,
+      env: {
+        GITHUB_PAT: "pat",
+        LOCAL_LLM_BASE_URL: "https://model.test/v1",
+        LOCAL_LLM_MODEL: "test-model",
+      },
+      fetchImpl: async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/issues/3/labels")) return jsonResponse({ message: "forbidden" }, 403);
+        return base(input, init);
+      },
+    });
+    await saveLabelRule(client.db, { key: "category:bug", label: "bug" });
+    const task = await enqueueAndClaim("issue:labels-fail");
+    await expect(handler(task, new AbortController().signal)).resolves.toEqual({
+      outcome: "completed",
+    });
+    expect((await findSubjectResult(client.db, task.id))?.published).toBe(true);
   });
 
   it("fails as configuration_missing instead of faking success", async () => {
