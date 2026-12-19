@@ -83,7 +83,7 @@ describe("StartupUpdateGate", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "立即更新" }));
     });
-    expect(install).toHaveBeenCalledWith("1.4.0");
+    expect(install).toHaveBeenCalledWith("1.4.0", expect.any(Function));
     expect(screen.getByText(/已打开系统安装界面/)).toBeInTheDocument();
 
     await act(async () => {
