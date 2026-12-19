@@ -13,7 +13,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { getLocalApiBase, isAndroidApp, isTauri } from "../lib/api-base";
 import { Button } from "../ui/button";
 import { NoticeBanner } from "../ui/notice-banner";
-import { checkManifestUpdate, installManifestUpdate, type AppManifest } from "../lib/api/app-update";
+import {
+  checkManifestUpdate,
+  installManifestUpdate,
+  type AppManifest,
+  type DownloadProgress,
+} from "../lib/api/app-update";
+import { Progress } from "../ui/progress";
+import { formatProgress } from "../lib/download-progress";
 
 declare const __APP_VERSION__: string;
 
@@ -65,6 +72,7 @@ export function StartupUpdateGate(props: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>(enabled ? "checking" : "done");
   const [latest, setLatest] = useState<AppManifest | null>(null);
   const [error, setError] = useState("");
+  const [progress, setProgress] = useState<DownloadProgress | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -104,7 +112,7 @@ export function StartupUpdateGate(props: { children: ReactNode }) {
     setError("");
     setPhase("installing");
     try {
-      await installManifestUpdate(latest.version);
+      await installManifestUpdate(latest.version, setProgress);
       setPhase("opened");
     } catch (err) {
       setError(err instanceof Error ? err.message : "更新失败");
@@ -156,7 +164,13 @@ export function StartupUpdateGate(props: { children: ReactNode }) {
             </>
           ) : null}
           {phase === "installing" ? (
-            <p className="text-[13px] text-muted">正在下载安装包并校验 SHA-256，请保持网络畅通…</p>
+            <div className="flex flex-col gap-2">
+              <Progress
+                label="安装包下载进度"
+                value={progress?.active && progress.total ? progress.received / progress.total : null}
+              />
+              <p className="text-[13px] text-muted">{formatProgress(progress)}，请保持网络畅通</p>
+            </div>
           ) : null}
           {phase === "opened" ? (
             <>

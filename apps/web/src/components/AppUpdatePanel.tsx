@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { fetchMe } from "../lib/api";
-import { checkAppUpdate, downloadAndInstall, type AppUpdateCheck } from "../lib/api/app-update";
+import {
+  checkAppUpdate,
+  downloadAndInstall,
+  type AppUpdateCheck,
+  type DownloadProgress,
+} from "../lib/api/app-update";
+import { Progress } from "../ui/progress";
+import { formatProgress } from "../lib/download-progress";
 import { useToast } from "./Toast";
 import { RefreshCw } from "lucide-react";
 import { Button } from "../ui/button";
@@ -17,6 +24,7 @@ export function AppUpdatePanel() {
   const [prerelease, setPrerelease] = useState(() => __APP_VERSION__.includes("-"));
   const [busy, setBusy] = useState<"check" | "install" | null>(null);
   const [error, setError] = useState("");
+  const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
@@ -42,13 +50,15 @@ export function AppUpdatePanel() {
     if (!latest) return;
     setBusy("install");
     setError("");
+    setProgress(null);
     try {
-      await downloadAndInstall(latest.version, prerelease);
+      await downloadAndInstall(latest.version, prerelease, setProgress);
       toast.info("已打开系统安装界面，请确认安装");
     } catch (err) {
       setError(err instanceof Error ? err.message : "更新失败");
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
 
@@ -83,6 +93,15 @@ export function AppUpdatePanel() {
         ) : null}
         {result?.updateAvailable && !isAdmin ? (
           <p className="text-[13px] text-muted">安装新版需要管理员权限。</p>
+        ) : null}
+        {busy === "install" ? (
+          <div className="flex flex-col gap-1.5">
+            <Progress
+              label="安装包下载进度"
+              value={progress?.active && progress.total ? progress.received / progress.total : null}
+            />
+            <p className="text-xs text-faint">{formatProgress(progress)}</p>
+          </div>
         ) : null}
         {error ? <NoticeBanner tone="err">{error}</NoticeBanner> : null}
         <label className="flex items-center gap-2 text-[13px] text-text">

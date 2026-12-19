@@ -9,6 +9,7 @@ import {
   compareVersions,
   downloadAppUpdate,
   downloadManifestUpdate,
+  getDownloadProgress,
   parseAppManifest,
   type FetchLike,
 } from "./app-update.js";
@@ -103,6 +104,7 @@ describe("downloadAppUpdate", () => {
     expect(readFileSync(result.file)).toEqual(APK);
     expect(result.sha256).toBe(SHA);
     expect(readdirSync(join(dir, "updates"))).toEqual(["AperturePrism-1.4.0.apk"]);
+    expect(getDownloadProgress()).toMatchObject({ active: false, received: APK.length });
   });
   it("rejects a corrupt download and leaves nothing behind", async () => {
     const dir = tmp();

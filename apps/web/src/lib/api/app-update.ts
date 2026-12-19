@@ -64,16 +64,53 @@ export async function checkAppUpdate(
   return (await request(`/app-update/check?${params.toString()}`)) as AppUpdateCheck;
 }
 
+export type DownloadProgress = { active: boolean; received: number; total: number | null };
+
+/**
+ * 请求进行期间每隔一会儿读一次下载进度，交给 `onProgress` 显示进度条。
+ * 读不到进度不影响下载本身，直接忽略。
+ */
+async function withDownloadProgress<T>(
+  run: () => Promise<T>,
+  onProgress: ((progress: DownloadProgress) => void) | undefined,
+  progressUrl: string,
+): Promise<T> {
+  if (!onProgress) return run();
+  let stopped = false;
+  const poll = async () => {
+    while (!stopped) {
+      try {
+        onProgress((await request(progressUrl)) as DownloadProgress);
+      } catch {
+        // 进度只是辅助信息
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+  };
+  void poll();
+  try {
+    return await run();
+  } finally {
+    stopped = true;
+  }
+}
+
 /** 下载并唤起系统安装界面；安装由用户在系统界面确认。 */
 export async function downloadAndInstall(
   version: string,
   includePrerelease: boolean,
+  onProgress?: (progress: DownloadProgress) => void,
 ): Promise<void> {
-  const { file } = (await request("/app-update/download", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ version, prerelease: includePrerelease }),
-  })) as { file: string };
+  const { file } = await withDownloadProgress(
+    async () =>
+      (await request("/app-update/download", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version, prerelease: includePrerelease }),
+      })) as { file: string },
+    onProgress,
+    "/app-update/progress",
+  );
   try {
     await invokeNative("android_install_apk", { file });
   } catch (err) {
@@ -124,12 +161,20 @@ export async function checkManifestUpdate(current: string): Promise<ManifestUpda
 }
 
 /** 下载清单里的安装包（后端校验 sha256）并唤起系统安装界面。 */
-export async function installManifestUpdate(version: string): Promise<void> {
-  const { file } = (await request(localUrl("/app-update/manifest/download"), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ version }),
-  })) as { file: string };
+export async function installManifestUpdate(
+  version: string,
+  onProgress?: (progress: DownloadProgress) => void,
+): Promise<void> {
+  const { file } = await withDownloadProgress(
+    async () =>
+      (await request(localUrl("/app-update/manifest/download"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version }),
+      })) as { file: string },
+    onProgress,
+    localUrl("/app-update/progress"),
+  );
   try {
     await invokeNative("android_install_apk", { file });
   } catch (err) {

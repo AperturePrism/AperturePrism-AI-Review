@@ -69,6 +69,8 @@ import {
   checkManifestUpdate,
   downloadAppUpdate,
   downloadManifestUpdate,
+  getDownloadProgress,
+  type DownloadProgress,
   DEFAULT_MANIFEST_URL,
   type AppUpdateCheck,
   type ManifestUpdateCheck,
@@ -202,6 +204,7 @@ export interface LocalRuntime {
   downloadManifestUpdate(
     version: string,
   ): Promise<{ file: string; size: number; sha256: string; version: string }>;
+  appUpdateProgress(): DownloadProgress;
   start(): void;
   close(): Promise<void>;
   status(): RuntimeStatus;
@@ -723,6 +726,9 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     checkManifestUpdate(current) {
       return checkManifestUpdate(appFetch, updateManifestUrl, current);
+    },
+    appUpdateProgress() {
+      return getDownloadProgress();
     },
     downloadManifestUpdate(version) {
       return downloadManifestUpdate(appFetch, options.dataDir, version, updateManifestUrl);

@@ -118,6 +118,7 @@ export interface LocalServerRuntime {
     version: string,
     includePrerelease: boolean,
   ) => Promise<unknown>;
+  appUpdateProgress?: () => unknown;
   checkManifestUpdate?: (current: string) => Promise<unknown>;
   downloadManifestUpdate?: (version: string) => Promise<unknown>;
   status(): RuntimeStatus;
@@ -1561,6 +1562,16 @@ export function createLocalServer(
           url.searchParams.get("prerelease") === "true",
         ),
       );
+      return;
+    }
+
+    if (pathname === "/app-update/progress") {
+      const progress = runtime?.appUpdateProgress;
+      if (!progress) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      sendJson(response, 200, progress(), origin);
       return;
     }
 
