@@ -93,7 +93,9 @@ export function AppUpdatePanel() {
               ? `发现新版本 ${shownVersion}`
               : latest
                 ? "已是最新版本"
-                : "没有找到可用的安装包"}
+                : prerelease
+                  ? "没有找到可用的安装包"
+                  : "正式版暂未提供安装包，可勾选「同时检查测试版」"}
           </p>
         ) : null}
         {latest?.notes && result?.updateAvailable ? (

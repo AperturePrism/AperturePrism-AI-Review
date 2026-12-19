@@ -92,6 +92,8 @@ fn android_install_apk(app: tauri::AppHandle, file: String) -> Result<(), String
     let apk = apk_install::validate_apk_path(&data_dir, &file)?;
     #[cfg(target_os = "android")]
     {
+        // FileProvider 只暴露 <dataDir>/files；先复制到 files/updates 再安装。
+        let apk = apk_install::stage_for_install(&data_dir, &apk)?;
         local_server::stop(&app);
         let result = apk_install::install(&apk);
         if result.is_err() {
