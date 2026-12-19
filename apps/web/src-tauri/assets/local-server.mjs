@@ -10886,6 +10886,10 @@ async function downloadAppUpdate(fetchImpl, dataDir, version4, includePrerelease
   if (!release?.apk) throw new LocalApiError(404, "release_not_found");
   return downloadVerifiedApk(fetchImpl, dataDir, release.apk, release.version);
 }
+var downloadProgress = { active: false, received: 0, total: null };
+function getDownloadProgress() {
+  return { ...downloadProgress };
+}
 async function downloadVerifiedApk(fetchImpl, dataDir, apk, version4) {
   const dir = join3(dataDir, UPDATES_DIR);
   mkdirSync(dir, { recursive: true, mode: 448 });
@@ -10906,18 +10910,27 @@ async function downloadVerifiedApk(fetchImpl, dataDir, apk, version4) {
   if (!response.ok || !response.body) throw new LocalApiError(502, "download_failed");
   const hash2 = createHash("sha256");
   let received = 0;
+  const headerLength = Number(response.headers.get("content-length"));
+  downloadProgress = {
+    active: true,
+    received: 0,
+    total: apk.size ?? (Number.isFinite(headerLength) && headerLength > 0 ? headerLength : null)
+  };
   try {
     const source = Readable.fromWeb(response.body);
     source.on("data", (chunk) => {
       received += chunk.length;
+      downloadProgress.received = received;
       hash2.update(chunk);
       if (received > maxBytes) source.destroy(new Error("too_large"));
     });
     await pipeline(source, createWriteStream(partial2, { mode: 384 }));
   } catch {
+    downloadProgress.active = false;
     rmSync(partial2, { force: true });
     throw new LocalApiError(502, "download_failed");
   }
+  downloadProgress.active = false;
   const sha256 = hash2.digest("hex");
   if (apk.size !== null && received !== apk.size || apk.sha256 !== sha256) {
     rmSync(partial2, { force: true });
@@ -42644,6 +42657,9 @@ function createLocalRuntime(options) {
     checkManifestUpdate(current) {
       return checkManifestUpdate(appFetch, updateManifestUrl, current);
     },
+    appUpdateProgress() {
+      return getDownloadProgress();
+    },
     downloadManifestUpdate(version4) {
       return downloadManifestUpdate(appFetch, options.dataDir, version4, updateManifestUrl);
     },
@@ -43992,6 +44008,15 @@ function createLocalServer(options, runtime) {
           url2.searchParams.get("prerelease") === "true"
         )
       );
+      return;
+    }
+    if (pathname === "/app-update/progress") {
+      const progress = runtime?.appUpdateProgress;
+      if (!progress) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      sendJson(response, 200, progress(), origin);
       return;
     }
     if (pathname === "/app-update/manifest") {

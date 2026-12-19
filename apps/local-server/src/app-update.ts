@@ -220,6 +220,20 @@ export async function downloadAppUpdate(
   return downloadVerifiedApk(fetchImpl, dataDir, release.apk, release.version);
 }
 
+export interface DownloadProgress {
+  active: boolean;
+  received: number;
+  /** 总字节数；服务端没给时为 null。 */
+  total: number | null;
+}
+
+let downloadProgress: DownloadProgress = { active: false, received: 0, total: null };
+
+/** 当前安装包下载进度，界面轮询它显示进度条。 */
+export function getDownloadProgress(): DownloadProgress {
+  return { ...downloadProgress };
+}
+
 /** 下载到 updates/ 并校验大小与 SHA-256；校验不通过就丢弃，不留半成品。 */
 async function downloadVerifiedApk(
   fetchImpl: FetchLike,
@@ -250,18 +264,27 @@ async function downloadVerifiedApk(
 
   const hash = createHash("sha256");
   let received = 0;
+  const headerLength = Number(response.headers.get("content-length"));
+  downloadProgress = {
+    active: true,
+    received: 0,
+    total: apk.size ?? (Number.isFinite(headerLength) && headerLength > 0 ? headerLength : null),
+  };
   try {
     const source = Readable.fromWeb(response.body as import("node:stream/web").ReadableStream<Uint8Array>);
     source.on("data", (chunk: Buffer) => {
       received += chunk.length;
+      downloadProgress.received = received;
       hash.update(chunk);
       if (received > maxBytes) source.destroy(new Error("too_large"));
     });
     await pipeline(source, createWriteStream(partial, { mode: 0o600 }));
   } catch {
+    downloadProgress.active = false;
     rmSync(partial, { force: true });
     throw new LocalApiError(502, "download_failed");
   }
+  downloadProgress.active = false;
   const sha256 = hash.digest("hex");
   // 大小与摘要都要对得上，才允许交给安装器。
   if ((apk.size !== null && received !== apk.size) || apk.sha256 !== sha256) {
