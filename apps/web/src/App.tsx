@@ -214,6 +214,8 @@ function AuthedConsole(props: { onLogout: () => void }) {
   const sse = useEventStream(eventsUrl(), localMode);
   const { theme, toggle } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // APP 内侧栏始终是可开合的抽屉（不常驻），网页在宽屏下才常驻。
+  const pinnedSidebar = !isTauri();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
 
@@ -233,11 +235,20 @@ function AuthedConsole(props: { onLogout: () => void }) {
   // 避免抽屉停留在上次滚动位置造成“上滑/错位”的观感。
   useEffect(() => {
     if (!drawerOpen) return;
-    const prevOverflow = document.body.style.overflow;
+    const root = document.documentElement;
+    const prevBody = document.body.style.overflow;
+    const prevRoot = root.style.overflow;
     document.body.style.overflow = "hidden";
+    root.style.overflow = "hidden";
     navRef.current?.scrollTo({ top: 0 });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = prevBody;
+      root.style.overflow = prevRoot;
+      window.removeEventListener("keydown", onKey);
     };
   }, [drawerOpen]);
 
@@ -277,7 +288,8 @@ function AuthedConsole(props: { onLogout: () => void }) {
     <div className="min-h-dvh bg-bg font-sans text-text antialiased">
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 w-60 max-w-[85vw] flex-col border-r border-line bg-surface pt-safe pb-safe pl-safe shadow-[var(--rd-elev)] lg:flex lg:shadow-none",
+          "fixed inset-y-0 left-0 z-40 w-60 max-w-[85vw] flex-col border-r border-line bg-surface pt-safe pb-safe pl-safe shadow-[var(--rd-elev)]",
+          pinnedSidebar && "lg:flex lg:shadow-none",
           drawerOpen ? "flex" : "hidden",
         )}
         aria-label="侧边栏"
@@ -303,7 +315,10 @@ function AuthedConsole(props: { onLogout: () => void }) {
           {/* 移动端导航全部收进抽屉：给一个显式关闭按钮，不强制只能点遮罩退出。 */}
           <button
             type="button"
-            className="ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text lg:hidden"
+            className={cn(
+              "ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text",
+              pinnedSidebar && "lg:hidden",
+            )}
             onClick={closeDrawer}
             aria-label="关闭菜单"
           >
@@ -415,20 +430,23 @@ function AuthedConsole(props: { onLogout: () => void }) {
 
       {drawerOpen ? (
         <div
-          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+          className={cn("fixed inset-0 z-30 bg-black/50", pinnedSidebar && "lg:hidden")}
           onClick={closeDrawer}
           aria-hidden="true"
         />
       ) : null}
 
-      <div className="flex min-h-dvh flex-col lg:pl-60">
+      <div className={cn("flex min-h-dvh flex-col", pinnedSidebar && "lg:pl-60")}>
         <header className="sticky top-0 z-20 border-b border-line bg-bg/80 pt-app-safe backdrop-blur-md">
           <div className="flex h-13 items-center gap-3 pr-[calc(1rem_+_var(--safe-right))] pl-[calc(1rem_+_var(--safe-left))] sm:pr-[calc(1.5rem_+_var(--safe-right))] sm:pl-[calc(1.5rem_+_var(--safe-left))]">
           <button
             type="button"
-            className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text lg:hidden"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="打开菜单"
+            className={cn(
+              "flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text",
+              pinnedSidebar && "lg:hidden",
+            )}
+            onClick={() => setDrawerOpen((open) => !open)}
+            aria-label={drawerOpen ? "关闭菜单" : "打开菜单"}
             aria-expanded={drawerOpen}
           >
             <Menu className="size-[18px]" aria-hidden="true" />
