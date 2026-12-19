@@ -25,6 +25,9 @@ const REASONS: Record<string, string> = {
   manifest_unreachable: "暂时拿不到版本清单，请稍后再试",
   invalid_manifest_url: "版本清单地址无效",
   release_not_found: "没有找到这个版本的安装包",
+  "updates directory is missing": "安装包目录不存在，请重新下载",
+  "apk file is missing": "下载的安装包已丢失，请重新下载",
+  "apk file is outside the updates directory": "安装包位置异常，请重新下载",
   download_failed: "下载失败，请检查网络后重试",
   download_corrupt: "安装包校验未通过，已丢弃，请重新下载",
   install_permission_required: "请在刚打开的设置页允许本应用安装应用，然后回来再点一次",
@@ -64,53 +67,16 @@ export async function checkAppUpdate(
   return (await request(`/app-update/check?${params.toString()}`)) as AppUpdateCheck;
 }
 
-export type DownloadProgress = { active: boolean; received: number; total: number | null };
-
-/**
- * 请求进行期间每隔一会儿读一次下载进度，交给 `onProgress` 显示进度条。
- * 读不到进度不影响下载本身，直接忽略。
- */
-async function withDownloadProgress<T>(
-  run: () => Promise<T>,
-  onProgress: ((progress: DownloadProgress) => void) | undefined,
-  progressUrl: string,
-): Promise<T> {
-  if (!onProgress) return run();
-  let stopped = false;
-  const poll = async () => {
-    while (!stopped) {
-      try {
-        onProgress((await request(progressUrl)) as DownloadProgress);
-      } catch {
-        // 进度只是辅助信息
-      }
-      await new Promise((resolve) => setTimeout(resolve, 400));
-    }
-  };
-  void poll();
-  try {
-    return await run();
-  } finally {
-    stopped = true;
-  }
-}
-
 /** 下载并唤起系统安装界面；安装由用户在系统界面确认。 */
 export async function downloadAndInstall(
   version: string,
   includePrerelease: boolean,
-  onProgress?: (progress: DownloadProgress) => void,
 ): Promise<void> {
-  const { file } = await withDownloadProgress(
-    async () =>
-      (await request("/app-update/download", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ version, prerelease: includePrerelease }),
-      })) as { file: string },
-    onProgress,
-    "/app-update/progress",
-  );
+  const { file } = (await request("/app-update/download", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ version, prerelease: includePrerelease }),
+  })) as { file: string };
   try {
     await invokeNative("android_install_apk", { file });
   } catch (err) {
@@ -161,20 +127,12 @@ export async function checkManifestUpdate(current: string): Promise<ManifestUpda
 }
 
 /** 下载清单里的安装包（后端校验 sha256）并唤起系统安装界面。 */
-export async function installManifestUpdate(
-  version: string,
-  onProgress?: (progress: DownloadProgress) => void,
-): Promise<void> {
-  const { file } = await withDownloadProgress(
-    async () =>
-      (await request(localUrl("/app-update/manifest/download"), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ version }),
-      })) as { file: string },
-    onProgress,
-    localUrl("/app-update/progress"),
-  );
+export async function installManifestUpdate(version: string): Promise<void> {
+  const { file } = (await request(localUrl("/app-update/manifest/download"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ version }),
+  })) as { file: string };
   try {
     await invokeNative("android_install_apk", { file });
   } catch (err) {

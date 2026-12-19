@@ -2,6 +2,7 @@
 //
 // 只处理 <app_data_dir>/updates 下的 .apk；覆盖安装要求新旧 APK 同一签名，
 // 否则系统安装器会拒绝，APP 不会被破坏。
+use std::fs;
 use std::path::{Path, PathBuf};
 
 /// 校验待安装文件：必须是 updates 目录下的 .apk，且解析符号链接后仍在该目录内。
@@ -21,6 +22,37 @@ pub fn validate_apk_path(data_dir: &Path, file: &str) -> Result<PathBuf, String>
         return Err("apk file is outside the updates directory".to_string());
     }
     Ok(candidate)
+}
+
+/// 把更新包复制到 FileProvider 的可见根目录。
+///
+/// Android 的 FileProvider 配置为 `<files-path path="updates/">`，即只暴露
+/// `<dataDir>/files/updates`；而本地服务把 APK 下载到 `<dataDir>/updates`。
+/// 直接对后者调用 `getUriForFile` 会报「找不到配置根」，安装器也就打不开安装包。
+/// 安装前复制到 files/updates（保留原文件，失败后还能重试），并清理上一次的旧包。
+pub fn stage_for_install(data_dir: &Path, apk: &Path) -> Result<PathBuf, String> {
+    let staging = data_dir.join("files").join("updates");
+    fs::create_dir_all(&staging).map_err(|e| format!("create staging dir failed: {e}"))?;
+    let name = apk
+        .file_name()
+        .ok_or_else(|| "apk file name is missing".to_string())?;
+    let target = staging.join(name);
+    if let Ok(entries) = fs::read_dir(&staging) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let stale_apk = path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("apk"));
+            if path != target && stale_apk {
+                let _ = fs::remove_file(path);
+            }
+        }
+    }
+    fs::copy(apk, &target).map_err(|e| format!("stage apk failed: {e}"))?;
+    target
+        .canonicalize()
+        .map_err(|e| format!("staged apk is missing: {e}"))
 }
 
 /// 拉起系统安装界面。未授予「安装未知应用」时改为打开该权限的设置页，并返回
@@ -185,7 +217,7 @@ fn signature_mismatch(
 
 #[cfg(test)]
 mod tests {
-    use super::validate_apk_path;
+    use super::{stage_for_install, validate_apk_path};
     use std::fs;
 
     fn scratch(name: &str) -> std::path::PathBuf {
@@ -215,6 +247,31 @@ mod tests {
         assert!(validate_apk_path(&dir, wrong_ext.to_str().unwrap()).is_err());
         let traversal = format!("{}/updates/../b.apk", dir.display());
         assert!(validate_apk_path(&dir, &traversal).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stages_apk_under_files_dir_and_removes_old_packages() {
+        let dir = scratch("stage");
+        let apk = dir.join("updates").join("AperturePrism-1.4.0.apk");
+        fs::write(&apk, b"new-apk").unwrap();
+        let staging = dir.join("files").join("updates");
+        fs::create_dir_all(&staging).unwrap();
+        let stale = staging.join("AperturePrism-1.3.0.apk");
+        fs::write(&stale, b"old").unwrap();
+
+        let staged = stage_for_install(&dir, &apk).unwrap();
+        assert_eq!(
+            staged,
+            staging
+                .join("AperturePrism-1.4.0.apk")
+                .canonicalize()
+                .unwrap()
+        );
+        assert_eq!(fs::read(&staged).unwrap(), b"new-apk");
+        assert!(!stale.exists());
+        // 原文件保留，安装失败后还能重试。
+        assert!(apk.exists());
         let _ = fs::remove_dir_all(&dir);
     }
 }
