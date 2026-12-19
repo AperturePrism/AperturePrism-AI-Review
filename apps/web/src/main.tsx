@@ -4,7 +4,11 @@ import { App } from "./App";
 import { ToastProvider } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { initLocalApiBase, initNativePlatform, installApiBaseFetch, isTauri } from "./lib/api-base";
+import { installAppZoomLock } from "./lib/app-zoom-lock";
 import "./ui/styles.css";
+
+// APP 壳内固定页面缩放（默认大小），渲染前就生效，避免出现可缩放的中间态。
+installAppZoomLock();
 
 async function bootstrap(): Promise<void> {
   // APP 版先向 Rust 询问内嵌本地服务地址；失败不阻塞渲染。

@@ -122,6 +122,13 @@ body::before {
   background: color-mix(in oklab, var(--rd-accent) 28%, transparent);
 }
 
+/* APP 壳内锁定页面缩放（见 src/lib/app-zoom-lock.ts）：touch-action 只保留平移，
+   双指/双击缩放被禁用；网页版不会加这个类，仍保留浏览器缩放。 */
+html.app-zoom-locked,
+html.app-zoom-locked body {
+  touch-action: pan-x pan-y;
+}
+
 @layer base {
   /* 原生勾选框/单选框跟随主题，避免系统蓝跳出配色。 */
   input[type="checkbox"],
