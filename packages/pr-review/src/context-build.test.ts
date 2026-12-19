@@ -56,6 +56,7 @@ function makeGithub(): GitHubClient {
     removeIssueLabels: async () => undefined,
     deleteIssueComment: async () => undefined,
     listInstallationRepositories: async () => [],
+    listAccessibleRepositories: async () => [],
     listInstallations: async () => [],
     getPullRequest: async () => ({
       number: 9,
