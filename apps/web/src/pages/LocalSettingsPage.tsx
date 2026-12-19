@@ -1,4 +1,4 @@
-import { GearIcon as PageIcon } from "../components/icons";
+import { SlidersIcon as PageIcon } from "../components/icons";
 import type { ConsolePage } from "../lib/navigation";
 
 /** 本页的位置与入口同处维护；导航由页面目录自动读取。 */
