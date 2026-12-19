@@ -140,7 +140,9 @@ export async function fetchUpdateStatus(
   if (!response.ok) {
     if (response.status === 503)
       throw new Error("暂时无法连接镜像仓库（registry_unreachable）");
-    throw new Error(`update status ${response.status}`);
+    if (response.status === 502 || response.status === 504)
+      throw new Error("服务暂时不可达，可能正在重启，请稍后重试");
+    throw new Error(`检查更新失败（HTTP ${response.status}）`);
   }
   return (await response.json()) as UpdateStatus;
 }
@@ -165,7 +167,11 @@ export async function fetchReleases(
   }
   if (!response.ok) {
     throw new Error(
-      response.status === 503 ? "暂时无法连接镜像仓库，无法获取版本列表" : `releases ${response.status}`,
+      response.status === 503
+        ? "暂时无法连接镜像仓库，无法获取版本列表"
+        : response.status === 502 || response.status === 504
+          ? "服务暂时不可达，可能正在重启，请稍后重试"
+          : `获取版本列表失败（HTTP ${response.status}）`,
     );
   }
   return (await response.json()) as ReleaseList;
@@ -207,7 +213,11 @@ export async function applyUpdate(
   }
   if (response.status === 403) throw new Error("需要管理员权限（403）");
   if (response.status === 409) throw new Error("已有更新任务在运行（409）");
-  if (!response.ok) throw new Error(`update apply ${response.status}`);
+  if (!response.ok) {
+    if (response.status === 502 || response.status === 503 || response.status === 504)
+      throw new Error("服务暂时不可达，可能正在重启，请稍后重试");
+    throw new Error(`更新请求失败（HTTP ${response.status}）`);
+  }
   return response.body;
 }
 
@@ -231,7 +241,11 @@ export async function fetchRollbackPlan(
     throw new Error("unauthorized");
   }
   if (response.status === 403) throw new Error("需要管理员权限（403）");
-  if (!response.ok) throw new Error(`rollback plan ${response.status}`);
+  if (!response.ok) {
+    if (response.status === 502 || response.status === 503 || response.status === 504)
+      throw new Error("服务暂时不可达，可能正在重启，请稍后重试");
+    throw new Error(`回滚检查失败（HTTP ${response.status}）`);
+  }
   return (await response.json()) as RollbackPlanState;
 }
 
@@ -269,6 +283,10 @@ export async function rollbackUpdate(
     }
     throw new Error(`回滚被拒绝：${reason}`);
   }
-  if (!response.ok) throw new Error(`update rollback ${response.status}`);
+  if (!response.ok) {
+    if (response.status === 502 || response.status === 503 || response.status === 504)
+      throw new Error("服务暂时不可达，可能正在重启，请稍后重试");
+    throw new Error(`回滚请求失败（HTTP ${response.status}）`);
+  }
   return response.body;
 }
