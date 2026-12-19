@@ -125,6 +125,10 @@ export interface LocalServerRuntime {
     input: ManualTaskInput,
     actor?: string,
   ) => Promise<ManualTaskResult>;
+  cancelTasks?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
+  rerunTasks?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
+  deleteResults?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
+  triggerScan?: (actor: string) => Promise<unknown>;
   listRepoSubjects?: (
     fullName: string,
     type: "issue" | "pr",
@@ -757,6 +761,10 @@ export function createLocalServer(
         sendError(response, error.status, error.reason, origin, error.detail);
         return;
       }
+      if (error instanceof LocalTaskRequestError) {
+        sendError(response, error.status, error.message, origin);
+        return;
+      }
       throw error;
     }
   }
@@ -841,6 +849,34 @@ export function createLocalServer(
     if (request.method === "POST") {
       if (pathname === "/tasks/manual") {
         await handleManualTask(request, response, origin, account.login);
+        return;
+      }
+      const bodyActions: Record<
+        string,
+        ((body: Record<string, unknown>, actor: string) => Promise<unknown>) | undefined
+      > = {
+        "/tasks/cancel": runtime?.cancelTasks,
+        "/tasks/rerun": runtime?.rerunTasks,
+        "/results/delete": runtime?.deleteResults,
+      };
+      if (pathname in bodyActions) {
+        const action = bodyActions[pathname];
+        if (!action) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        const body = await readBodyOrRespond(request, response, origin);
+        if (!body) return;
+        await respondWithApi(response, origin, () => action(body, account.login));
+        return;
+      }
+      if (pathname === "/scans/run") {
+        const triggerScan = runtime?.triggerScan;
+        if (!triggerScan) {
+          sendError(response, 404, "not_found", origin);
+          return;
+        }
+        await respondWithApi(response, origin, () => triggerScan(account.login));
         return;
       }
       if (pathname === "/app-bundles/rollback") {

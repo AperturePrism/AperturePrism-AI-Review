@@ -268,6 +268,8 @@ function RepoSettings({ repo }: { repo: Repository }) {
 }
 
 export function ReposPage() {
+  // 单机模式没有 GitHub App：不显示授权同步、仓库级设置与自动合并。
+  const localMode = isLocalRuntime();
   const [repos, setRepos] = useState<Repository[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -408,10 +410,12 @@ export function ReposPage() {
         description="GitHub App 授权仓库及其分析任务 / 结果统计"
         actions={
           <>
-            <Button onClick={() => void sync()} disabled={syncBusy}>
-              <ArrowUpDown className="size-3.5" aria-hidden="true" />
-              {syncBusy ? "同步中…" : "同步仓库"}
-            </Button>
+            {localMode ? null : (
+              <Button onClick={() => void sync()} disabled={syncBusy}>
+                <ArrowUpDown className="size-3.5" aria-hidden="true" />
+                {syncBusy ? "同步中…" : "同步仓库"}
+              </Button>
+            )}
             <Button
               onClick={() => {
                 bumpCache();
@@ -426,20 +430,22 @@ export function ReposPage() {
         }
       />
 
-      <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3 text-xs leading-relaxed text-muted">
-        <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" />
-        <p>
-          新仓库需要先授权给 GitHub App：前往「
-          <button
-            type="button"
-            onClick={() => navigate("/github-access")}
-            className="cursor-pointer text-accent underline underline-offset-2 hover:no-underline"
-          >
-            GitHub 接入
-          </button>
-          」页在「安装并授权仓库」里把目标仓库挂到本应用下；授权后回到本页点「同步仓库」即可在这里出现并纳入扫描 / 分析。
-        </p>
-      </div>
+      {localMode ? null : (
+        <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3 text-xs leading-relaxed text-muted">
+          <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" />
+          <p>
+            新仓库需要先授权给 GitHub App：前往「
+            <button
+              type="button"
+              onClick={() => navigate("/github-access")}
+              className="cursor-pointer text-accent underline underline-offset-2 hover:no-underline"
+            >
+              GitHub 接入
+            </button>
+            」页在「安装并授权仓库」里把目标仓库挂到本应用下；授权后回到本页点「同步仓库」即可在这里出现并纳入扫描 / 分析。
+          </p>
+        </div>
+      )}
 
       <Card>
         <CardHeader className="items-start justify-between gap-3">
@@ -569,7 +575,13 @@ export function ReposPage() {
         ) : loading ? (
           <LoadingRows />
         ) : !repos || repos.length === 0 ? (
-          githubConfigured ? (
+          localMode ? (
+            <Empty
+              icon={<FolderGit2 className="size-5" aria-hidden="true" />}
+              title="暂无仓库"
+              hint="在上方手动触发一次分析，或在「扫描」页添加仓库后，仓库会出现在这里"
+            />
+          ) : githubConfigured ? (
             <Empty
               icon={<FolderGit2 className="size-5" aria-hidden="true" />}
               title="暂无可追踪仓库"
@@ -615,17 +627,21 @@ export function ReposPage() {
                   </div>
                 </div>
                 <div className="mt-auto pt-3">
-                  <RepoSettings repo={repo} />
-                  <Button
-                    size="sm"
-                    className="mt-2 w-full justify-start"
-                    type="button"
-                    onClick={() => setAutoMergeRepository(repo.id)}
-                    aria-expanded={autoMergeRepository === repo.id}
-                  >
-                    <ArrowRight className="size-3.5" aria-hidden="true" />
-                    检查通过自动合并
-                  </Button>
+                  {localMode ? null : (
+                    <>
+                      <RepoSettings repo={repo} />
+                      <Button
+                        size="sm"
+                        className="mt-2 w-full justify-start"
+                        type="button"
+                        onClick={() => setAutoMergeRepository(repo.id)}
+                        aria-expanded={autoMergeRepository === repo.id}
+                      >
+                        <ArrowRight className="size-3.5" aria-hidden="true" />
+                        检查通过自动合并
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
             ))}

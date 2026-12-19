@@ -24,6 +24,7 @@ import {
   type WorkerIntervals,
   type WorkerName,
 } from "./config.js";
+import { cancelTasks, rerunTasks, deleteResults } from "./task-actions-api.js";
 import { sqliteMigrations } from "./migrations.generated.js";
 import {
   enqueueManualTask,
@@ -79,7 +80,7 @@ import {
   type BundleContext,
   type BundleInfo,
 } from "./app-bundles.js";
-import { listAuditLogs } from "./audit-api.js";
+import { listAuditLogs, recordAudit } from "./audit-api.js";
 import {
   createBackup,
   deleteBackup,
@@ -204,6 +205,10 @@ export interface LocalRuntime {
   /** HTTP 接口使用的任务读写能力。 */
   database(): RuntimeHandlerDeps;
   enqueueManualTask(input: ManualTaskInput, actor?: string): Promise<ManualTaskResult>;
+  cancelTasks(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  rerunTasks(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  deleteResults(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  triggerScan(actor?: string): Promise<unknown>;
   listRepoSubjects(fullName: string, type: "issue" | "pr", limit: number): Promise<{ items: { number: number; title: string }[] }>;
   listTasks(
     query: TaskListQuery,
@@ -723,6 +728,21 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     enqueueManualTask(input, actor) {
       return enqueueManualTask(apiOptions, input, actor);
+    },
+    cancelTasks(body, actor = "local") {
+      return cancelTasks(client.db, body, actor);
+    },
+    rerunTasks(body, actor = "local") {
+      return rerunTasks(client.db, body, actor);
+    },
+    deleteResults(body, actor = "local") {
+      return deleteResults(client.db, body, actor);
+    },
+    async triggerScan(actor = "local") {
+      // 立即跑一轮扫描；不等待结果，进度在「扫描」页的运行记录里看。
+      void runWorkerOnce("scan");
+      await recordAudit(client.db, { actor, action: "scan.run" });
+      return { status: "ok" };
     },
     listRepoSubjects(fullName, type, limit) {
       return listRepoSubjects(apiOptions, fullName, type, limit);
