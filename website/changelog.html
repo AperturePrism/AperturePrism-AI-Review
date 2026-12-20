@@ -70,7 +70,7 @@
       <div class="chlog__meta mono">
         <span>当前最新 <strong>v1.3.1</strong></span>
         <i></i>
-        <span>共 152 个版本</span>
+        <span>共 153 个版本</span>
         <i></i>
         <span>起始 2026-08-19 21:29</span>
       </div>
@@ -91,6 +91,14 @@
             <span class="ver__count mono">17 项</span>
           </summary>
           <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>## App v1.3.1</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>AperturePrism **APP 版（macOS / Windows / Android）正式版**，基于 main `565b17a`（2026-12-20），版本号 `1.3.1`。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版更新</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **修复侧栏最后一项被系统导航栏压住**（#224）：侧栏底部内边距按 Android 安全区计算，侧栏底部的「关于」等最后一项可以正常点击</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **模型 400 错误带出上游原因并停止无效重试**（#221）：报错中附带脱敏、截断后的上游错误原因；遇到新模型拒绝旧参数时自动降级请求（`max_tokens` → `max_completion_tokens` / 去掉不支持的参数），最多尝试 3 次；`invalid_input` 类错误不再重复重试</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **本地模式支持审核规则**（#223）：本地设置可管理全局审核规则与各仓库的规则文件（每个仓库最多 10 个 `.md`，每个文件最多 8000 字符），仅管理员可修改并记录审计日志；本地导航移除与其他页面重复的「用户管理」入口，改为「审核规则」</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 包含 `1.3.1-beta.3` 的全部内容：</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 应用更新下载显示进度条（#217）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 修复 Android 在线更新打不开安装包：安装前把 APK 复制到 FileProvider 可见目录，错误提示中文化（#218 重做）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 本地模式手动触发仓库改为下拉选择 + 手动输入（#216）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 正式版暂无安装包时提示可勾选「同时检查测试版」</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 包含 `1.3.1-beta.2` 的全部内容：移动端抽屉导航与原生安全区适配（`window_insets`）、在线更新重启期间不再弹出浏览器原始网络错误等</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>下载</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **macOS（aarch64）**：`AperturePrism_1.3.1_aarch64.dmg` / `AperturePrism_aarch64.app.tar.gz`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Windows（x64）**：`AperturePrism_1.3.1_x64-setup.exe` / `AperturePrism_1.3.1_x64_en-US.msi`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android**：`app-arm64-debug.apk`（推荐）/ `app-arm-debug.apk` / `app-x86_64-debug.apk` / `app-x86-debug.apk`，应用内更新清单 `latest.json`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; Android 安装包为固定 debug 签名构建；已装 `1.3.1-beta.2` / `1.3.1-beta.3` 及固定签名之后的版本可直接覆盖安装；更早的旧测试包若提示签名冲突，请先导出本地备份再卸载旧版安装。</span></li></ul>
+        </details>
+        <details class="ver" open>
+          <summary>
+            <span class="ver__tag">app-v1.3.2-beta.1</span>
+            <span class="ver__date mono">2026-12-20 17:41</span>
+            <span class="ver__count mono">17 项</span>
+          </summary>
+          <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>## App v1.3.2-beta.1</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>AperturePrism **APP 版（macOS / Windows / Android）** 测试版更新，基于 main `09041c0`（2026-12-20），版本号 `1.3.2-beta.1`。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版修复</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **修复点击「下载并安装」后提示下载失败**：</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 安装包改为 **分段（Range）并发下载**：大文件切成 2MB 分块、最多 6 路同时下载，单条连接被限速也能更快下完</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 自动探测直连 GitHub 与加速线路的实测速度，直连过慢或中断时自动切换到更快的可用线路（下载完成后仍会严格校验文件大小与 SHA-256，内容被篡改会直接丢弃，不会安装）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 下载过程中连接卡住超过 30 秒会自动换线路重试，整体超时放宽，进度条正常显示已下载大小</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 下载失败时的提示改为「下载失败：网络较慢或连接中断，请切换网络后重试」</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **修复启动自更新清单解析**：此前清单地址依赖仓库 Latest 发行版，Docker 正式版占用 Latest 后 `latest.json` 会 404；现改为从 Release 列表里定位最新正式 APP 发行版附带的 `latest.json`，同样支持线路回退</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 包含 `1.3.1` 的全部内容：侧栏底部安全区修复（#224）、模型 400 错误带出上游原因并自动降级重试（#221）、本地模式审核规则与移除重复的本地用户管理入口（#223），以及 `1.3.1-beta.3` 的更新进度条、Android 安装包 staging 修复、抽屉导航与安全区适配等</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>安装说明</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; 旧版本的下载逻辑本身就在旧安装包里，所以**这次需要手动安装一次**：从本页下载 `app-arm64-debug.apk` 覆盖安装即可（设置与本地数据都会保留）。安装后在「本地设置 → 应用更新」再次检查更新，即可使用新的下载链路。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>下载</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android**：`app-arm64-debug.apk`（推荐）/ `app-arm-debug.apk` / `app-x86_64-debug.apk` / `app-x86-debug.apk`，应用内更新清单 `latest.json`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **macOS（aarch64）**：`AperturePrism_1.3.2-beta.1_aarch64.dmg` / `AperturePrism_aarch64.app.tar.gz`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Windows（x64）**：`AperturePrism_1.3.2-1_x64-setup.exe` / `AperturePrism_1.3.2-1_x64_en-US.msi`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; Android 安装包为固定 debug 签名构建；已装 `1.3.1` 正式版 / `1.3.1-beta.3` 及固定签名之后的版本可直接覆盖安装；更早的旧测试包若提示签名冲突，请先导出本地备份再卸载旧版安装。</span></li></ul>
         </details>
         <details class="ver" open>
           <summary>
@@ -164,7 +172,7 @@
           </summary>
           <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>基于 main 最新提交 a63c646 重建（2026-12-11），包含 #187、#188、#189、#190。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>macOS（aarch64）：AperturePrism_1.3.0-beta.12_aarch64.dmg / AperturePrism_aarch64.app.tar.gz</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>Windows（x64）：AperturePrism_1.3.0-12_x64-setup.exe / AperturePrism_1.3.0-12_x64_en-US.msi</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>Android：app-arm-debug.apk / app-arm64-debug.apk / app-x86-debug.apk / app-x86_64-debug.apk（debug 签名，适合内测）</span></li></ul>
         </details>
-        <details class="ver" open>
+        <details class="ver">
           <summary>
             <span class="ver__tag">v1.3.0-beta.11</span>
             <span class="ver__date mono">2026-12-06 08:20</span>
