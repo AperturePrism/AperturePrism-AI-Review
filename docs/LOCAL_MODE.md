@@ -82,9 +82,21 @@ APP 首次启动会先尝试拉起内嵌服务；内嵌 Node 首次启动失败�
 | GET | `/scans/runs` | 最近扫描记录 |
 | GET | `/logs` | 最近任务事件 / 失败诊断 |
 | GET/PUT | `/settings` | 分析设置（Issue / PR / 检查通过自动合并 / 自动修复开关 `auto_fix_enabled`）读写 |
+| GET/PUT | `/repo-rules/global` | 读取和保存全局审核规则，保存时校验内容指纹，版本冲突返回 409 |
+| POST | `/repo-rules/global/from-url` | 从公开链接预览全局规则，确认保存后才生效 |
+| GET | `/repo-rules`、`/repo-rules/:id` | 查看各仓库的规则开关和本机文件列表 |
+| GET/PUT/DELETE | `/repo-rules/:id/file` | 读取、保存或删除本机规则文件 |
+| POST | `/repo-rules/:id/from-url` | 从公开链接导入本机仓库规则文件 |
+| PUT | `/repositories/:id/settings` | 设置 `repo_rules_enabled`，传入 `null` 恢复全局默认 |
 | GET/POST | `/api/automation` | 审查自动化：规则、运行、审批、报告、事件派发（动作与前端调用与服务器模式一致） |
 | GET/POST | `/api/workbench` | 审查工作台：摘要、策略、基线、发现、报告、门禁 |
 | GET/PUT | `/bot/config`、`/bot/status`、`/bot/enable` | 机器人接入配置、连接状态与启停（APP 内直连 OneBot 11 / Satori / Milky / QQ 官方） |
+
+## 审核规则
+
+本机所有者或管理员可从「数据与运维 → 审核规则」或「分析设置」顶部的「前往『审核规则』」进入同一页面。全局规则及各仓库的 Markdown 文件保存在本机 SQLite 中，不读写 GitHub 仓库的规则目录。每个仓库最多保存 10 个文件，每个文件最多 8000 字符。
+
+新任务会将生效的规则随 Issue 分析、PR 审查和专家团队请求发送给所选模型。仓库开关优先于全局默认，关闭后仍使用全局规则。链接导入保存的是当时的文本，后续分析不会重新抓取链接。
 
 ## 账号与角色
 
