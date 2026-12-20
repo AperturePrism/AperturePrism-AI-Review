@@ -57,6 +57,7 @@ describe("task retry plans", () => {
     "permission_denied",
     "invalid_input",
     "model_not_found",
+    "model_invalid_input",
     "context_overflow",
     "canceled",
   ])("does not automatically retry %s", (category) => {

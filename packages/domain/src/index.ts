@@ -188,6 +188,7 @@ export const modelErrorCategories = [
   "authentication_failed",
   "model_not_found",
   "context_overflow",
+  "invalid_input",
   "invalid_output",
   "canceled",
   "unknown",
@@ -203,6 +204,7 @@ export const nonRetryableModelErrorCategories: readonly ModelErrorCategory[] = [
   "authentication_failed",
   "model_not_found",
   "context_overflow",
+  "invalid_input",
   "canceled",
 ];
 

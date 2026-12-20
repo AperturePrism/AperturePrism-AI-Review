@@ -136,11 +136,49 @@ function retryAfterMs(headers: Headers): number | undefined {
 }
 
 /**
+ * 从常见的 OpenAI 兼容错误体里提取「错误码 + 人话」。
+ *
+ * 只读取 error.message / error.code / error.type 这些标准字段，不回显原始
+ * 请求或响应正文，避免把 prompt 内容带进任务错误详情。
+ */
+function providerErrorSummary(body: string): string | undefined {
+  const trimmed = body.trim();
+  if (trimmed.length === 0) return undefined;
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (parsed === null || typeof parsed !== "object") return undefined;
+    const root = parsed as Record<string, unknown>;
+    const nested =
+      root.error !== null && typeof root.error === "object"
+        ? (root.error as Record<string, unknown>)
+        : root;
+    const message =
+      typeof nested.message === "string"
+        ? nested.message
+        : typeof root.error === "string"
+          ? root.error
+          : undefined;
+    const code =
+      typeof nested.code === "string"
+        ? nested.code
+        : typeof nested.type === "string"
+          ? nested.type
+          : undefined;
+    if (!message && !code) return undefined;
+    return [code, message].filter(Boolean).join(": ");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Context-overflow arrives as a 400 that only the body distinguishes, so the
  * message is inspected without ever echoing prompt content back to callers.
+ * 401/403/404 之外的 400 也在这里尽量归类，避免全部落到 unknown 后盲目重试。
  */
 function categorizeBadRequest(body: string): ModelErrorCategory {
-  const normalized = body.toLowerCase();
+  const summary = providerErrorSummary(body);
+  const normalized = (summary ?? body).toLowerCase();
   if (
     normalized.includes("context length") ||
     normalized.includes("context_length") ||
@@ -149,9 +187,105 @@ function categorizeBadRequest(body: string): ModelErrorCategory {
   ) {
     return "context_overflow";
   }
-  if (normalized.includes("model") && normalized.includes("not found"))
+  if (
+    normalized.includes("invalid_api_key") ||
+    normalized.includes("incorrect api key") ||
+    normalized.includes("invalid token") ||
+    normalized.includes("unauthorized") ||
+    normalized.includes("api key")
+  ) {
+    return "authentication_failed";
+  }
+  if (
+    normalized.includes("model_not_found") ||
+    (normalized.includes("model") &&
+      (normalized.includes("not found") ||
+        normalized.includes("does not exist") ||
+        normalized.includes("no such model") ||
+        normalized.includes("decommissioned") ||
+        normalized.includes("deprecated")))
+  ) {
     return "model_not_found";
+  }
+  if (
+    normalized.includes("rate limit") ||
+    normalized.includes("too many requests")
+  ) {
+    return "rate_limited";
+  }
+  if (
+    normalized.includes("invalid_request") ||
+    normalized.includes("invalid_parameter") ||
+    normalized.includes("unsupported_parameter") ||
+    normalized.includes("unsupported parameter") ||
+    normalized.includes("invalid value") ||
+    normalized.includes("unsupported value") ||
+    normalized.includes("not supported")
+  ) {
+    return "invalid_input";
+  }
   return "unknown";
+}
+
+type WireCompat = {
+  tokenParam: "max_tokens" | "max_completion_tokens" | "none";
+  temperature: boolean;
+  streamOptions: boolean;
+};
+
+const DEFAULT_WIRE_COMPAT: WireCompat = {
+  tokenParam: "max_tokens",
+  temperature: true,
+  streamOptions: true,
+};
+
+/**
+ * 部分新模型（o1/o3/gpt-5 等）会以 400 拒绝旧参数：max_tokens 要改成
+ * max_completion_tokens，temperature 只接受默认值，stream_options 也可能
+ * 不被识别。这里只在错误明确点名某个已发送参数时放宽一次，避免把真正的
+ * 配置错误（模型不存在、内容过滤）也当成参数兼容问题。
+ */
+function relaxBadRequest(
+  body: string,
+  current: WireCompat,
+): WireCompat | undefined {
+  const text = (providerErrorSummary(body) ?? body).toLowerCase();
+  const mentionsUnsupported = (name: string) => {
+    if (!text.includes(name)) return false;
+    return (
+      text.includes("unsupported") ||
+      text.includes("not supported") ||
+      text.includes("unknown") ||
+      text.includes("unrecognized") ||
+      text.includes("invalid") ||
+      text.includes("only") ||
+      text.includes("default")
+    );
+  };
+  let next = current;
+  let changed = false;
+  if (
+    current.tokenParam === "max_tokens" &&
+    mentionsUnsupported("max_tokens")
+  ) {
+    next = { ...next, tokenParam: "max_completion_tokens" };
+    changed = true;
+  } else if (
+    current.tokenParam === "max_completion_tokens" &&
+    mentionsUnsupported("max_completion_tokens")
+  ) {
+    next = { ...next, tokenParam: "none" };
+    changed = true;
+  }
+  if (current.temperature && mentionsUnsupported("temperature")) {
+    next = { ...next, temperature: false };
+    changed = true;
+  }
+  if (current.streamOptions && mentionsUnsupported("stream_options")) {
+    next = { ...next, streamOptions: false };
+    changed = true;
+  }
+  return changed ? next : undefined;
 }
 
 function integerOrZero(value: unknown): number {
@@ -258,56 +392,68 @@ export function createOpenAICompatibleAdapter(
           "invocation was canceled while resolving credentials",
         );
 
-      let response: Response;
-      try {
-        response = await fetchImpl(endpoint, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            // 本地网关通常不校验密钥；resolveApiKey 返回空串时不发认证头，
-            // 避免发送无意义的 `Authorization: Bearer `。
-            ...(apiKey.length > 0
-              ? { authorization: `Bearer ${apiKey}` }
-              : {}),
-          },
-          body: JSON.stringify({
-            model: candidate.model,
-            ...(options.stream
-              ? { stream: true, stream_options: { include_usage: true } }
-              : {}),
-            messages: request.messages.map(toWireMessage),
-            ...(request.tools === undefined || request.tools.length === 0
-              ? {}
-              : toWireTools(request.tools, request.toolChoice)),
-            ...(request.maxOutputTokens === undefined
-              ? {}
-              : { max_tokens: request.maxOutputTokens }),
-            ...(request.temperature === undefined
-              ? {}
-              : { temperature: request.temperature }),
-            // response_format is deliberately NOT sent. The newapi gateway
-            // times out / 401s / 429s on any request carrying
-            // `response_format: json_object` while the same prompt without it
-            // returns clean JSON reliably. The prompts already mandate a pure
-            // JSON object and the server validates with zod + a bounded
-            // repair, so skipping response_format keeps JSON guarantees
-            // without tripping the gateway.
-          }),
-          signal,
-        });
-      } catch (error) {
-        if (signal.aborted)
-          throw new ModelInvocationError("canceled", "invocation was canceled");
-        throw new ModelInvocationError(
-          "connection_failed",
-          error instanceof Error
-            ? redactDiagnosticText(error.message)
-            : "transport failure",
-        );
-      }
+      let compat = DEFAULT_WIRE_COMPAT;
+      let response: Response | undefined;
+      let errorBody = "";
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          response = await fetchImpl(endpoint, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              // 本地网关通常不校验密钥；resolveApiKey 返回空串时不发认证头，
+              // 避免发送无意义的 `Authorization: Bearer `。
+              ...(apiKey.length > 0
+                ? { authorization: `Bearer ${apiKey}` }
+                : {}),
+            },
+            body: JSON.stringify({
+              model: candidate.model,
+              ...(options.stream
+                ? {
+                    stream: true,
+                    ...(compat.streamOptions
+                      ? { stream_options: { include_usage: true } }
+                      : {}),
+                  }
+                : {}),
+              messages: request.messages.map(toWireMessage),
+              ...(request.tools === undefined || request.tools.length === 0
+                ? {}
+                : toWireTools(request.tools, request.toolChoice)),
+              ...(request.maxOutputTokens === undefined ||
+              compat.tokenParam === "none"
+                ? {}
+                : { [compat.tokenParam]: request.maxOutputTokens }),
+              ...(request.temperature === undefined || !compat.temperature
+                ? {}
+                : { temperature: request.temperature }),
+              // response_format is deliberately NOT sent. The newapi gateway
+              // times out / 401s / 429s on any request carrying
+              // `response_format: json_object` while the same prompt without it
+              // returns clean JSON reliably. The prompts already mandate a pure
+              // JSON object and the server validates with zod + a bounded
+              // repair, so skipping response_format keeps JSON guarantees
+              // without tripping the gateway.
+            }),
+            signal,
+          });
+        } catch (error) {
+          if (signal.aborted)
+            throw new ModelInvocationError(
+              "canceled",
+              "invocation was canceled",
+            );
+          throw new ModelInvocationError(
+            "connection_failed",
+            error instanceof Error
+              ? redactDiagnosticText(error.message)
+              : "transport failure",
+          );
+        }
 
-      if (!response.ok) {
-        const body = await readBoundedBody(
+        if (response.ok) break;
+        errorBody = await readBoundedBody(
           response,
           Math.min(maxResponseBytes, 65_536),
           signal,
@@ -317,23 +463,39 @@ export function createOpenAICompatibleAdapter(
             "canceled",
             "invocation was canceled while reading provider error",
           );
+        // 新模型拒绝旧参数时自动降级一次，避免用户配置正确却一直 400。
+        if (response.status === 400 && attempt < 2) {
+          const relaxed = relaxBadRequest(errorBody, compat);
+          if (relaxed !== undefined) {
+            compat = relaxed;
+            continue;
+          }
+        }
         const category =
           response.status === 400
-            ? categorizeBadRequest(body)
+            ? categorizeBadRequest(errorBody)
             : categorizeStatus(response.status);
         const delay = retryAfterMs(response.headers);
-        // 把网关真实返回（截断、压缩空白）带进错误消息，便于排查 5xx 是网关侧
-        // 还是模型侧问题（deep 分析工具循环曾因字段名错误被网关 5xx 拒收）。
+        // 网关/供应商的错误正文里通常只有错误码和原因，标准字段默认带出，
+        // 否则任务详情只能看到「provider responded with 400」这种无用信息。
+        const summary = providerErrorSummary(errorBody);
         const detail =
-          options.includeErrorDetail && body.trim().length > 0
-            ? ` — ${redactDiagnosticText(body.replace(/\s+/g, " ").trim(), 220)}`
-            : "";
+          summary !== undefined
+            ? ` — ${redactDiagnosticText(summary.replace(/\s+/g, " ").trim(), 220)}`
+            : options.includeErrorDetail && errorBody.trim().length > 0
+              ? ` — ${redactDiagnosticText(errorBody.replace(/\s+/g, " ").trim(), 220)}`
+              : "";
         throw new ModelInvocationError(
           category,
-          `provider responded with ${response.status}${detail}`,
+          `model ${candidate.model}: provider responded with ${response.status}${detail}`,
           ...(delay === undefined ? [] : [delay]),
         );
       }
+      if (response === undefined)
+        throw new ModelInvocationError(
+          "connection_failed",
+          "provider request failed",
+        );
 
       if (
         options.stream ||

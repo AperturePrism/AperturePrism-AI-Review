@@ -180,6 +180,90 @@ describe("OpenAI-compatible adapter error mapping", () => {
     ).toBe("unknown");
   });
 
+  it("surfaces provider 400 details and treats unsupported parameters as invalid input", async () => {
+    const { adapter } = adapterWith(
+      () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message:
+                "Unsupported parameter: 'max_tokens' is not supported with this model.",
+              type: "invalid_request_error",
+              code: "unsupported_parameter",
+            },
+          }),
+          { status: 400 },
+        ),
+    );
+    await expect(
+      adapter.invoke(candidate, request, new AbortController().signal),
+    ).rejects.toMatchObject({
+      category: "invalid_input",
+      message:
+        "model test-model: provider responded with 400 — unsupported_parameter: Unsupported parameter: 'max_tokens' is not supported with this model.",
+    });
+  });
+
+  it("retries with modern parameters when the model rejects max_tokens/temperature", async () => {
+    let call = 0;
+    const { adapter, calls } = adapterWith(() => {
+      call += 1;
+      if (call === 1) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              message:
+                "Unsupported parameter: 'max_tokens' is not supported with this model.",
+              code: "unsupported_parameter",
+            },
+          }),
+          { status: 400 },
+        );
+      }
+      if (call === 2) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              message:
+                "Unsupported value: 'temperature' does not support 0.2. Only the default (1) value is supported.",
+              code: "unsupported_value",
+            },
+          }),
+          { status: 400 },
+        );
+      }
+      return jsonResponse(completion('{"ok":true}'));
+    });
+    const result = await adapter.invoke(
+      candidate,
+      { ...request, maxOutputTokens: 2_048, temperature: 0.2 },
+      new AbortController().signal,
+    );
+
+    expect(result.content).toBe('{"ok":true}');
+    expect(calls).toHaveLength(3);
+    const first = JSON.parse(String(calls[0]?.init.body)) as Record<
+      string,
+      unknown
+    >;
+    const second = JSON.parse(String(calls[1]?.init.body)) as Record<
+      string,
+      unknown
+    >;
+    const third = JSON.parse(String(calls[2]?.init.body)) as Record<
+      string,
+      unknown
+    >;
+    expect(first).toMatchObject({ max_tokens: 2_048, temperature: 0.2 });
+    expect(second).toMatchObject({
+      max_completion_tokens: 2_048,
+      temperature: 0.2,
+    });
+    expect(second).not.toHaveProperty("max_tokens");
+    expect(third).toMatchObject({ max_completion_tokens: 2_048 });
+    expect(third).not.toHaveProperty("temperature");
+  });
+
   it("reports transport failures and cancellation distinctly", async () => {
     const broken = adapterWith(() => {
       throw new Error("ECONNRESET");

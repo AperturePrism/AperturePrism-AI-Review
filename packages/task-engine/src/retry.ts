@@ -30,6 +30,7 @@ export const DEFAULT_TASK_RETRY_POLICY: Readonly<RetryPolicy> = Object.freeze({
     "permission_denied",
     "invalid_input",
     "model_not_found",
+    "model_invalid_input",
     "context_overflow",
     "canceled",
     "stale_revision",
