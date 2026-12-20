@@ -5,6 +5,7 @@
  * 不启动定时器，也不会伪造任何执行结果。
  */
 import { mkdirSync } from "node:fs";
+import { handleReviewRules, type ReviewRulesRequest } from "./review-rules.js";
 import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
@@ -251,6 +252,7 @@ export interface LocalRuntime {
   listLogs(searchParams: URLSearchParams): Promise<unknown>;
   listAuditLogs(searchParams: URLSearchParams): Promise<unknown>;
   listSettings(): Promise<unknown>;
+  reviewRules(request: ReviewRulesRequest): Promise<unknown>;
   saveSetting(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   startGithubLogin(): Promise<unknown>;
   pollGithubLogin(body: Record<string, unknown>): Promise<unknown>;
@@ -839,6 +841,9 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     listSettings() {
       return listSettings(client.db, options.env);
+    },
+    reviewRules(request) {
+      return handleReviewRules(client.db, request);
     },
     saveSetting(body, actor) {
       return writeSetting(client.db, body, actor);

@@ -208,6 +208,9 @@ describe("role enforcement", () => {
   it("limits members to reading and manual tasks", async () => {
     await expect(call("GET", "/auth/me", "member-session")).resolves.toBe(200);
     await expect(call("GET", "/users", "member-session")).resolves.toBe(403);
+    await expect(call("GET", "/repo-rules/global", "member-session")).resolves.toBe(403);
+    await expect(call("GET", "/repo-rules/abc/file?path=a.md", "member-session")).resolves.toBe(403);
+    await expect(call("PUT", "/repo-rules/global", "member-session", {})).resolves.toBe(403);
     await expect(
       call("PUT", "/settings", "member-session", { key: "x", value: "y" }),
     ).resolves.toBe(403);

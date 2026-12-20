@@ -9,6 +9,7 @@ import type {
 } from "@apertureprism/database/sqlite/task-store";
 import type { RuntimeStatus } from "./runtime.js";
 import { LocalApiError } from "./api-error.js";
+import { RULES_BODY_MAX_BYTES, type ReviewRulesRequest } from "./review-rules.js";
 import { LocalTaskRequestError } from "./tasks-api.js";
 import type {
   ManualTaskInput,
@@ -108,6 +109,7 @@ export interface LocalServerOptions {
 
 /** 只暴露本地服务需要的运行时能力，便于测试注入 stub。 */
 export interface LocalServerRuntime {
+  reviewRules?: (request: ReviewRulesRequest) => Promise<unknown>;
   listAppBundles?: () => unknown;
   rollbackAppBundle?: (version: string) => unknown;
   checkAppUpdate?: (
@@ -438,9 +440,10 @@ export function createLocalServer(
     }
   }
 
-  /** POST 只接受 application/json，且请求体不超过 64KB。 */
+  /** 普通 JSON 上限为 64 KiB，规则正文单独按最大档位限制。 */
   async function readJsonBody(
     request: IncomingMessage,
+    limit = REQUEST_BODY_MAX_BYTES,
   ): Promise<Record<string, unknown>> {
     const contentType = request.headers["content-type"];
     if (
@@ -454,7 +457,7 @@ export function createLocalServer(
     for await (const chunk of request) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       total += buffer.byteLength;
-      if (total > REQUEST_BODY_MAX_BYTES) {
+      if (total > limit) {
         request.resume();
         throw new HttpRequestError(413, "payload_too_large");
       }
@@ -462,7 +465,7 @@ export function createLocalServer(
     }
     let parsed: unknown;
     try {
-      parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
     } catch {
       throw new HttpRequestError(400, "invalid_json");
     }
@@ -748,9 +751,10 @@ export function createLocalServer(
     request: IncomingMessage,
     response: ServerResponse,
     origin: string | undefined,
+    limit = REQUEST_BODY_MAX_BYTES,
   ): Promise<Record<string, unknown> | null> {
     try {
-      return await readJsonBody(request);
+      return await readJsonBody(request, limit);
     } catch (error) {
       if (error instanceof HttpRequestError) {
         sendError(response, error.status, error.reason, origin);
@@ -853,6 +857,31 @@ export function createLocalServer(
       !account.isAdmin
     ) {
       sendError(response, 403, "forbidden", origin);
+      return;
+    }
+
+    if (
+      pathname === "/repo-rules" || pathname.startsWith("/repo-rules/") ||
+      (request.method === "PUT" && /^\/repositories\/[^/]+\/settings$/.test(pathname))
+    ) {
+      if (!account.isAdmin || account.isReadOnly) {
+        sendError(response, 403, "forbidden", origin);
+        return;
+      }
+      const reviewRules = runtime?.reviewRules;
+      if (!reviewRules) {
+        sendError(response, 404, "not_found", origin);
+        return;
+      }
+      const method = request.method ?? "GET";
+      const limit = pathname === "/repo-rules/global" && method === "PUT"
+        ? RULES_BODY_MAX_BYTES : REQUEST_BODY_MAX_BYTES;
+      const body = method === "PUT" || method === "POST"
+        ? await readBodyOrRespond(request, response, origin, limit) : {};
+      if (!body) return;
+      await respondWithApi(response, origin, () =>
+        reviewRules({ method, url, actor: account.login, body }),
+      );
       return;
     }
 

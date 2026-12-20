@@ -26,6 +26,7 @@ import { Input, Textarea } from "../ui/input";
 import { Empty as EmptyState, ErrorPanel, LoadingRows } from "../ui/states";
 import { ChevronDown, ChevronRight, Link2, Plus, RefreshCw, Shield, Upload, X } from "lucide-react";
 import { explainUnknown } from "../lib/errors";
+import { isLocalRuntime } from "../lib/api-base";
 import { GlobalRulesEditor } from "../components/GlobalRulesEditor";
 import { SettingsSection } from "../components/SettingsSection";
 
@@ -34,6 +35,7 @@ import { SettingsSection } from "../components/SettingsSection";
  * 在线增删改查规则文件，支持本地上传与从 URL 拉取导入。
  */
 export function RepoRulesPage() {
+  const local = isLocalRuntime();
   const toast = useToast();
   const [items, setItems] = useState<RepoRulesItem[]>([]);
   const [githubConfigured, setGithubConfigured] = useState(true);
@@ -42,7 +44,7 @@ export function RepoRulesPage() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    setLoading(true);
+    // 保存后刷新摘要时保留已展开的仓库和其他仓库尚未保存的草稿。
     setError(null);
     fetchRepoRulesList()
       .then((result) => {
@@ -56,6 +58,11 @@ export function RepoRulesPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const refresh = () => {
+    bumpCache();
+    load();
+  };
 
   const toggleEnabled = async (item: RepoRulesItem, next: boolean) => {
     setBusyKey(`sw-${item.id}`);
@@ -78,7 +85,7 @@ export function RepoRulesPage() {
         title="审核规则"
         description="集中管理全局审核规则、文件与链接导入，以及各仓库的规则文件。"
         actions={
-          <Button disabled={loading} onClick={load}>
+          <Button disabled={loading} onClick={refresh}>
             <RefreshCw className="size-3.5" aria-hidden="true" />
             刷新仓库列表
           </Button>
@@ -96,7 +103,10 @@ export function RepoRulesPage() {
       <SettingsSection
         keys={["repo_rules_enabled"]}
         title="仓库规则全局默认"
-        desc="此开关只控制仓库目录和外部链接规则；各仓库可以单独覆盖，关闭不影响上面的全局规则。"
+        onSaved={refresh}
+        desc={local
+          ? "各仓库可以单独覆盖此开关。关闭仓库规则后，全局规则仍然生效。"
+          : "此开关只控制仓库目录和外部链接规则；各仓库可以单独覆盖，关闭不影响上面的全局规则。"}
       />
 
       <Card>
@@ -105,22 +115,24 @@ export function RepoRulesPage() {
         </CardHeader>
         <CardBody>
           <p className="text-xs leading-relaxed text-faint">
-            各仓库的 <code className="rounded bg-surface-2 px-1 py-0.5 font-mono text-[11px] text-muted">.apertureprism/rules/</code> 目录与规则开关；会与上面的全局规则共同应用。
+            {local
+              ? "规则文件仅保存在本机，不会写入 GitHub。每个仓库最多 10 个 .md 文件，每个文件最多 8000 字符。"
+              : <>各仓库的 <code className="rounded bg-surface-2 px-1 py-0.5 font-mono text-[11px] text-muted">.apertureprism/rules/</code> 目录与规则开关；会与上面的全局规则共同应用。</>}
           </p>
         </CardBody>
       </Card>
 
       {error ? (
-        <ErrorPanel error={error} onRetry={load} />
+        <ErrorPanel error={error} onRetry={refresh} />
       ) : loading ? (
         <Card><LoadingRows /></Card>
       ) : items.length === 0 ? (
         <Card>
           <EmptyState
             icon={<Shield className="size-5" aria-hidden="true" />}
-            title={githubConfigured ? "还没有已安装的仓库" : "GitHub App 尚未配置"}
+            title={local ? "本机还没有仓库" : githubConfigured ? "还没有已安装的仓库" : "GitHub App 尚未配置"}
             hint={
-              githubConfigured
+              local ? "添加仓库或发起一次分析后，即可配置该仓库的规则。全局规则可直接保存。" : githubConfigured
                 ? "在「已安装仓库」页同步仓库后，即可在此管理各仓库的审核规则"
                 : "先在「GitHub 接入」页配置 GitHub App，才能管理仓库内的规则文件；全局规则不依赖 GitHub"
             }
@@ -134,10 +146,7 @@ export function RepoRulesPage() {
               item={item}
               busy={busyKey === `sw-${item.id}`}
               onToggle={(next) => toggleEnabled(item, next)}
-              onChanged={() => {
-                bumpCache();
-                load();
-              }}
+              onChanged={refresh}
               toast={toast}
             />
           ))}
@@ -226,6 +235,10 @@ function RepoRulesCard({
       toast.error("请填写规则文件名（如 hard-rules.md）");
       return;
     }
+    if (files.some((file) => file.name === path)) {
+      toast.error("同名规则文件已存在，请直接编辑");
+      return;
+    }
     setBusyEdit(true);
     try {
       await saveRepoRulesFile(item.id, path, "# 审核规则\n\n在这里编写你的仓库规则…\n");
@@ -299,12 +312,15 @@ function RepoRulesCard({
           type="button"
           className="flex size-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-text"
           onClick={() => setOpen((v) => !v)}
+          aria-label={`${open ? "收起" : "展开"} ${item.fullName} 的规则`}
           aria-expanded={open}
         >
           {open ? <ChevronDown className="size-4" aria-hidden="true" /> : <ChevronRight className="size-4" aria-hidden="true" />}
         </button>
         <strong className="text-sm text-text">{item.fullName}</strong>
-        {item.hasRulesDir ? (
+        {isLocalRuntime() ? (
+          <Badge tone="neutral">仅本机</Badge>
+        ) : item.hasRulesDir ? (
           <Badge tone="ok">有规则目录</Badge>
         ) : (
           <Badge tone="neutral">无规则目录</Badge>
