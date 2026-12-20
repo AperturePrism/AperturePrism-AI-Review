@@ -6734,7 +6734,7 @@ var RuleSourceError = class extends Error {
 };
 var defaultMaxResponseBytes = 256e3;
 var maxRedirects = 5;
-var timeoutMs = 2e4;
+var timeoutMs = 15e3;
 var ruleSourceUserAgent = "AperturePrism-RuleImport/1.0 (+https://github.com/AperturePrism/AperturePrism-AI-Review)";
 var redirectStatuses = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
 var blockedIpv4 = new BlockList();

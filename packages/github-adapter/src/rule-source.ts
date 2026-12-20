@@ -34,7 +34,7 @@ export class RuleSourceError extends Error {
 
 const defaultMaxResponseBytes = 256_000;
 const maxRedirects = 5;
-const timeoutMs = 20_000;
+const timeoutMs = 15_000;
 /** 不少站点（含 GitHub 自身）会直接拒绝没有 UA 的请求，返回 403 或 WAF 拦截页。 */
 const ruleSourceUserAgent =
   "AperturePrism-RuleImport/1.0 (+https://github.com/AperturePrism/AperturePrism-AI-Review)";
