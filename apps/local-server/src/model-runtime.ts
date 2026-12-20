@@ -225,6 +225,24 @@ export async function resolveModelRuntime(
   const adapters = new Map<string, ModelProviderAdapter>();
   const usable: ModelCandidate[] = [];
   const missing = new Set<string>();
+  // 同一个 provider 下可能挂多个账号（不同网关分组/令牌）。这里按候选账号解密密钥，
+  // 否则所有候选都会用第一个账号的密钥请求，上游会回
+  // 「Model ... is not supported by any configured account in this group」。
+  const accountKeys = new Map<string, Promise<string>>();
+  const accountKeyResolver =
+    (provider: string) => (accountName: string): Promise<string> => {
+      const cacheKey = `${provider}\u0000${accountName}`;
+      const cached = accountKeys.get(cacheKey);
+      if (cached) return cached;
+      const pending = findProviderCredential(db, provider, accountName)
+        .then((credential) => resolveApiKey(env, accountName, credential))
+        .catch((error: unknown) => {
+          accountKeys.delete(cacheKey); // 读取失败不缓存，下一次重试还能重新解密。
+          throw error;
+        });
+      accountKeys.set(cacheKey, pending);
+      return pending;
+    };
   for (const candidate of candidates) {
     const settingKey = `model_provider_base_url:${candidate.provider}`;
     const baseUrl =
@@ -239,18 +257,12 @@ export async function resolveModelRuntime(
       continue;
     }
     if (!adapters.has(candidate.provider)) {
-      const credential = await findProviderCredential(
-        db,
-        candidate.provider,
-        candidate.accountName,
-      );
-      const apiKey = resolveApiKey(env, candidate.accountName, credential);
       adapters.set(
         candidate.provider,
         createLocalGatewayAdapter({
           baseUrl,
-          apiKey,
           provider: candidate.provider,
+          resolveApiKey: accountKeyResolver(candidate.provider),
           ...(fetchImpl === undefined ? {} : { fetchImpl }),
         }),
       );
