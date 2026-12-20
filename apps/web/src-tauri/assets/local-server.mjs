@@ -9437,6 +9437,13 @@ function createLocalGatewayAdapter(options) {
 }
 
 // apps/local-server/src/model-runtime.ts
+var DEFAULT_LOCAL_MODEL_TIMEOUT_MS = 10 * 60 * 1e3;
+function resolveLocalModelTimeoutMs(env) {
+  const raw = (env.LOCAL_LLM_TIMEOUT_MS ?? "").trim();
+  if (!/^\d+$/.test(raw)) return DEFAULT_LOCAL_MODEL_TIMEOUT_MS;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? value : DEFAULT_LOCAL_MODEL_TIMEOUT_MS;
+}
 var GITHUB_PAT_SETTING_KEY = "github.pat";
 var GITHUB_PAT_MAX_LENGTH = 512;
 function readGithubPatFromEnv(env) {
@@ -9531,6 +9538,7 @@ function resolveApiKey(env, accountName, encryptedCredential) {
 async function resolveModelRuntime(db, role, env = process.env, fetchImpl) {
   const envBaseUrl = (env.LOCAL_LLM_BASE_URL ?? "").trim().replace(/\/+$/, "");
   const envModel = (env.LOCAL_LLM_MODEL ?? "").trim();
+  const timeoutMs = resolveLocalModelTimeoutMs(env);
   const environmentFallback = () => {
     if (envBaseUrl.length === 0 || envModel.length === 0) return null;
     const provider = "local";
@@ -9552,6 +9560,7 @@ async function resolveModelRuntime(db, role, env = process.env, fetchImpl) {
             baseUrl: envBaseUrl,
             apiKey: (env.LOCAL_LLM_API_KEY ?? "").trim(),
             provider,
+            timeoutMs,
             ...fetchImpl === void 0 ? {} : { fetchImpl }
           })
         ]
@@ -9597,6 +9606,7 @@ async function resolveModelRuntime(db, role, env = process.env, fetchImpl) {
           baseUrl,
           apiKey,
           provider: candidate.provider,
+          timeoutMs,
           ...fetchImpl === void 0 ? {} : { fetchImpl }
         })
       );

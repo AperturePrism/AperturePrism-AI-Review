@@ -163,6 +163,7 @@ APP 首次启动会先尝试拉起内嵌服务；内嵌 Node 首次启动失败�
 | `LOCAL_LLM_BASE_URL` | 空 | OpenAI 兼容地址，需包含 `/v1` |
 | `LOCAL_LLM_API_KEY` | 空 | 本地/自建网关的密钥（可空） |
 | `LOCAL_LLM_MODEL` | 空 | 默认模型名 |
+| `LOCAL_LLM_TIMEOUT_MS` | `600000` | 单次模型调用超时（毫秒）；超时记为 `model_timeout`，分析 worker 随后可领取后续任务。环境变量回退和 APP 内保存的数据库模型配置都生效 |
 | `EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY` / `EMBEDDING_MODEL` | 空 | 可选；配置后 index worker 会写入 embedding |
 | `AP_ANALYSIS_INTERVAL_MS` | `5000` | 分析轮询间隔 |
 | `AP_SCAN_INTERVAL_MS` | `60000` | 扫描间隔 |

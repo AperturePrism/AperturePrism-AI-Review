@@ -29,6 +29,26 @@ export type ModelRuntime = {
   missing: string[];
 };
 
+/**
+ * 单次本地模型调用的默认上限：10 分钟。
+ *
+ * 分析 worker 一次只领取一个任务，且模型请求没有别的截止时间；若网关接受
+ * 连接后永远不返回，租约会被心跳一直续住，整个分析队列（包括之后手动触发
+ * 的 Issue）就都停在 queued。超时必须落在每次模型调用上，让 handler 能以
+ * model_timeout 结束本轮并把 worker 让给下一条任务。
+ */
+export const DEFAULT_LOCAL_MODEL_TIMEOUT_MS = 10 * 60 * 1_000;
+
+/** 读取 LOCAL_LLM_TIMEOUT_MS；留空或非法值回落到默认上限，绝不放任无限等待。 */
+export function resolveLocalModelTimeoutMs(env: NodeJS.ProcessEnv): number {
+  const raw = (env.LOCAL_LLM_TIMEOUT_MS ?? "").trim();
+  if (!/^\d+$/.test(raw)) return DEFAULT_LOCAL_MODEL_TIMEOUT_MS;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0
+    ? value
+    : DEFAULT_LOCAL_MODEL_TIMEOUT_MS;
+}
+
 /** GitHub PAT 加密后存放的系统设置键。 */
 export const GITHUB_PAT_SETTING_KEY = "github.pat";
 
@@ -176,6 +196,7 @@ export async function resolveModelRuntime(
 ): Promise<ModelRuntime> {
   const envBaseUrl = (env.LOCAL_LLM_BASE_URL ?? "").trim().replace(/\/+$/, "");
   const envModel = (env.LOCAL_LLM_MODEL ?? "").trim();
+  const timeoutMs = resolveLocalModelTimeoutMs(env);
   const environmentFallback = (): ModelRuntime | null => {
     if (envBaseUrl.length === 0 || envModel.length === 0) return null;
     const provider = "local";
@@ -197,6 +218,7 @@ export async function resolveModelRuntime(
             baseUrl: envBaseUrl,
             apiKey: (env.LOCAL_LLM_API_KEY ?? "").trim(),
             provider,
+            timeoutMs,
             ...(fetchImpl === undefined ? {} : { fetchImpl }),
           }),
         ],
@@ -251,6 +273,7 @@ export async function resolveModelRuntime(
           baseUrl,
           apiKey,
           provider: candidate.provider,
+          timeoutMs,
           ...(fetchImpl === undefined ? {} : { fetchImpl }),
         }),
       );

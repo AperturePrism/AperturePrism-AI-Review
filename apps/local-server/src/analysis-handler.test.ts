@@ -261,4 +261,43 @@ describe("createLocalAnalysisHandler", () => {
     });
     expect(calls).toHaveLength(0);
   });
+
+  it("times out a stalled issue model call instead of holding the worker forever", async () => {
+    const base = stubFetch();
+    let modelSignal: AbortSignal | null | undefined;
+    const handler = createLocalAnalysisHandler({
+      db: client.db,
+      store,
+      env: {
+        GITHUB_PAT: "pat",
+        LOCAL_LLM_BASE_URL: "https://model.test/v1",
+        LOCAL_LLM_MODEL: "test-model",
+        LOCAL_LLM_TIMEOUT_MS: "25",
+      },
+      fetchImpl: async (input, init) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        if (url === MODEL_URL) {
+          // 模拟网关已接收请求却永不返回，也不主动关闭连接。
+          modelSignal = init?.signal;
+          return new Promise<Response>(() => undefined);
+        }
+        return base(input, init);
+      },
+    });
+    const task = await enqueueAndClaim("issue:model-timeout");
+
+    await expect(
+      handler(task, new AbortController().signal),
+    ).resolves.toMatchObject({
+      outcome: "failed",
+      errorCategory: "model_timeout",
+    });
+    // 不只是让 handler 返回：底层请求必须被真正中止，不能继续占着连接。
+    expect(modelSignal?.aborted).toBe(true);
+  });
 });
