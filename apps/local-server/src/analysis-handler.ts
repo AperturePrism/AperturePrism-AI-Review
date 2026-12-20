@@ -48,6 +48,7 @@ import {
 } from "./local-store.js";
 import { readGithubPat, resolveModelRuntime } from "./model-runtime.js";
 import { readLabelRules } from "./labels-api.js";
+import { loadLocalReviewRules } from "./review-rules.js";
 import { labelsForAnalysis } from "../../../packages/database/src/label-rules-core.js";
 import { isExpertTeamEnabled, reviewWithExpertTeam } from "./expert-review.js";
 import { maybeAutoMergePullRequest } from "./auto-merge.js";
@@ -519,6 +520,7 @@ async function runIssueAnalysis(
   const repoMemory = await readRepoMemory(options, payload.repositoryFullName);
   const system = buildIssueSystemPrompt();
   const user = buildIssueUserPrompt({
+    reviewRules: await loadLocalReviewRules(options.db, payload.repositoryFullName),
     repoMemory,
     repositoryFullName: payload.repositoryFullName,
     number: issue.number,
@@ -671,6 +673,7 @@ async function runPrReview(
   const repoMemory = await readRepoMemory(options, payload.repositoryFullName);
   const system = buildPrSystemPrompt();
   const promptInput = {
+    reviewRules: await loadLocalReviewRules(options.db, payload.repositoryFullName),
     repositoryFullName: payload.repositoryFullName,
     number: pullRequest.number,
     title: pullRequest.title,

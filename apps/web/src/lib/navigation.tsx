@@ -54,7 +54,7 @@ export const NAV: NavGroup[] = GROUPS.map(({ key, title }) => ({
 /**
  * 本地单机模式已实现的页面。未列出的路由（系统配置、记忆等）
  * 依赖服务器端能力，导航中隐藏并渲染统一占位页。
- * Agent 能力、运维、用户管理与安全管理由本地服务提供同名接口。
+ * 本地保留安全管理依赖的账号接口，用户管理页面仅在服务器模式展示。
  * 概览依赖 /summary 与 PostgreSQL/Redis 健康检查，本地模式暂不提供。
  */
 export const LOCAL_MODE_PATHS: readonly string[] = [
@@ -70,7 +70,7 @@ export const LOCAL_MODE_PATHS: readonly string[] = [
   "/bot",
   "/agent",
   "/ops",
-  "/users",
+  "/repo-rules",
   "/security",
   "/backup",
   "/audit",
@@ -138,7 +138,7 @@ function LocalHomePage() {
       <CardBody className="p-0">
         <Empty
           title="本地单机模式"
-          hint="请从左侧选择审查队列、Issue/PR 结果、仓库、扫描、模型路由、日志，或到「系统」中调整本地设置、用户与安全管理。本地模式暂不提供仪表盘与系统配置页面。"
+          hint="请从左侧查看审查队列、Issue/PR 结果、仓库、扫描、模型路由和日志。在「数据与运维」中管理审核规则，或到「系统」中调整本地设置和安全管理。"
         />
       </CardBody>
     </Card>

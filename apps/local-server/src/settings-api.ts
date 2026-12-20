@@ -128,7 +128,9 @@ export async function listSettings(
       group: spec?.group ?? "ops",
       kind: spec?.kind ?? "string",
       label: spec?.label ?? key,
-      hint: spec?.hint ?? "",
+      hint: key === "repo_rules_enabled"
+        ? "开启后，分析时会同时使用本机为该仓库保存的规则文件。"
+        : spec?.hint ?? "",
       secret,
       repoScoped: spec?.repoScoped ?? false,
       hotReload: spec?.hotReload ?? "poll",

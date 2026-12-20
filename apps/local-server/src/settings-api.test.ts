@@ -1,9 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as sources from "../../../packages/github-adapter/src/rule-source.js";
 import { createLocalRuntime, type LocalRuntime } from "./runtime.js";
 import { createLocalServer, type LocalServer } from "./server.js";
+import { ensureRepository } from "./local-store.js";
+import { loadLocalReviewRules } from "./review-rules.js";
 import { DEFAULT_ISSUE_RESULT_SECTIONS_VALUE } from "../../../packages/issue-analysis/src/prompt.js";
 
 const TOKEN = "settings-token";
@@ -94,6 +97,98 @@ async function put(base: string, body: unknown) {
 }
 
 describe("local settings API", () => {
+  it("keeps global rules private, versioned and within the active size limit", async () => {
+    const { base, runtime, dir } = await start();
+    const url = base + "/repo-rules/global";
+    const read = async () => (await fetch(url, { headers })).json() as Promise<{
+      content: string; contentHash: string; maxChars: number;
+    }>;
+    const initial = await read();
+    expect(initial).toMatchObject({ content: "", maxChars: 16000, canManage: true });
+    const save = (content: string, expectedContentHash = initial.contentHash) =>
+      fetch(url, { headers, method: "PUT", body: JSON.stringify({ content, expectedContentHash }) });
+    expect((await put(base, { key: "review_rules_global", value: "bypass" })).status).toBe(400);
+    expect((await save("bad\0text")).status).toBe(400);
+    expect((await save("x".repeat(16001))).status).toBe(413);
+    expect((await put(base, { key: "review_rules_global_tier", value: "large" })).status).toBe(200);
+    const content = "审".repeat(64000);
+    expect((await save(content)).status).toBe(200);
+    expect((await save("stale")).status).toBe(409);
+    expect((await read()).content).toBe(content);
+    expect((await getItems(base)).some((item) => item.key === "review_rules_global")).toBe(false);
+    const preview = await fetch(url + "/from-url", {
+      method: "POST", headers, body: JSON.stringify({ url: "http://127.0.0.1/rules" }),
+    });
+    expect(preview.status).toBe(400);
+    const reopened = createLocalRuntime({ dataDir: dir, env: {} });
+    try {
+      expect(await loadLocalReviewRules(reopened.database().db, "octo/other")).toContain(content);
+    } finally {
+      await reopened.close();
+    }
+    expect((await save("", (await read()).contentHash)).status).toBe(200);
+    expect(await loadLocalReviewRules(runtime.database().db, "octo/other")).toBe("");
+  });
+
+  it("previews URL text without saving it and imports into the selected repository", async () => {
+    const { base, runtime } = await start();
+    const { db } = runtime.database();
+    const repo = await ensureRepository(db, "octo/demo");
+    const url = "https://example.org/rules.md";
+    const source = vi.spyOn(sources, "fetchPublicRuleSourceText").mockResolvedValue({
+      content: "imported-policy", sourceUrl: url, truncated: false,
+    });
+    try {
+      const preview = await fetch(base + "/repo-rules/global/from-url", {
+        method: "POST", headers, body: JSON.stringify({ url }),
+      });
+      expect(await preview.json()).toMatchObject({ content: "imported-policy" });
+      expect(await loadLocalReviewRules(db, "octo/demo")).toBe("");
+      const imported = await fetch(base + "/repo-rules/" + repo!.id + "/from-url", {
+        method: "POST", headers, body: JSON.stringify({ url, path: "imported.md" }),
+      });
+      expect(imported.status).toBe(200);
+      expect(await loadLocalReviewRules(db, "octo/demo")).toContain("imported-policy");
+      expect(source).toHaveBeenCalledTimes(2);
+    } finally {
+      source.mockRestore();
+    }
+  });
+
+  it("isolates local files and supports repository overrides and reset", async () => {
+    const { base, runtime } = await start();
+    const { db } = runtime.database();
+    const repo = await ensureRepository(db, "octo/demo");
+    await ensureRepository(db, "octo/other");
+    const url = base + "/repo-rules/" + repo!.id;
+    const write = (path: string, content: string) => fetch(url + "/file", {
+      headers, method: "PUT", body: JSON.stringify({ path, content }),
+    });
+    expect((await write("../oops.md", "outside")).status).toBe(400);
+    expect((await write("demo.md", "x".repeat(8001))).status).toBe(413);
+    expect((await write("demo.md", "first")).status).toBe(200);
+    expect((await write("demo.md", "second")).status).toBe(200);
+    expect(await (await fetch(url, { headers })).json()).toMatchObject({
+      enabled: true, files: [{ path: "demo.md" }],
+    });
+    const file = url + "/file?path=demo.md";
+    expect(await (await fetch(file, { headers })).json()).toMatchObject({ content: "second" });
+    expect(await loadLocalReviewRules(db, "octo/demo")).toContain("second");
+    expect(await loadLocalReviewRules(db, "octo/other")).toBe("");
+    const key = "repo_rules_enabled";
+    await put(base, { key, value: "false" });
+    expect(await loadLocalReviewRules(db, "octo/demo")).toBe("");
+    const override = (value: string | null) => fetch(base + "/repositories/" + repo!.id + "/settings", {
+      headers, method: "PUT", body: JSON.stringify({ key, value }),
+    });
+    expect((await override("true")).status).toBe(200);
+    expect(await loadLocalReviewRules(db, "octo/demo")).toContain("second");
+    expect((await override(null)).status).toBe(200);
+    expect(await loadLocalReviewRules(db, "octo/demo")).toBe("");
+    expect((await fetch(file, { headers, method: "DELETE" })).status).toBe(200);
+    expect((await fetch(file, { headers })).status).toBe(404);
+  });
+
   it("lists every analysis setting with registry defaults", async () => {
     const { base } = await start();
     const items = await getItems(base);

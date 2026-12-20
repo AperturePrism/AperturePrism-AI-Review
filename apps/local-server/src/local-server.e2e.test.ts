@@ -99,7 +99,7 @@ function pullRequestPayload(): Record<string, unknown> {
   };
 }
 
-function stubFetch(): typeof fetch {
+function stubFetch(modelRequests: string[]): typeof fetch {
   return async (input, init) => {
     const url = urlOf(input);
     const method = init?.method ?? "GET";
@@ -108,6 +108,7 @@ function stubFetch(): typeof fetch {
     const body = typeof init?.body === "string" ? init.body : "";
 
     if (url === MODEL_URL) {
+      modelRequests.push(body);
       const content = body.includes("pr-review/v1") ? PR_ANSWER : ISSUE_ANSWER;
       return jsonResponse({
         choices: [{ message: { content } }],
@@ -146,6 +147,7 @@ function stubFetch(): typeof fetch {
 }
 
 interface Harness {
+  modelRequests: string[];
   runtime: LocalRuntime;
   server: LocalServer;
   base: string;
@@ -157,7 +159,8 @@ const harnesses: Harness[] = [];
 
 async function startHarness(env: NodeJS.ProcessEnv): Promise<Harness> {
   const dir = mkdtempSync(join(tmpdir(), "aprism-e2e-"));
-  const fetchImpl = stubFetch();
+  const modelRequests: string[] = [];
+  const fetchImpl = stubFetch(modelRequests);
   const runtime = createLocalRuntime({
     dataDir: dir,
     env,
@@ -178,6 +181,7 @@ async function startHarness(env: NodeJS.ProcessEnv): Promise<Harness> {
   );
   const { port } = await server.start();
   const harness: Harness = {
+    modelRequests,
     runtime,
     server,
     base: `http://127.0.0.1:${port}`,
@@ -268,6 +272,14 @@ describe("local server e2e", () => {
     });
     const { base, runtime } = harness;
 
+    const initial = await getJson(base, "/repo-rules/global");
+    expect(initial.status).toBe(200);
+    const saved = await sendJson(base, "/repo-rules/global", "PUT", {
+      expectedContentHash: (initial.body as { contentHash: string }).contentHash,
+      content: "policy-test-global",
+    });
+    expect(saved.status).toBe(200);
+
     const issueTask = await sendJson(base, "/tasks/manual", "POST", {
       repositoryFullName: "octo/demo",
       number: 3,
@@ -281,8 +293,16 @@ describe("local server e2e", () => {
       (issueTask.body as { task: { status: string } }).task.status,
     ).toBe("queued");
 
+    const repos = await getJson(base, "/repo-rules");
+    const id = (repos.body as { items: { id: string }[] }).items[0]!.id;
+    const file = await sendJson(base, `/repo-rules/${id}/file`, "PUT", {
+      path: "demo.md", content: "policy-test-repository",
+    });
+    expect(file.status).toBe(200);
     expect(await runtime.runWorkerOnce("analysis")).toBe(true);
     const issueDetail = await waitForCompleted(base, issueTaskId);
+    expect(harness.modelRequests[0]).toContain("policy-test-global");
+    expect(harness.modelRequests[0]).toContain("policy-test-repository");
     expect(issueDetail.result).not.toBeNull();
     expect(issueDetail.publications.map((item) => item.channel)).toContain(
       "github_issue_comment",
@@ -315,6 +335,11 @@ describe("local server e2e", () => {
     ).toBeGreaterThan(0);
 
     // ---- PR review：同一套 GitHub/模型 stub ----
+    const disabled = await sendJson(base, `/repositories/${id}/settings`, "PUT", {
+      key: "repo_rules_enabled", value: "false",
+    });
+    expect(disabled.status).toBe(200);
+    harness.modelRequests.length = 0;
     const prTask = await sendJson(base, "/tasks/manual", "POST", {
       repositoryFullName: "octo/demo",
       number: 7,
@@ -324,6 +349,8 @@ describe("local server e2e", () => {
     const prTaskId = (prTask.body as { task: { id: string } }).task.id;
     expect(await runtime.runWorkerOnce("analysis")).toBe(true);
     const prDetail = await waitForCompleted(base, prTaskId);
+    expect(harness.modelRequests[0]).toContain("policy-test-global");
+    expect(harness.modelRequests[0]).not.toContain("policy-test-repository");
     expect(prDetail.result).not.toBeNull();
     expect(prDetail.publications.map((item) => item.channel)).toContain(
       "github_pull_request_review",
@@ -365,6 +392,35 @@ describe("local server e2e", () => {
     expect(
       (logs.body as { events: { taskId: string }[] }).events.length,
     ).toBeGreaterThan(0);
+  });
+
+  it("includes local rules in expert requests and the single reviewer fallback", async () => {
+    const { base, runtime, modelRequests } = await startHarness({
+      GITHUB_PAT: "pat",
+      LOCAL_LLM_BASE_URL: "https://model.test/v1",
+      LOCAL_LLM_MODEL: "test-model",
+    });
+    const initial = await getJson(base, "/repo-rules/global");
+    const saved = await sendJson(base, "/repo-rules/global", "PUT", {
+      expectedContentHash: (initial.body as { contentHash: string }).contentHash,
+      content: "expert-policy-test",
+    });
+    expect(saved.status).toBe(200);
+    const team = await sendJson(base, "/settings", "PUT", {
+      key: "agent_team_enabled", value: "true",
+    });
+    expect(team.status).toBe(200);
+    const task = await sendJson(base, "/tasks/manual", "POST", {
+      repositoryFullName: "octo/demo", number: 7, taskType: "pr_review",
+    });
+    expect(task.status).toBe(200);
+    expect(await runtime.runWorkerOnce("analysis")).toBe(true);
+    await waitForCompleted(base, (task.body as { task: { id: string } }).task.id);
+    // 模拟模型只识别单模型审查契约，专家结果不合格时将回退。
+    const reviews = modelRequests.filter((body) => body.includes("Pull Request #7"));
+    expect(reviews.length).toBeGreaterThan(1);
+    for (const request of reviews) expect(request).toContain("expert-policy-test");
+    expect(reviews.at(-1)).toContain("pr-review/v1");
   });
 
   it("serves repositories, providers, scans and logs endpoints", async () => {

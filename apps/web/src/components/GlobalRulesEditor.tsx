@@ -8,6 +8,7 @@ import {
   type GlobalRulesSnapshot,
 } from "../lib/api/global-rules";
 import { explainUnknown } from "../lib/errors";
+import { isLocalRuntime } from "../lib/api-base";
 import { ErrorPanel, fmtTime, LoadingRows } from "./ui";
 
 type ImportPreview = { content: string; source: string };
@@ -220,8 +221,9 @@ export function GlobalRulesEditor() {
           )}
         </div>
         <p id={`${id}-help`} className="text-faint">
-          统一应用于所有 Issue / PR 分析及 PR
-          专家团队，与仓库目录和外部链接规则叠加。旧的全局规则会继续沿用。
+          {isLocalRuntime()
+            ? "规则保存在本机，随之后的 Issue 分析和 PR 审查发送给所选模型，包括 PR 专家团队。"
+            : "统一应用于所有 Issue / PR 分析及 PR 专家团队，与仓库目录和外部链接规则叠加。旧的全局规则会继续沿用。"}
         </p>
         {forbidden ? (
           <p className="text-faint">
