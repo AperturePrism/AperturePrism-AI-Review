@@ -73,6 +73,56 @@ function validateText(value: unknown, limits: Limits): string {
   return value;
 }
 
+function timedOut(error: unknown): boolean {
+  let current = error;
+  const seen = new Set<unknown>();
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current);
+    const value = current as {
+      name?: unknown;
+      code?: unknown;
+      cause?: unknown;
+    };
+    if (
+      value.name === "TimeoutError" ||
+      value.code === "ETIMEDOUT" ||
+      value.code === "ESOCKETTIMEDOUT" ||
+      value.code === "UND_ERR_CONNECT_TIMEOUT"
+    )
+      return true;
+    if (seen.size >= 8) break;
+    current = value.cause;
+  }
+  return false;
+}
+
+/** RuleSourceError 的原因文案是英文；这里按 code 换成用户能自己改正的中文提示。 */
+function importDetail(error: RuleSourceError, limits: Limits): string {
+  switch (error.code) {
+    case "invalid_url":
+      return "请填写不含账号密码的公开 HTTP(S) 链接";
+    case "non_public_url":
+      return "该链接解析到了内网或保留地址（常见于本机代理、DNS 劫持），请换用公网可直接访问的链接";
+    case "redirect_limit":
+      return "链接跳转次数过多，请直接填写最终的文件地址";
+    case "protocol_upgrade":
+      return "不支持 WebSocket 等协议升级链接，请使用普通文本链接";
+    case "http_error":
+      return error.status === undefined
+        ? "链接返回了错误状态码，请确认它是可直接访问的文本文件"
+        : `链接返回 HTTP ${error.status}，请确认链接公开可访问、不指向需要登录的页面`;
+    case "unsupported_response":
+      return "链接返回的不是纯文本（Content-Type 不是 text/* 或被压缩），请改用 raw 纯文本地址";
+    case "invalid_utf8":
+      return "链接内容不是有效的 UTF-8 文本，请改用纯文本文件";
+    case "byte_limit":
+    case "character_limit":
+      return `规则内容超过上限：最多 ${limits.maxChars} 字符`;
+    default:
+      return "无法导入规则，请稍后重试";
+  }
+}
+
 async function importText(url: unknown, limits: Limits) {
   if (typeof url !== "string" || !url.trim() || url.length > 4096)
     throw new LocalApiError(
@@ -95,12 +145,23 @@ async function importText(url: unknown, limits: Limits) {
     if (error instanceof RuleSourceError) {
       const tooLarge =
         error.code === "character_limit" || error.code === "byte_limit";
-      throw new LocalApiError(tooLarge ? 413 : 400, error.code, error.message);
+      throw new LocalApiError(
+        tooLarge ? 413 : 400,
+        error.code,
+        importDetail(error, limits),
+      );
     }
+    // 剩下的都是 DNS/连接/超时这类网络层失败：区分开，避免统一报「无法获取规则」。
+    if (timedOut(error))
+      throw new LocalApiError(
+        504,
+        "import_timeout",
+        "读取规则链接超时，请检查设备网络，或确认该链接在当前网络下可访问后重试",
+      );
     throw new LocalApiError(
       502,
       "import_failed",
-      "无法获取规则，请检查链接后重试",
+      "无法连接规则链接：DNS 解析或网络连接失败，请检查设备网络/代理，或换用可访问的镜像链接",
     );
   }
 }

@@ -114,6 +114,10 @@ describe("public rule source strict native HTTP import", () => {
       accept: "text/*",
       "accept-encoding": "identity",
     });
+    // 没有 UA 的请求会被 GitHub 等站点直接拒绝，按「链接没问题但导入失败」处理过。
+    expect(requests[0]!.headers["user-agent"]).toContain(
+      "AperturePrism-RuleImport",
+    );
     expect(requests[0]!.headers.authorization).toBeUndefined();
     expect(requests[0]!.headers.cookie).toBeUndefined();
     expect(requests[0]!.url).toBe("/rules?signature=fixture-secret");
@@ -170,12 +174,37 @@ describe("public rule source strict native HTTP import", () => {
   });
 
   it("preserves HTTP status classification without echoing the source query", async () => {
-    await expect(
-      fetchPublicRuleSourceText(url("/not-found?token=fixture-secret")),
-    ).rejects.toMatchObject({
+    const error = await fetchPublicRuleSourceText(
+      url("/not-found?token=fixture-secret"),
+    ).catch((reason) => reason);
+    expect(error).toBeInstanceOf(RuleSourceError);
+    expect(error).toMatchObject({
       code: "http_error",
       message: "external repo rules returned HTTP 404",
+      // 状态码单独带出，调用方才能给出「链接返回 HTTP 404」这类可操作提示。
+      status: 404,
     });
+  });
+
+  it("retries the next resolved address when the first connection fails", async () => {
+    // 移动网络常见「有 IPv6 地址但没有 IPv6 出口」：只试第一个地址会让导入整次失败。
+    mocks.lookup.mockResolvedValue([
+      { address: "2001:4860:4860::8888", family: 6 },
+      { address: "8.8.8.8", family: 4 },
+    ]);
+    const createConnection = route as unknown as {
+      mock: { calls: unknown[] };
+      mockImplementationOnce(fn: () => never): void;
+    };
+    createConnection.mockImplementationOnce(() => {
+      throw Object.assign(new Error("connect ECONNREFUSED"), {
+        code: "ECONNREFUSED",
+      });
+    });
+    const result = await fetchPublicRuleSourceText(url("/rules"));
+    expect(result.content).toContain("保持参数化");
+    expect(createConnection.mock.calls).toHaveLength(2);
+    expect(requests).toHaveLength(1);
   });
 
   it("rejects credentialed and private URLs without opening a connection", async () => {

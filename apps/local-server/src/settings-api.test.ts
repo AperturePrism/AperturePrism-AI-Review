@@ -155,6 +155,40 @@ describe("local settings API", () => {
     }
   });
 
+  it("explains URL import failures instead of one generic message", async () => {
+    const { base } = await start();
+    const preview = () => fetch(base + "/repo-rules/global/from-url", {
+      method: "POST", headers,
+      body: JSON.stringify({ url: "https://example.org/rules.md" }),
+    });
+    const source = vi.spyOn(sources, "fetchPublicRuleSourceText")
+      .mockRejectedValueOnce(
+        new sources.RuleSourceError("http_error", "external repo rules returned HTTP 404", 404),
+      )
+      .mockRejectedValueOnce(
+        Object.assign(new Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" }),
+      )
+      .mockRejectedValueOnce(
+        Object.assign(new Error("getaddrinfo EAI_AGAIN"), { code: "EAI_AGAIN" }),
+      );
+    try {
+      const notFound = await preview();
+      expect(notFound.status).toBe(400);
+      expect(await notFound.json()).toMatchObject({
+        reason: "http_error",
+        detail: "链接返回 HTTP 404，请确认链接公开可访问、不指向需要登录的页面",
+      });
+      const timeout = await preview();
+      expect(timeout.status).toBe(504);
+      expect(await timeout.json()).toMatchObject({ reason: "import_timeout" });
+      const unreachable = await preview();
+      expect(unreachable.status).toBe(502);
+      expect(await unreachable.json()).toMatchObject({ reason: "import_failed" });
+    } finally {
+      source.mockRestore();
+    }
+  });
+
   it("isolates local files and supports repository overrides and reset", async () => {
     const { base, runtime } = await start();
     const { db } = runtime.database();

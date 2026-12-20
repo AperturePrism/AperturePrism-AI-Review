@@ -24,6 +24,8 @@ export class RuleSourceError extends Error {
   constructor(
     readonly code: RuleSourceErrorCode,
     message: string,
+    /** 只有 http_error 携带状态码：调用方据此给出「404 / 403」这类用户可改的提示。 */
+    readonly status?: number,
   ) {
     super(message);
     this.name = "RuleSourceError";
@@ -33,6 +35,9 @@ export class RuleSourceError extends Error {
 const defaultMaxResponseBytes = 256_000;
 const maxRedirects = 5;
 const timeoutMs = 15_000;
+/** 不少站点（含 GitHub 自身）会直接拒绝没有 UA 的请求，返回 403 或 WAF 拦截页。 */
+const ruleSourceUserAgent =
+  "AperturePrism-RuleImport/1.0 (+https://github.com/AperturePrism/AperturePrism-AI-Review)";
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 const blockedIpv4 = new BlockList();
 for (const [address, prefix] of [
@@ -84,7 +89,7 @@ function isPublicAddress(address: string): boolean {
   }
 }
 
-async function resolvePublicAddress(url: URL, signal: AbortSignal) {
+async function resolvePublicAddresses(url: URL, signal: AbortSignal) {
   signal.throwIfAborted();
   if (
     !["http:", "https:"].includes(url.protocol) ||
@@ -119,18 +124,22 @@ async function resolvePublicAddress(url: URL, signal: AbortSignal) {
         },
       );
   signal.throwIfAborted();
-  const address = addresses[0];
-  if (!address || addresses.some((entry) => !isPublicAddress(entry.address))) {
+  if (addresses.length === 0 || addresses.some((entry) => !isPublicAddress(entry.address))) {
     throw new RuleSourceError(
       "non_public_url",
       "external repo rules URL must resolve only to public IP addresses",
     );
   }
-  return address;
+  // 移动网络常见「分到了 IPv6 但实际没有 IPv6 出口」，只试第一个地址会让整次导入失败；
+  // 这里按 IPv4 优先返回全部公网地址，由调用方逐个尝试。
+  return [...addresses].sort((left, right) => left.family - right.family);
 }
 
-async function requestPublicUrl(url: URL, signal: AbortSignal) {
-  const address = await resolvePublicAddress(url, signal);
+function openPublicRequest(
+  url: URL,
+  address: { address: string; family: number },
+  signal: AbortSignal,
+) {
   return new Promise<IncomingMessage>((resolve, reject) => {
     const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(
       url,
@@ -138,7 +147,11 @@ async function requestPublicUrl(url: URL, signal: AbortSignal) {
         agent: false,
         family: address.family,
         signal,
-        headers: { accept: "text/*", "accept-encoding": "identity" },
+        headers: {
+          accept: "text/*",
+          "accept-encoding": "identity",
+          "user-agent": ruleSourceUserAgent,
+        },
         // Pin the validated DNS result while retaining the URL's Host and TLS identity.
         lookup: (_hostname, _options, callback) => {
           callback(null, address.address, address.family);
@@ -158,6 +171,22 @@ async function requestPublicUrl(url: URL, signal: AbortSignal) {
     });
     request.end();
   });
+}
+
+async function requestPublicUrl(url: URL, signal: AbortSignal) {
+  const addresses = await resolvePublicAddresses(url, signal);
+  let lastError: unknown;
+  for (const address of addresses) {
+    try {
+      return await openPublicRequest(url, address, signal);
+    } catch (error) {
+      // 取消/超时是整体失败，换地址没有意义。
+      if (signal.aborted) throw signal.reason;
+      if (error instanceof RuleSourceError) throw error;
+      lastError = error;
+    }
+  }
+  throw lastError ?? new RuleSourceError("http_error", "external repo rules host has no reachable address");
 }
 
 export type PublicRuleSourceOptions = {
@@ -311,6 +340,7 @@ export async function fetchPublicRuleSourceText(
       throw new RuleSourceError(
         "http_error",
         `external repo rules returned HTTP ${status}`,
+        status,
       );
     }
     const contentType = response.headers["content-type"] ?? "";
