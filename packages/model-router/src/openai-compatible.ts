@@ -227,6 +227,67 @@ function categorizeBadRequest(body: string): ModelErrorCategory {
   return "unknown";
 }
 
+type WireCompat = {
+  tokenParam: "max_tokens" | "max_completion_tokens" | "none";
+  temperature: boolean;
+  streamOptions: boolean;
+};
+
+const DEFAULT_WIRE_COMPAT: WireCompat = {
+  tokenParam: "max_tokens",
+  temperature: true,
+  streamOptions: true,
+};
+
+/**
+ * 部分新模型（o1/o3/gpt-5 等）会以 400 拒绝旧参数：max_tokens 要改成
+ * max_completion_tokens，temperature 只接受默认值，stream_options 也可能
+ * 不被识别。这里只在错误明确点名某个已发送参数时放宽一次，避免把真正的
+ * 配置错误（模型不存在、内容过滤）也当成参数兼容问题。
+ */
+function relaxBadRequest(
+  body: string,
+  current: WireCompat,
+): WireCompat | undefined {
+  const text = (providerErrorSummary(body) ?? body).toLowerCase();
+  const mentionsUnsupported = (name: string) => {
+    if (!text.includes(name)) return false;
+    return (
+      text.includes("unsupported") ||
+      text.includes("not supported") ||
+      text.includes("unknown") ||
+      text.includes("unrecognized") ||
+      text.includes("invalid") ||
+      text.includes("only") ||
+      text.includes("default")
+    );
+  };
+  let next = current;
+  let changed = false;
+  if (
+    current.tokenParam === "max_tokens" &&
+    mentionsUnsupported("max_tokens")
+  ) {
+    next = { ...next, tokenParam: "max_completion_tokens" };
+    changed = true;
+  } else if (
+    current.tokenParam === "max_completion_tokens" &&
+    mentionsUnsupported("max_completion_tokens")
+  ) {
+    next = { ...next, tokenParam: "none" };
+    changed = true;
+  }
+  if (current.temperature && mentionsUnsupported("temperature")) {
+    next = { ...next, temperature: false };
+    changed = true;
+  }
+  if (current.streamOptions && mentionsUnsupported("stream_options")) {
+    next = { ...next, streamOptions: false };
+    changed = true;
+  }
+  return changed ? next : undefined;
+}
+
 function integerOrZero(value: unknown): number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
     ? Math.trunc(value)
@@ -331,56 +392,68 @@ export function createOpenAICompatibleAdapter(
           "invocation was canceled while resolving credentials",
         );
 
-      let response: Response;
-      try {
-        response = await fetchImpl(endpoint, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            // 本地网关通常不校验密钥；resolveApiKey 返回空串时不发认证头，
-            // 避免发送无意义的 `Authorization: Bearer `。
-            ...(apiKey.length > 0
-              ? { authorization: `Bearer ${apiKey}` }
-              : {}),
-          },
-          body: JSON.stringify({
-            model: candidate.model,
-            ...(options.stream
-              ? { stream: true, stream_options: { include_usage: true } }
-              : {}),
-            messages: request.messages.map(toWireMessage),
-            ...(request.tools === undefined || request.tools.length === 0
-              ? {}
-              : toWireTools(request.tools, request.toolChoice)),
-            ...(request.maxOutputTokens === undefined
-              ? {}
-              : { max_tokens: request.maxOutputTokens }),
-            ...(request.temperature === undefined
-              ? {}
-              : { temperature: request.temperature }),
-            // response_format is deliberately NOT sent. The newapi gateway
-            // times out / 401s / 429s on any request carrying
-            // `response_format: json_object` while the same prompt without it
-            // returns clean JSON reliably. The prompts already mandate a pure
-            // JSON object and the server validates with zod + a bounded
-            // repair, so skipping response_format keeps JSON guarantees
-            // without tripping the gateway.
-          }),
-          signal,
-        });
-      } catch (error) {
-        if (signal.aborted)
-          throw new ModelInvocationError("canceled", "invocation was canceled");
-        throw new ModelInvocationError(
-          "connection_failed",
-          error instanceof Error
-            ? redactDiagnosticText(error.message)
-            : "transport failure",
-        );
-      }
+      let compat = DEFAULT_WIRE_COMPAT;
+      let response: Response | undefined;
+      let errorBody = "";
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          response = await fetchImpl(endpoint, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              // 本地网关通常不校验密钥；resolveApiKey 返回空串时不发认证头，
+              // 避免发送无意义的 `Authorization: Bearer `。
+              ...(apiKey.length > 0
+                ? { authorization: `Bearer ${apiKey}` }
+                : {}),
+            },
+            body: JSON.stringify({
+              model: candidate.model,
+              ...(options.stream
+                ? {
+                    stream: true,
+                    ...(compat.streamOptions
+                      ? { stream_options: { include_usage: true } }
+                      : {}),
+                  }
+                : {}),
+              messages: request.messages.map(toWireMessage),
+              ...(request.tools === undefined || request.tools.length === 0
+                ? {}
+                : toWireTools(request.tools, request.toolChoice)),
+              ...(request.maxOutputTokens === undefined ||
+              compat.tokenParam === "none"
+                ? {}
+                : { [compat.tokenParam]: request.maxOutputTokens }),
+              ...(request.temperature === undefined || !compat.temperature
+                ? {}
+                : { temperature: request.temperature }),
+              // response_format is deliberately NOT sent. The newapi gateway
+              // times out / 401s / 429s on any request carrying
+              // `response_format: json_object` while the same prompt without it
+              // returns clean JSON reliably. The prompts already mandate a pure
+              // JSON object and the server validates with zod + a bounded
+              // repair, so skipping response_format keeps JSON guarantees
+              // without tripping the gateway.
+            }),
+            signal,
+          });
+        } catch (error) {
+          if (signal.aborted)
+            throw new ModelInvocationError(
+              "canceled",
+              "invocation was canceled",
+            );
+          throw new ModelInvocationError(
+            "connection_failed",
+            error instanceof Error
+              ? redactDiagnosticText(error.message)
+              : "transport failure",
+          );
+        }
 
-      if (!response.ok) {
-        const body = await readBoundedBody(
+        if (response.ok) break;
+        errorBody = await readBoundedBody(
           response,
           Math.min(maxResponseBytes, 65_536),
           signal,
@@ -390,19 +463,27 @@ export function createOpenAICompatibleAdapter(
             "canceled",
             "invocation was canceled while reading provider error",
           );
+        // 新模型拒绝旧参数时自动降级一次，避免用户配置正确却一直 400。
+        if (response.status === 400 && attempt < 2) {
+          const relaxed = relaxBadRequest(errorBody, compat);
+          if (relaxed !== undefined) {
+            compat = relaxed;
+            continue;
+          }
+        }
         const category =
           response.status === 400
-            ? categorizeBadRequest(body)
+            ? categorizeBadRequest(errorBody)
             : categorizeStatus(response.status);
         const delay = retryAfterMs(response.headers);
         // 网关/供应商的错误正文里通常只有错误码和原因，标准字段默认带出，
         // 否则任务详情只能看到「provider responded with 400」这种无用信息。
-        const summary = providerErrorSummary(body);
+        const summary = providerErrorSummary(errorBody);
         const detail =
           summary !== undefined
             ? ` — ${redactDiagnosticText(summary.replace(/\s+/g, " ").trim(), 220)}`
-            : options.includeErrorDetail && body.trim().length > 0
-              ? ` — ${redactDiagnosticText(body.replace(/\s+/g, " ").trim(), 220)}`
+            : options.includeErrorDetail && errorBody.trim().length > 0
+              ? ` — ${redactDiagnosticText(errorBody.replace(/\s+/g, " ").trim(), 220)}`
               : "";
         throw new ModelInvocationError(
           category,
@@ -410,6 +491,11 @@ export function createOpenAICompatibleAdapter(
           ...(delay === undefined ? [] : [delay]),
         );
       }
+      if (response === undefined)
+        throw new ModelInvocationError(
+          "connection_failed",
+          "provider request failed",
+        );
 
       if (
         options.stream ||
