@@ -16,6 +16,12 @@ export type LocalGatewayOptions = {
   baseUrl: string;
   /** 可选 Bearer 密钥；缺省时不发送 Authorization 头。 */
   apiKey?: string | undefined;
+  /**
+   * 按候选账号解析密钥。同一 provider 下挂多个账号（不同网关分组/令牌）时必须用这个，
+   * 否则所有账号都会拿第一个账号的密钥去请求，上游会回
+   * 「Model ... is not supported by any configured account in this group」。
+   */
+  resolveApiKey?: ((accountName: string) => Promise<string>) | undefined;
   /** 默认 "openai-compatible"，需与 local-models 生成的候选 provider 一致。 */
   provider?: string | undefined;
   fetchImpl?: typeof fetch | undefined;
@@ -36,7 +42,7 @@ export function createLocalGatewayAdapter(
   const adapter = createOpenAICompatibleAdapter({
     provider,
     baseUrl: options.baseUrl,
-    resolveApiKey: async () => apiKey,
+    resolveApiKey: options.resolveApiKey ?? (async () => apiKey),
     ...(options.fetchImpl === undefined
       ? {}
       : { fetchImpl: options.fetchImpl }),

@@ -95,6 +95,28 @@ describe("local OpenAI-compatible gateway", () => {
     expect(headers["content-type"]).toBe("application/json");
   });
 
+  it("resolves a different key per candidate account", async () => {
+    // 同一个网关下挂多个账号（不同分组/令牌）时，每个候选必须用自己的密钥，
+    // 否则上游会回「model ... is not supported by any configured account in this group」。
+    const { adapter, calls } = gatewayWith(
+      () => jsonResponse({ choices: [{ message: { content: "ok" } }] }),
+      {
+        resolveApiKey: async (accountName) => `key-${accountName}`,
+      },
+    );
+
+    await adapter.invoke(candidate, request, new AbortController().signal);
+    await adapter.invoke(
+      { ...candidate, accountName: "second" },
+      request,
+      new AbortController().signal,
+    );
+
+    expect(
+      calls.map((call) => (call.init.headers as Record<string, string>).authorization),
+    ).toEqual(["Bearer key-local", "Bearer key-second"]);
+  });
+
   it("maps HTTP failures to the shared error category", async () => {
     const { adapter } = gatewayWith(
       () => new Response("gateway exploded", { status: 500 }),
