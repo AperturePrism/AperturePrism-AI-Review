@@ -329,7 +329,7 @@ function AuthedConsole(props: { onLogout: () => void }) {
           </button>
         </div>
 
-        <nav className="rd-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" ref={navRef} aria-label="主导航">
+        <nav className="rd-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-drawer" ref={navRef} aria-label="主导航">
           {nav.map((group, gi) => {
             const groupKey = group.title ?? `group-${gi}`;
             const collapsed = Boolean(group.title) && collapsedGroups.includes(groupKey);

@@ -206,6 +206,14 @@ html.app-zoom-locked body {
 @utility pb-safe {
   padding-bottom: var(--safe-bottom);
 }
+/* 侧栏菜单列表的底部留白：APP 里若系统没报出底部安全区（三键导航栏常见），
+   最后几项会被导航栏压住点不了，这里至少留出一条导航栏的高度。 */
+@utility pb-drawer {
+  padding-bottom: 1rem;
+}
+:root[data-runtime="app"] .pb-drawer {
+  padding-bottom: calc(max(var(--safe-bottom), 3.5rem) + 0.5rem);
+}
 @utility pl-safe {
   padding-left: var(--safe-left);
 }
