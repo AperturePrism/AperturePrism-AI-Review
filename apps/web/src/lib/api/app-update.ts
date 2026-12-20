@@ -28,7 +28,7 @@ const REASONS: Record<string, string> = {
   "updates directory is missing": "安装包目录不存在，请重新下载",
   "apk file is missing": "下载的安装包已丢失，请重新下载",
   "apk file is outside the updates directory": "安装包位置异常，请重新下载",
-  download_failed: "下载失败，请检查网络后重试",
+  download_failed: "下载失败：网络较慢或连接中断，请切换网络后重试",
   download_corrupt: "安装包校验未通过，已丢弃，请重新下载",
   install_permission_required: "请在刚打开的设置页允许本应用安装应用，然后回来再点一次",
   apk_signature_mismatch:

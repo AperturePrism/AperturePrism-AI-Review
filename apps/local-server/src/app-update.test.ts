@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  apkDownloadSources,
   checkAppUpdate,
   checkManifestUpdate,
   compareVersions,
+  DOWNLOAD_MIRROR_PREFIXES,
   downloadAppUpdate,
   downloadManifestUpdate,
   getDownloadProgress,
@@ -118,9 +120,64 @@ describe("downloadAppUpdate", () => {
     await expect(downloadAppUpdate(fakeFetch(list), dir, "../../etc", false)).rejects.toMatchObject({ reason: "invalid_version" });
     expect(existsSync(join(dir, "updates"))).toBe(false);
   });
+  it("downloads large APKs in parallel range chunks and verifies the result", async () => {
+    const big = Buffer.alloc(5 * 1024 * 1024 + 123);
+    for (let i = 0; i < big.length; i += 4096) big.writeUInt32LE(i, i);
+    const bigSha = createHash("sha256").update(big).digest("hex");
+    const bigList = [release("app-v2.0.0", [arm64(APK_URL, { size: big.length, digest: `sha256:${bigSha}` })])];
+    const ranges: string[] = [];
+    const ranged: FetchLike = async (input, init) => {
+      if (input.startsWith("https://api.github.com/")) return Response.json(bigList);
+      if (input === APK_URL) {
+        const range = new Headers(init?.headers).get("range");
+        if (!range) return new Response(new Uint8Array(big));
+        ranges.push(range);
+        const match = /^bytes=(\d+)-(\d+)$/.exec(range);
+        if (!match) throw new Error(`bad range ${range}`);
+        const start = Number(match[1]);
+        const end = Number(match[2]);
+        const slice = big.subarray(start, end + 1);
+        return new Response(new Uint8Array(slice), {
+          status: 206,
+          headers: {
+            "content-range": `bytes ${start}-${end}/${big.length}`,
+            "content-length": String(slice.length),
+          },
+        });
+      }
+      throw new Error(`unexpected ${input}`);
+    };
+    const dir = tmp();
+    const result = await downloadAppUpdate(ranged, dir, "app-v2.0.0", false);
+    expect(result.sha256).toBe(bigSha);
+    expect(readFileSync(result.file).equals(big)).toBe(true);
+    expect(ranges.length).toBeGreaterThanOrEqual(Math.ceil(big.length / (2 * 1024 * 1024)));
+    expect(getDownloadProgress()).toMatchObject({ active: false, received: big.length });
+  });
+  it("only adds mirror sources for GitHub release downloads", () => {
+    const sources = apkDownloadSources(APK_URL);
+    expect(sources[0]).toBe(APK_URL);
+    expect(sources).toEqual([APK_URL, ...DOWNLOAD_MIRROR_PREFIXES.map((prefix) => `${prefix}${APK_URL}`)]);
+    expect(apkDownloadSources("https://evil.test/a.apk")).toEqual(["https://evil.test/a.apk"]);
+  });
+  it("falls back to a mirror when direct GitHub download fails", async () => {
+    const dir = tmp();
+    const mirror = `${DOWNLOAD_MIRROR_PREFIXES[0]}${APK_URL}`;
+    const mixed: FetchLike = async (input) => {
+      if (input.startsWith("https://api.github.com/")) return Response.json(list);
+      if (input === APK_URL) throw new Error("connect timeout");
+      if (input === mirror) return new Response(new Uint8Array(APK));
+      throw new Error(`unexpected ${input}`);
+    };
+    const result = await downloadAppUpdate(mixed, dir, "app-v1.4.0", false);
+    expect(readFileSync(result.file)).toEqual(APK);
+    expect(result.sha256).toBe(SHA);
+  });
 });
 
 const MANIFEST_URL = "https://github.com/AperturePrism/AperturePrism-AI-Review/releases/latest/download/latest.json";
+const MANIFEST_ASSET_URL =
+  "https://github.com/AperturePrism/AperturePrism-AI-Review/releases/download/app-v1.4.0/latest.json";
 
 const manifest = (overrides: Record<string, unknown> = {}) => ({
   version: "1.4.0",
@@ -134,8 +191,14 @@ const manifest = (overrides: Record<string, unknown> = {}) => ({
 });
 
 function manifestFetch(body: unknown, apkBody: Buffer = APK): FetchLike {
+  const releases = [
+    // Docker 正式版可能占用仓库 Latest 且没有 latest.json，不能被当成 APP 清单
+    release("v1.9.0", [], { name: "v1.9.0 · Docker 部署版" }),
+    release("app-v1.4.0", [{ name: "latest.json", browser_download_url: MANIFEST_ASSET_URL }]),
+  ];
   return async (input) => {
-    if (input === MANIFEST_URL) return Response.json(body);
+    if (input.startsWith("https://api.github.com/")) return Response.json(releases);
+    if (input === MANIFEST_ASSET_URL) return Response.json(body);
     if (input === APK_URL) return new Response(new Uint8Array(apkBody));
     throw new Error(`unexpected ${input}`);
   };
@@ -170,10 +233,15 @@ describe("checkManifestUpdate", () => {
     expect(same.updateAvailable).toBe(false);
   });
   it("treats a missing manifest (404) as no update", async () => {
-    const missing: FetchLike = async () => new Response("", { status: 404 });
-    const result = await checkManifestUpdate(missing, MANIFEST_URL, "1.3.0");
+    const noAppRelease: FetchLike = async (input) => {
+      if (input.startsWith("https://api.github.com/")) return Response.json([]);
+      return new Response("", { status: 404 });
+    };
+    const result = await checkManifestUpdate(noAppRelease, MANIFEST_URL, "1.3.0");
     expect(result.latest).toBeNull();
     expect(result.updateAvailable).toBe(false);
+    const custom: FetchLike = async () => new Response("", { status: 404 });
+    expect((await checkManifestUpdate(custom, "https://example.test/latest.json", "1.3.0")).latest).toBeNull();
   });
   it("reports manifest_unreachable without trusting a broken manifest", async () => {
     const down: FetchLike = async () => { throw new Error("offline"); };

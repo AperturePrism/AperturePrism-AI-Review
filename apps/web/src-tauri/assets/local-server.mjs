@@ -6,7 +6,7 @@ var __export = (target, all) => {
 };
 
 // apps/local-server/src/index.ts
-import { chmodSync as chmodSync4, existsSync as existsSync7, mkdirSync as mkdirSync6, rmSync as rmSync3, writeFileSync as writeFileSync4 } from "node:fs";
+import { chmodSync as chmodSync4, existsSync as existsSync7, mkdirSync as mkdirSync6, rmSync as rmSync3, writeFileSync as writeFileSync5 } from "node:fs";
 import { join as join11 } from "node:path";
 
 // apps/local-server/src/config.ts
@@ -11291,15 +11291,15 @@ async function deleteResults(db, body, actor) {
 var sqliteMigrations = [
   {
     name: "0000_init.sql",
-    sql: "CREATE TABLE `analysis_tasks` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`task_type` text NOT NULL,\r\n	`repository_id` text,\r\n	`subject_number` integer,\r\n	`subject_revision` text NOT NULL,\r\n	`policy_version` text NOT NULL,\r\n	`dedupe_key` text NOT NULL,\r\n	`status` text DEFAULT 'queued' NOT NULL,\r\n	`priority` integer DEFAULT 0 NOT NULL,\r\n	`payload` text NOT NULL,\r\n	`pending_payload` text,\r\n	`lease_owner` text,\r\n	`lease_expires_at` integer,\r\n	`heartbeat_at` integer,\r\n	`attempt_count` integer DEFAULT 0 NOT NULL,\r\n	`max_attempts` integer DEFAULT 3 NOT NULL,\r\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`last_error_category` text,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `analysis_tasks_dedupe_key_unique` ON `analysis_tasks` (`dedupe_key`);--> statement-breakpoint\r\nCREATE INDEX `analysis_tasks_claim_idx` ON `analysis_tasks` (`status`,`next_attempt_at`,`priority`);--> statement-breakpoint\r\nCREATE INDEX `analysis_tasks_lease_expiry_idx` ON `analysis_tasks` (`lease_expires_at`);--> statement-breakpoint\r\nCREATE TABLE `audit_logs` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`actor` text DEFAULT '' NOT NULL,\r\n	`action` text NOT NULL,\r\n	`target` text,\r\n	`detail` text DEFAULT '{}' NOT NULL,\r\n	`ip` text,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\r\n);\r\n--> statement-breakpoint\r\nCREATE INDEX `audit_logs_created_idx` ON `audit_logs` (`created_at`);--> statement-breakpoint\r\nCREATE TABLE `external_publications` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`task_id` text NOT NULL,\r\n	`idempotency_key` text NOT NULL,\r\n	`external_object_id` text,\r\n	`channel` text NOT NULL,\r\n	`check_run_completed_at` integer,\r\n	`issue_comment_pending_attempt_id` text,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `external_publications_idempotency_unique` ON `external_publications` (`idempotency_key`);--> statement-breakpoint\r\nCREATE INDEX `external_publications_pending_check_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'check_run' and \"external_publications\".\"check_run_completed_at\" is null;--> statement-breakpoint\r\nCREATE INDEX `external_publications_pending_issue_comment_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'github_issue_comment' and \"external_publications\".\"issue_comment_pending_attempt_id\" is not null;--> statement-breakpoint\r\nCREATE TABLE `github_installations` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`github_installation_id` text NOT NULL,\r\n	`account_login` text NOT NULL,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `github_installations_external_id_unique` ON `github_installations` (`github_installation_id`);--> statement-breakpoint\r\nCREATE TABLE `issue_documents` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`repository_id` text,\r\n	`issue_number` integer NOT NULL,\r\n	`title` text NOT NULL,\r\n	`body` text NOT NULL,\r\n	`versions` text DEFAULT '[]' NOT NULL,\r\n	`error_codes` text DEFAULT '[]' NOT NULL,\r\n	`paths` text DEFAULT '[]' NOT NULL,\r\n	`languages` text DEFAULT '[]' NOT NULL,\r\n	`has_stack_trace` integer DEFAULT false NOT NULL,\r\n	`has_reproduction` integer DEFAULT false NOT NULL,\r\n	`content_hash` text,\r\n	`indexed_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `issue_documents_repo_issue_unique` ON `issue_documents` (`repository_id`,`issue_number`);--> statement-breakpoint\r\nCREATE TABLE `label_rules` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`key` text NOT NULL,\r\n	`label` text NOT NULL,\r\n	`enabled` integer DEFAULT true NOT NULL,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `label_rules_key_unique` ON `label_rules` (`key`);--> statement-breakpoint\r\nCREATE TABLE `model_role_policies` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`role` text NOT NULL,\r\n	`version` text NOT NULL,\r\n	`candidates` text NOT NULL,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `model_role_policies_role_version_unique` ON `model_role_policies` (`role`,`version`);--> statement-breakpoint\r\nCREATE TABLE `outbox_events` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`topic` text NOT NULL,\r\n	`aggregate_id` text NOT NULL,\r\n	`payload` text NOT NULL,\r\n	`available_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`published_at` integer,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\r\n);\r\n--> statement-breakpoint\r\nCREATE INDEX `outbox_events_publish_idx` ON `outbox_events` (`published_at`,`available_at`);--> statement-breakpoint\r\nCREATE TABLE `provider_accounts` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`provider` text NOT NULL,\r\n	`name` text NOT NULL,\r\n	`encrypted_credential` text NOT NULL,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `provider_accounts_provider_name_unique` ON `provider_accounts` (`provider`,`name`);--> statement-breakpoint\r\nCREATE TABLE `pull_request_auto_merges` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`task_id` text NOT NULL,\r\n	`repository_id` text NOT NULL,\r\n	`installation_id` text NOT NULL,\r\n	`repository_full_name` text NOT NULL,\r\n	`pull_number` integer NOT NULL,\r\n	`head_sha` text NOT NULL,\r\n	`method` text DEFAULT 'squash' NOT NULL,\r\n	`status` text DEFAULT 'pending' NOT NULL,\r\n	`reason` text DEFAULT 'awaiting_checks' NOT NULL,\r\n	`message` text,\r\n	`merge_commit_sha` text,\r\n	`attempts` integer DEFAULT 0 NOT NULL,\r\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`completed_at` integer,\r\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE cascade,\r\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade,\r\n	CONSTRAINT \"pull_request_auto_merges_pull_positive\" CHECK(\"pull_request_auto_merges\".\"pull_number\" > 0),\r\n	CONSTRAINT \"pull_request_auto_merges_attempts_nonnegative\" CHECK(\"pull_request_auto_merges\".\"attempts\" >= 0),\r\n	CONSTRAINT \"pull_request_auto_merges_method_valid\" CHECK(\"pull_request_auto_merges\".\"method\" in ('merge', 'squash', 'rebase')),\r\n	CONSTRAINT \"pull_request_auto_merges_status_valid\" CHECK(\"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked', 'merged', 'canceled'))\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `pull_request_auto_merges_task_unique` ON `pull_request_auto_merges` (`task_id`);--> statement-breakpoint\r\nCREATE INDEX `pull_request_auto_merges_pending_idx` ON `pull_request_auto_merges` (`next_attempt_at`,`id`) WHERE \"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked');--> statement-breakpoint\r\nCREATE INDEX `pull_request_auto_merges_repository_idx` ON `pull_request_auto_merges` (`repository_id`,`created_at`);--> statement-breakpoint\r\nCREATE TABLE `repo_memory` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`repository_id` text,\r\n	`kind` text NOT NULL,\r\n	`title` text NOT NULL,\r\n	`content` text NOT NULL,\r\n	`source_type` text,\r\n	`source_ref` text,\r\n	`consolidated` integer DEFAULT false NOT NULL,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\r\n);\r\n--> statement-breakpoint\r\nCREATE INDEX `repo_memory_repo_kind_idx` ON `repo_memory` (`repository_id`,`kind`);--> statement-breakpoint\r\nCREATE INDEX `repo_memory_consolidated_idx` ON `repo_memory` (`consolidated`);--> statement-breakpoint\r\nCREATE TABLE `repositories` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`github_id` text NOT NULL,\r\n	`owner` text NOT NULL,\r\n	`name` text NOT NULL,\r\n	`installation_id` text,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `repositories_github_id_unique` ON `repositories` (`github_id`);--> statement-breakpoint\r\nCREATE TABLE `repository_grants` (\r\n	`user_login` text NOT NULL,\r\n	`repository_id` text NOT NULL,\r\n	`access` text DEFAULT 'view' NOT NULL,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	PRIMARY KEY(`user_login`, `repository_id`),\r\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade,\r\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\r\n);\r\n--> statement-breakpoint\r\nCREATE INDEX `repository_grants_repo_idx` ON `repository_grants` (`repository_id`);--> statement-breakpoint\r\nCREATE TABLE `repository_settings` (\r\n	`repository_id` text NOT NULL,\r\n	`key` text NOT NULL,\r\n	`value` text NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	PRIMARY KEY(`repository_id`, `key`),\r\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\r\n);\r\n--> statement-breakpoint\r\nCREATE INDEX `repository_settings_repo_idx` ON `repository_settings` (`repository_id`);--> statement-breakpoint\r\nCREATE TABLE `scan_configs` (\r\n	`repository_id` text PRIMARY KEY NOT NULL,\r\n	`enabled` integer DEFAULT true NOT NULL,\r\n	`interval_minutes` integer DEFAULT 1440 NOT NULL,\r\n	`max_issues` integer DEFAULT 50 NOT NULL,\r\n	`max_prs` integer DEFAULT 20 NOT NULL,\r\n	`auto_analyze_issues` integer DEFAULT true NOT NULL,\r\n	`auto_analyze_prs` integer DEFAULT true NOT NULL,\r\n	`create_tracking_issues` integer DEFAULT false NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\r\n);\r\n--> statement-breakpoint\r\nCREATE TABLE `scan_runs` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`repository_id` text,\r\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`finished_at` integer,\r\n	`status` text DEFAULT 'running' NOT NULL,\r\n	`trigger` text DEFAULT 'scheduled' NOT NULL,\r\n	`scanned_issues` integer DEFAULT 0 NOT NULL,\r\n	`scanned_prs` integer DEFAULT 0 NOT NULL,\r\n	`created_issue_tasks` integer DEFAULT 0 NOT NULL,\r\n	`created_pr_tasks` integer DEFAULT 0 NOT NULL,\r\n	`created_tracking_issues` integer DEFAULT 0 NOT NULL,\r\n	`skipped` integer DEFAULT 0 NOT NULL,\r\n	`error` text,\r\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\r\n);\r\n--> statement-breakpoint\r\nCREATE INDEX `scan_runs_repo_started_idx` ON `scan_runs` (`repository_id`,`started_at`);--> statement-breakpoint\r\nCREATE TABLE `scan_tracking` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`repository_id` text,\r\n	`subject_type` text NOT NULL,\r\n	`subject_number` integer NOT NULL,\r\n	`tracking_issue_number` integer NOT NULL,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `scan_tracking_repo_subject_unique` ON `scan_tracking` (`repository_id`,`subject_type`,`subject_number`);--> statement-breakpoint\r\nCREATE TABLE `subject_results` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`subject_type` text NOT NULL,\r\n	`subject_number` integer NOT NULL,\r\n	`repository_full_name` text NOT NULL,\r\n	`revision` text NOT NULL,\r\n	`task_id` text,\r\n	`result` text NOT NULL,\r\n	`published` integer DEFAULT false NOT NULL,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `subject_results_task_unique` ON `subject_results` (`task_id`);--> statement-breakpoint\r\nCREATE INDEX `subject_results_type_number_idx` ON `subject_results` (`subject_type`,`subject_number`,`created_at`);--> statement-breakpoint\r\nCREATE TABLE `system_settings` (\r\n	`key` text PRIMARY KEY NOT NULL,\r\n	`value` text NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\r\n);\r\n--> statement-breakpoint\r\nCREATE INDEX `system_settings_key_idx` ON `system_settings` (`key`);--> statement-breakpoint\r\nCREATE TABLE `task_attempts` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`task_id` text NOT NULL,\r\n	`attempt_number` integer NOT NULL,\r\n	`worker_id` text NOT NULL,\r\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`finished_at` integer,\r\n	`error_category` text,\r\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `task_attempts_task_number_unique` ON `task_attempts` (`task_id`,`attempt_number`);--> statement-breakpoint\r\nCREATE TABLE `task_events` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`task_id` text NOT NULL,\r\n	`event_type` text NOT NULL,\r\n	`data` text NOT NULL,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\r\n);\r\n--> statement-breakpoint\r\nCREATE INDEX `task_events_task_created_idx` ON `task_events` (`task_id`,`created_at`);--> statement-breakpoint\r\nCREATE TABLE `user_sessions` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`user_login` text NOT NULL,\r\n	`token_hash` text NOT NULL,\r\n	`auth_method` text NOT NULL,\r\n	`issued_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`expires_at` integer NOT NULL,\r\n	`last_seen_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`revoked_at` integer,\r\n	`user_agent` text,\r\n	`ip` text,\r\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `user_sessions_token_hash_unique` ON `user_sessions` (`token_hash`);--> statement-breakpoint\r\nCREATE INDEX `user_sessions_user_revoked_idx` ON `user_sessions` (`user_login`,`revoked_at`);--> statement-breakpoint\r\nCREATE TABLE `users` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`login` text NOT NULL,\r\n	`display_name` text DEFAULT '' NOT NULL,\r\n	`is_admin` integer DEFAULT false NOT NULL,\r\n	`is_read_only` integer DEFAULT false NOT NULL,\r\n	`password_hash` text,\r\n	`totp_secret` text,\r\n	`totp_enabled` integer DEFAULT false NOT NULL,\r\n	`last_login_at` integer,\r\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `users_login_unique` ON `users` (`login`);--> statement-breakpoint\r\nCREATE TABLE `webhook_deliveries` (\r\n	`id` text PRIMARY KEY NOT NULL,\r\n	`delivery_id` text NOT NULL,\r\n	`event_name` text NOT NULL,\r\n	`payload` text NOT NULL,\r\n	`received_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\r\n	`processed_at` integer,\r\n	`processing_status` text DEFAULT 'received' NOT NULL,\r\n	`task_id` text,\r\n	`outcome_reason` text\r\n);\r\n--> statement-breakpoint\r\nCREATE UNIQUE INDEX `webhook_deliveries_delivery_id_unique` ON `webhook_deliveries` (`delivery_id`);"
+    sql: "CREATE TABLE `analysis_tasks` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_type` text NOT NULL,\n	`repository_id` text,\n	`subject_number` integer,\n	`subject_revision` text NOT NULL,\n	`policy_version` text NOT NULL,\n	`dedupe_key` text NOT NULL,\n	`status` text DEFAULT 'queued' NOT NULL,\n	`priority` integer DEFAULT 0 NOT NULL,\n	`payload` text NOT NULL,\n	`pending_payload` text,\n	`lease_owner` text,\n	`lease_expires_at` integer,\n	`heartbeat_at` integer,\n	`attempt_count` integer DEFAULT 0 NOT NULL,\n	`max_attempts` integer DEFAULT 3 NOT NULL,\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`last_error_category` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `analysis_tasks_dedupe_key_unique` ON `analysis_tasks` (`dedupe_key`);--> statement-breakpoint\nCREATE INDEX `analysis_tasks_claim_idx` ON `analysis_tasks` (`status`,`next_attempt_at`,`priority`);--> statement-breakpoint\nCREATE INDEX `analysis_tasks_lease_expiry_idx` ON `analysis_tasks` (`lease_expires_at`);--> statement-breakpoint\nCREATE TABLE `audit_logs` (\n	`id` text PRIMARY KEY NOT NULL,\n	`actor` text DEFAULT '' NOT NULL,\n	`action` text NOT NULL,\n	`target` text,\n	`detail` text DEFAULT '{}' NOT NULL,\n	`ip` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `audit_logs_created_idx` ON `audit_logs` (`created_at`);--> statement-breakpoint\nCREATE TABLE `external_publications` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`idempotency_key` text NOT NULL,\n	`external_object_id` text,\n	`channel` text NOT NULL,\n	`check_run_completed_at` integer,\n	`issue_comment_pending_attempt_id` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `external_publications_idempotency_unique` ON `external_publications` (`idempotency_key`);--> statement-breakpoint\nCREATE INDEX `external_publications_pending_check_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'check_run' and \"external_publications\".\"check_run_completed_at\" is null;--> statement-breakpoint\nCREATE INDEX `external_publications_pending_issue_comment_idx` ON `external_publications` (`updated_at`,`id`) WHERE \"external_publications\".\"channel\" = 'github_issue_comment' and \"external_publications\".\"issue_comment_pending_attempt_id\" is not null;--> statement-breakpoint\nCREATE TABLE `github_installations` (\n	`id` text PRIMARY KEY NOT NULL,\n	`github_installation_id` text NOT NULL,\n	`account_login` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `github_installations_external_id_unique` ON `github_installations` (`github_installation_id`);--> statement-breakpoint\nCREATE TABLE `issue_documents` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`issue_number` integer NOT NULL,\n	`title` text NOT NULL,\n	`body` text NOT NULL,\n	`versions` text DEFAULT '[]' NOT NULL,\n	`error_codes` text DEFAULT '[]' NOT NULL,\n	`paths` text DEFAULT '[]' NOT NULL,\n	`languages` text DEFAULT '[]' NOT NULL,\n	`has_stack_trace` integer DEFAULT false NOT NULL,\n	`has_reproduction` integer DEFAULT false NOT NULL,\n	`content_hash` text,\n	`indexed_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `issue_documents_repo_issue_unique` ON `issue_documents` (`repository_id`,`issue_number`);--> statement-breakpoint\nCREATE TABLE `label_rules` (\n	`id` text PRIMARY KEY NOT NULL,\n	`key` text NOT NULL,\n	`label` text NOT NULL,\n	`enabled` integer DEFAULT true NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `label_rules_key_unique` ON `label_rules` (`key`);--> statement-breakpoint\nCREATE TABLE `model_role_policies` (\n	`id` text PRIMARY KEY NOT NULL,\n	`role` text NOT NULL,\n	`version` text NOT NULL,\n	`candidates` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `model_role_policies_role_version_unique` ON `model_role_policies` (`role`,`version`);--> statement-breakpoint\nCREATE TABLE `outbox_events` (\n	`id` text PRIMARY KEY NOT NULL,\n	`topic` text NOT NULL,\n	`aggregate_id` text NOT NULL,\n	`payload` text NOT NULL,\n	`available_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`published_at` integer,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `outbox_events_publish_idx` ON `outbox_events` (`published_at`,`available_at`);--> statement-breakpoint\nCREATE TABLE `provider_accounts` (\n	`id` text PRIMARY KEY NOT NULL,\n	`provider` text NOT NULL,\n	`name` text NOT NULL,\n	`encrypted_credential` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `provider_accounts_provider_name_unique` ON `provider_accounts` (`provider`,`name`);--> statement-breakpoint\nCREATE TABLE `pull_request_auto_merges` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`repository_id` text NOT NULL,\n	`installation_id` text NOT NULL,\n	`repository_full_name` text NOT NULL,\n	`pull_number` integer NOT NULL,\n	`head_sha` text NOT NULL,\n	`method` text DEFAULT 'squash' NOT NULL,\n	`status` text DEFAULT 'pending' NOT NULL,\n	`reason` text DEFAULT 'awaiting_checks' NOT NULL,\n	`message` text,\n	`merge_commit_sha` text,\n	`attempts` integer DEFAULT 0 NOT NULL,\n	`next_attempt_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`completed_at` integer,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE cascade,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade,\n	CONSTRAINT \"pull_request_auto_merges_pull_positive\" CHECK(\"pull_request_auto_merges\".\"pull_number\" > 0),\n	CONSTRAINT \"pull_request_auto_merges_attempts_nonnegative\" CHECK(\"pull_request_auto_merges\".\"attempts\" >= 0),\n	CONSTRAINT \"pull_request_auto_merges_method_valid\" CHECK(\"pull_request_auto_merges\".\"method\" in ('merge', 'squash', 'rebase')),\n	CONSTRAINT \"pull_request_auto_merges_status_valid\" CHECK(\"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked', 'merged', 'canceled'))\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `pull_request_auto_merges_task_unique` ON `pull_request_auto_merges` (`task_id`);--> statement-breakpoint\nCREATE INDEX `pull_request_auto_merges_pending_idx` ON `pull_request_auto_merges` (`next_attempt_at`,`id`) WHERE \"pull_request_auto_merges\".\"status\" in ('pending', 'waiting', 'blocked');--> statement-breakpoint\nCREATE INDEX `pull_request_auto_merges_repository_idx` ON `pull_request_auto_merges` (`repository_id`,`created_at`);--> statement-breakpoint\nCREATE TABLE `repo_memory` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`kind` text NOT NULL,\n	`title` text NOT NULL,\n	`content` text NOT NULL,\n	`source_type` text,\n	`source_ref` text,\n	`consolidated` integer DEFAULT false NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `repo_memory_repo_kind_idx` ON `repo_memory` (`repository_id`,`kind`);--> statement-breakpoint\nCREATE INDEX `repo_memory_consolidated_idx` ON `repo_memory` (`consolidated`);--> statement-breakpoint\nCREATE TABLE `repositories` (\n	`id` text PRIMARY KEY NOT NULL,\n	`github_id` text NOT NULL,\n	`owner` text NOT NULL,\n	`name` text NOT NULL,\n	`installation_id` text,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `repositories_github_id_unique` ON `repositories` (`github_id`);--> statement-breakpoint\nCREATE TABLE `repository_grants` (\n	`user_login` text NOT NULL,\n	`repository_id` text NOT NULL,\n	`access` text DEFAULT 'view' NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	PRIMARY KEY(`user_login`, `repository_id`),\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `repository_grants_repo_idx` ON `repository_grants` (`repository_id`);--> statement-breakpoint\nCREATE TABLE `repository_settings` (\n	`repository_id` text NOT NULL,\n	`key` text NOT NULL,\n	`value` text NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	PRIMARY KEY(`repository_id`, `key`),\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `repository_settings_repo_idx` ON `repository_settings` (`repository_id`);--> statement-breakpoint\nCREATE TABLE `scan_configs` (\n	`repository_id` text PRIMARY KEY NOT NULL,\n	`enabled` integer DEFAULT true NOT NULL,\n	`interval_minutes` integer DEFAULT 1440 NOT NULL,\n	`max_issues` integer DEFAULT 50 NOT NULL,\n	`max_prs` integer DEFAULT 20 NOT NULL,\n	`auto_analyze_issues` integer DEFAULT true NOT NULL,\n	`auto_analyze_prs` integer DEFAULT true NOT NULL,\n	`create_tracking_issues` integer DEFAULT false NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE TABLE `scan_runs` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`finished_at` integer,\n	`status` text DEFAULT 'running' NOT NULL,\n	`trigger` text DEFAULT 'scheduled' NOT NULL,\n	`scanned_issues` integer DEFAULT 0 NOT NULL,\n	`scanned_prs` integer DEFAULT 0 NOT NULL,\n	`created_issue_tasks` integer DEFAULT 0 NOT NULL,\n	`created_pr_tasks` integer DEFAULT 0 NOT NULL,\n	`created_tracking_issues` integer DEFAULT 0 NOT NULL,\n	`skipped` integer DEFAULT 0 NOT NULL,\n	`error` text,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `scan_runs_repo_started_idx` ON `scan_runs` (`repository_id`,`started_at`);--> statement-breakpoint\nCREATE TABLE `scan_tracking` (\n	`id` text PRIMARY KEY NOT NULL,\n	`repository_id` text,\n	`subject_type` text NOT NULL,\n	`subject_number` integer NOT NULL,\n	`tracking_issue_number` integer NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`repository_id`) REFERENCES `repositories`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `scan_tracking_repo_subject_unique` ON `scan_tracking` (`repository_id`,`subject_type`,`subject_number`);--> statement-breakpoint\nCREATE TABLE `subject_results` (\n	`id` text PRIMARY KEY NOT NULL,\n	`subject_type` text NOT NULL,\n	`subject_number` integer NOT NULL,\n	`repository_full_name` text NOT NULL,\n	`revision` text NOT NULL,\n	`task_id` text,\n	`result` text NOT NULL,\n	`published` integer DEFAULT false NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `subject_results_task_unique` ON `subject_results` (`task_id`);--> statement-breakpoint\nCREATE INDEX `subject_results_type_number_idx` ON `subject_results` (`subject_type`,`subject_number`,`created_at`);--> statement-breakpoint\nCREATE TABLE `system_settings` (\n	`key` text PRIMARY KEY NOT NULL,\n	`value` text NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `system_settings_key_idx` ON `system_settings` (`key`);--> statement-breakpoint\nCREATE TABLE `task_attempts` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`attempt_number` integer NOT NULL,\n	`worker_id` text NOT NULL,\n	`started_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`finished_at` integer,\n	`error_category` text,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `task_attempts_task_number_unique` ON `task_attempts` (`task_id`,`attempt_number`);--> statement-breakpoint\nCREATE TABLE `task_events` (\n	`id` text PRIMARY KEY NOT NULL,\n	`task_id` text NOT NULL,\n	`event_type` text NOT NULL,\n	`data` text NOT NULL,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	FOREIGN KEY (`task_id`) REFERENCES `analysis_tasks`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `task_events_task_created_idx` ON `task_events` (`task_id`,`created_at`);--> statement-breakpoint\nCREATE TABLE `user_sessions` (\n	`id` text PRIMARY KEY NOT NULL,\n	`user_login` text NOT NULL,\n	`token_hash` text NOT NULL,\n	`auth_method` text NOT NULL,\n	`issued_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`expires_at` integer NOT NULL,\n	`last_seen_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`revoked_at` integer,\n	`user_agent` text,\n	`ip` text,\n	FOREIGN KEY (`user_login`) REFERENCES `users`(`login`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `user_sessions_token_hash_unique` ON `user_sessions` (`token_hash`);--> statement-breakpoint\nCREATE INDEX `user_sessions_user_revoked_idx` ON `user_sessions` (`user_login`,`revoked_at`);--> statement-breakpoint\nCREATE TABLE `users` (\n	`id` text PRIMARY KEY NOT NULL,\n	`login` text NOT NULL,\n	`display_name` text DEFAULT '' NOT NULL,\n	`is_admin` integer DEFAULT false NOT NULL,\n	`is_read_only` integer DEFAULT false NOT NULL,\n	`password_hash` text,\n	`totp_secret` text,\n	`totp_enabled` integer DEFAULT false NOT NULL,\n	`last_login_at` integer,\n	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `users_login_unique` ON `users` (`login`);--> statement-breakpoint\nCREATE TABLE `webhook_deliveries` (\n	`id` text PRIMARY KEY NOT NULL,\n	`delivery_id` text NOT NULL,\n	`event_name` text NOT NULL,\n	`payload` text NOT NULL,\n	`received_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n	`processed_at` integer,\n	`processing_status` text DEFAULT 'received' NOT NULL,\n	`task_id` text,\n	`outcome_reason` text\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `webhook_deliveries_delivery_id_unique` ON `webhook_deliveries` (`delivery_id`);"
   },
   {
     name: "0001_fts.sql",
-    sql: "CREATE VIRTUAL TABLE `issue_documents_fts` USING fts5(\r\n	`title`,\r\n	`body`,\r\n	content = 'issue_documents',\r\n	content_rowid = 'rowid',\r\n	tokenize = 'trigram'\r\n);\r\n--> statement-breakpoint\r\nCREATE TRIGGER `issue_documents_fts_ai` AFTER INSERT ON `issue_documents` BEGIN\r\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\r\n	VALUES (new.`rowid`, new.`title`, new.`body`);\r\nEND;\r\n--> statement-breakpoint\r\nCREATE TRIGGER `issue_documents_fts_ad` AFTER DELETE ON `issue_documents` BEGIN\r\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\r\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\r\nEND;\r\n--> statement-breakpoint\r\nCREATE TRIGGER `issue_documents_fts_au` AFTER UPDATE ON `issue_documents` BEGIN\r\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\r\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\r\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\r\n	VALUES (new.`rowid`, new.`title`, new.`body`);\r\nEND;\r\n"
+    sql: "CREATE VIRTUAL TABLE `issue_documents_fts` USING fts5(\n	`title`,\n	`body`,\n	content = 'issue_documents',\n	content_rowid = 'rowid',\n	tokenize = 'trigram'\n);\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ai` AFTER INSERT ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n	VALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_ad` AFTER DELETE ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `issue_documents_fts_au` AFTER UPDATE ON `issue_documents` BEGIN\n	INSERT INTO `issue_documents_fts`(`issue_documents_fts`, `rowid`, `title`, `body`)\n	VALUES ('delete', old.`rowid`, old.`title`, old.`body`);\n	INSERT INTO `issue_documents_fts`(`rowid`, `title`, `body`)\n	VALUES (new.`rowid`, new.`title`, new.`body`);\nEND;\n"
   },
   {
     name: "0002_issue_documents_embedding.sql",
-    sql: "ALTER TABLE `issue_documents` ADD `embedding` text;--> statement-breakpoint\r\n"
+    sql: "ALTER TABLE `issue_documents` ADD `embedding` text;--> statement-breakpoint\n"
   }
 ];
 
@@ -12154,17 +12154,45 @@ async function listLogs(db, searchParams) {
 
 // apps/local-server/src/app-update.ts
 import { createHash as createHash2 } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import {
+  closeSync,
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  truncateSync,
+  writeFileSync,
+  writeSync
+} from "node:fs";
 import { join as join3 } from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 var RELEASES_URL = "https://api.github.com/repos/AperturePrism/AperturePrism-AI-Review/releases?per_page=30";
 var CHECK_TIMEOUT_MS = 1e4;
-var DOWNLOAD_TIMEOUT_MS = 10 * 6e4;
+var DOWNLOAD_TIMEOUT_MS = 45 * 6e4;
+var DOWNLOAD_STALL_MS = 3e4;
+var DOWNLOAD_PROBE_MS = 12e3;
+var DOWNLOAD_MIN_PROBE_BYTES = 512 * 1024;
+var RANGE_CHUNK_BYTES = 2 * 1024 * 1024;
+var RANGE_CONCURRENCY = 6;
+var RANGE_CHUNK_TIMEOUT_MS = 10 * 6e4;
+var SOURCE_PROBE_BYTES = 128 * 1024;
+var SOURCE_PROBE_TIMEOUT_MS = 6e3;
 var MAX_APK_BYTES = 300 * 1024 * 1024;
 var NOTES_MAX_CHARS = 2e4;
 var UPDATES_DIR = "updates";
+var DOWNLOAD_MIRROR_PREFIXES = ["https://gh-proxy.com/", "https://gh-proxy.org/"];
+function apkDownloadSources(apkUrl) {
+  if (!isGithubDownloadUrl(apkUrl)) return [apkUrl];
+  return [apkUrl, ...DOWNLOAD_MIRROR_PREFIXES.map((prefix2) => `${prefix2}${apkUrl}`)];
+}
 var DEFAULT_MANIFEST_URL = "https://github.com/AperturePrism/AperturePrism-AI-Review/releases/latest/download/latest.json";
+var MANIFEST_ASSET_NAME = "latest.json";
 var MANIFEST_CHANNEL = "stable";
 var MANIFEST_TIMEOUT_MS = 1e4;
 var COMMIT_MAX_CHARS = 64;
@@ -12289,6 +12317,222 @@ var downloadProgress = { active: false, received: 0, total: null };
 function getDownloadProgress() {
   return { ...downloadProgress };
 }
+async function downloadApkFromSource(fetchImpl, url2, partial2, maxBytes, expectedSize) {
+  const controller = new AbortController();
+  let deadlineTimer;
+  let stallTimer;
+  let probeTimer;
+  const fail2 = (reason) => {
+    if (!controller.signal.aborted) controller.abort(new Error(reason));
+  };
+  const armStall = () => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => fail2("stalled"), DOWNLOAD_STALL_MS);
+  };
+  const hash2 = createHash2("sha256");
+  let received = 0;
+  try {
+    armStall();
+    deadlineTimer = setTimeout(() => fail2("timeout"), DOWNLOAD_TIMEOUT_MS);
+    const response = await fetchImpl(url2, {
+      headers: { "user-agent": "apertureprism-app" },
+      signal: controller.signal
+    });
+    if (!response.ok || !response.body) throw new Error(`http ${response.status}`);
+    const headerLength = Number(response.headers.get("content-length"));
+    downloadProgress = {
+      active: true,
+      received: 0,
+      total: expectedSize ?? (Number.isFinite(headerLength) && headerLength > 0 ? headerLength : null)
+    };
+    probeTimer = setTimeout(() => {
+      if (received < DOWNLOAD_MIN_PROBE_BYTES && (expectedSize === null || received < expectedSize)) {
+        fail2("too_slow");
+      }
+    }, DOWNLOAD_PROBE_MS);
+    const source = Readable.fromWeb(response.body);
+    source.on("data", (chunk) => {
+      received += chunk.length;
+      downloadProgress.received = received;
+      hash2.update(chunk);
+      armStall();
+      if (received > maxBytes) fail2("too_large");
+    });
+    await pipeline(source, createWriteStream(partial2, { mode: 384 }));
+    return { received, sha256: hash2.digest("hex") };
+  } finally {
+    clearTimeout(deadlineTimer);
+    clearTimeout(stallTimer);
+    clearTimeout(probeTimer);
+    downloadProgress = { ...downloadProgress, active: false };
+  }
+}
+async function probeSourceSpeed(fetchImpl, url2, totalSize) {
+  const length = Math.min(SOURCE_PROBE_BYTES, totalSize);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SOURCE_PROBE_TIMEOUT_MS);
+  const started = Date.now();
+  try {
+    const response = await fetchImpl(url2, {
+      headers: { "user-agent": "apertureprism-app", range: `bytes=0-${length - 1}` },
+      signal: controller.signal
+    });
+    if (response.status !== 206 || !response.body) {
+      await response.body?.cancel().catch(() => void 0);
+      return null;
+    }
+    const data = new Uint8Array(await response.arrayBuffer());
+    if (data.length < length) return null;
+    return Date.now() - started;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function orderSourcesBySpeed(fetchImpl, sources, totalSize) {
+  const measured = [];
+  for (const url2 of sources) {
+    const ms = await probeSourceSpeed(fetchImpl, url2, totalSize);
+    if (ms !== null) measured.push({ url: url2, ms });
+  }
+  measured.sort((a, b) => a.ms - b.ms);
+  const ranked = measured.map((item) => item.url);
+  return [...ranked, ...sources.filter((url2) => !ranked.includes(url2))];
+}
+async function fetchRangeChunk(fetchImpl, url2, start, end, expectedLength, batchSignal, onData) {
+  const controller = new AbortController();
+  const onBatchAbort = () => controller.abort(new Error("batch aborted"));
+  if (batchSignal.aborted) controller.abort(new Error("batch aborted"));
+  else batchSignal.addEventListener("abort", onBatchAbort, { once: true });
+  const fail2 = (reason) => {
+    if (!controller.signal.aborted) controller.abort(new Error(reason));
+  };
+  let deadlineTimer;
+  let stallTimer;
+  const armStall = () => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => fail2("stalled"), DOWNLOAD_STALL_MS);
+  };
+  const chunks = [];
+  let received = 0;
+  try {
+    armStall();
+    deadlineTimer = setTimeout(() => fail2("timeout"), RANGE_CHUNK_TIMEOUT_MS);
+    const response = await fetchImpl(url2, {
+      headers: { "user-agent": "apertureprism-app", range: `bytes=${start}-${end}` },
+      signal: controller.signal
+    });
+    if (response.status !== 206 || !response.body) {
+      await response.body?.cancel().catch(() => void 0);
+      throw new Error(`http ${response.status}`);
+    }
+    const match = /^bytes (\d+)-(\d+)\/(\d+|\*)$/.exec(
+      (response.headers.get("content-range") ?? "").trim()
+    );
+    if (!match || Number(match[1]) !== start || Number(match[2]) !== end) {
+      await response.body.cancel().catch(() => void 0);
+      throw new Error("invalid content-range");
+    }
+    const source = Readable.fromWeb(response.body);
+    const sink = new Writable({
+      write(chunk, _encoding, callback) {
+        received += chunk.length;
+        if (received > expectedLength) {
+          fail2("too_large");
+          callback(new Error("too_large"));
+          return;
+        }
+        chunks.push(chunk);
+        onData(received);
+        armStall();
+        callback();
+      }
+    });
+    await pipeline(source, sink);
+    if (received !== expectedLength) throw new Error("short chunk");
+    return Buffer.concat(chunks, expectedLength);
+  } finally {
+    clearTimeout(deadlineTimer);
+    clearTimeout(stallTimer);
+    batchSignal.removeEventListener("abort", onBatchAbort);
+  }
+}
+async function downloadApkInChunks(fetchImpl, sources, partial2, totalSize) {
+  const chunkCount = Math.ceil(totalSize / RANGE_CHUNK_BYTES);
+  const perChunk = new Array(chunkCount).fill(0);
+  const totalReceived = () => perChunk.reduce((sum, value) => sum + value, 0);
+  downloadProgress = { active: true, received: 0, total: totalSize };
+  writeFileSync(partial2, Buffer.alloc(0));
+  truncateSync(partial2, totalSize);
+  const fd = openSync(partial2, "r+");
+  const batch2 = new AbortController();
+  let cursor = 0;
+  try {
+    const worker = async () => {
+      for (; ; ) {
+        if (batch2.signal.aborted) throw new Error("aborted");
+        const index2 = cursor;
+        cursor += 1;
+        if (index2 >= chunkCount) return;
+        const start = index2 * RANGE_CHUNK_BYTES;
+        const end = Math.min(totalSize, start + RANGE_CHUNK_BYTES) - 1;
+        const length = end - start + 1;
+        let lastError = null;
+        let done = false;
+        for (const url2 of sources) {
+          if (batch2.signal.aborted) break;
+          perChunk[index2] = 0;
+          downloadProgress.received = totalReceived();
+          try {
+            const buffer = await fetchRangeChunk(
+              fetchImpl,
+              url2,
+              start,
+              end,
+              length,
+              batch2.signal,
+              (received) => {
+                perChunk[index2] = received;
+                downloadProgress.received = totalReceived();
+              }
+            );
+            writeSync(fd, buffer, 0, buffer.length, start);
+            perChunk[index2] = length;
+            downloadProgress.received = totalReceived();
+            done = true;
+            break;
+          } catch (error62) {
+            lastError = error62;
+            perChunk[index2] = 0;
+            downloadProgress.received = totalReceived();
+          }
+        }
+        if (!done) {
+          batch2.abort();
+          throw lastError ?? new Error("chunk failed");
+        }
+      }
+    };
+    const workers = Array.from(
+      { length: Math.min(RANGE_CONCURRENCY, chunkCount) },
+      () => worker()
+    );
+    await Promise.all(workers);
+  } finally {
+    closeSync(fd);
+    downloadProgress = { ...downloadProgress, active: false };
+  }
+}
+function sha256File(path) {
+  return new Promise((resolve4, reject) => {
+    const hash2 = createHash2("sha256");
+    const stream = createReadStream(path);
+    stream.on("data", (chunk) => hash2.update(chunk));
+    stream.on("end", () => resolve4(hash2.digest("hex")));
+    stream.on("error", reject);
+  });
+}
 async function downloadVerifiedApk(fetchImpl, dataDir, apk, version4) {
   const dir = join3(dataDir, UPDATES_DIR);
   mkdirSync(dir, { recursive: true, mode: 448 });
@@ -12297,47 +12541,47 @@ async function downloadVerifiedApk(fetchImpl, dataDir, apk, version4) {
   const target = join3(dir, safeName2);
   const partial2 = `${target}.part`;
   const maxBytes = apk.size ?? MAX_APK_BYTES;
-  let response;
-  try {
-    response = await fetchImpl(apk.url, {
-      headers: { "user-agent": "apertureprism-app" },
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
-    });
-  } catch {
-    throw new LocalApiError(502, "download_failed");
-  }
-  if (!response.ok || !response.body) throw new LocalApiError(502, "download_failed");
-  const hash2 = createHash2("sha256");
-  let received = 0;
-  const headerLength = Number(response.headers.get("content-length"));
-  downloadProgress = {
-    active: true,
-    received: 0,
-    total: apk.size ?? (Number.isFinite(headerLength) && headerLength > 0 ? headerLength : null)
-  };
-  try {
-    const source = Readable.fromWeb(response.body);
-    source.on("data", (chunk) => {
-      received += chunk.length;
-      downloadProgress.received = received;
-      hash2.update(chunk);
-      if (received > maxBytes) source.destroy(new Error("too_large"));
-    });
-    await pipeline(source, createWriteStream(partial2, { mode: 384 }));
-  } catch {
-    downloadProgress.active = false;
+  let corrupt = false;
+  let sources = apkDownloadSources(apk.url);
+  if (apk.size !== null && apk.size >= RANGE_CHUNK_BYTES) {
+    sources = await orderSourcesBySpeed(fetchImpl, sources, apk.size);
     rmSync(partial2, { force: true });
-    throw new LocalApiError(502, "download_failed");
-  }
-  downloadProgress.active = false;
-  const sha256 = hash2.digest("hex");
-  if (apk.size !== null && received !== apk.size || apk.sha256 !== sha256) {
+    try {
+      await downloadApkInChunks(fetchImpl, sources, partial2, apk.size);
+      if (statSync(partial2).size === apk.size) {
+        const sha256 = await sha256File(partial2);
+        if (sha256 === apk.sha256) {
+          renameSync(partial2, target);
+          if (!existsSync(target)) throw new LocalApiError(500, "download_failed");
+          return { file: target, size: apk.size, sha256, version: version4 };
+        }
+        corrupt = true;
+      }
+    } catch {
+    }
     rmSync(partial2, { force: true });
-    throw new LocalApiError(502, "download_corrupt");
   }
-  renameSync(partial2, target);
-  if (!existsSync(target)) throw new LocalApiError(500, "download_failed");
-  return { file: target, size: received, sha256, version: version4 };
+  for (const url2 of sources) {
+    rmSync(partial2, { force: true });
+    downloadProgress = { active: false, received: 0, total: null };
+    let downloaded;
+    try {
+      downloaded = await downloadApkFromSource(fetchImpl, url2, partial2, maxBytes, apk.size);
+    } catch {
+      rmSync(partial2, { force: true });
+      continue;
+    }
+    const { received, sha256 } = downloaded;
+    if (apk.size !== null && received !== apk.size || apk.sha256 !== sha256) {
+      rmSync(partial2, { force: true });
+      corrupt = true;
+      continue;
+    }
+    renameSync(partial2, target);
+    if (!existsSync(target)) throw new LocalApiError(500, "download_failed");
+    return { file: target, size: received, sha256, version: version4 };
+  }
+  throw new LocalApiError(502, corrupt ? "download_corrupt" : "download_failed");
 }
 function isHttpsUrl(value) {
   if (typeof value !== "string") return false;
@@ -12386,19 +12630,71 @@ function parseAppManifest(raw) {
     }
   };
 }
+async function resolveLatestAppManifestUrl(fetchImpl) {
+  const response = await fetchImpl(RELEASES_URL, {
+    headers: { accept: "application/vnd.github+json", "user-agent": "apertureprism-app" },
+    signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS)
+  });
+  if (!response.ok) throw new Error(`github ${response.status}`);
+  const list = await response.json();
+  if (!Array.isArray(list)) throw new Error("invalid release list");
+  const candidates = [];
+  for (const item of list) {
+    const tag = item.tag_name;
+    if (typeof tag !== "string" || !VERSION_TAG.test(tag)) continue;
+    if (item.draft === true || item.prerelease === true) continue;
+    const version4 = normalizeTag(tag);
+    if (version4.includes("-")) continue;
+    if (!isAppReleaseTitle(releaseTitle(item))) continue;
+    const assets = Array.isArray(item.assets) ? item.assets : [];
+    const asset = assets.find(
+      (a) => typeof a === "object" && a !== null && a.name === MANIFEST_ASSET_NAME
+    );
+    const url2 = asset?.browser_download_url;
+    if (!isGithubDownloadUrl(url2)) continue;
+    candidates.push({ version: version4, url: url2 });
+  }
+  candidates.sort((a, b) => compareVersions(b.version, a.version));
+  return candidates[0]?.url ?? null;
+}
 async function fetchAppManifest(fetchImpl, manifestUrl) {
   if (!isHttpsUrl(manifestUrl)) throw new LocalApiError(400, "invalid_manifest_url");
+  let url2 = manifestUrl;
+  if (manifestUrl === DEFAULT_MANIFEST_URL) {
+    try {
+      const resolved = await resolveLatestAppManifestUrl(fetchImpl);
+      if (!resolved) return null;
+      url2 = resolved;
+    } catch {
+      throw new LocalApiError(502, "manifest_unreachable");
+    }
+  }
+  const sources = manifestUrl === DEFAULT_MANIFEST_URL ? apkDownloadSources(url2) : [url2];
   let body;
-  try {
-    const response = await fetchImpl(manifestUrl, {
-      headers: { accept: "application/json", "user-agent": "apertureprism-app" },
-      signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS)
-    });
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`manifest ${response.status}`);
-    body = await response.json();
-  } catch (error62) {
-    if (error62 instanceof LocalApiError) throw error62;
+  let sawNotFound = false;
+  for (const source of sources) {
+    let response;
+    try {
+      response = await fetchImpl(source, {
+        headers: { accept: "application/json", "user-agent": "apertureprism-app" },
+        signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS)
+      });
+    } catch {
+      continue;
+    }
+    if (response.status === 404) {
+      sawNotFound = true;
+      continue;
+    }
+    if (!response.ok) continue;
+    try {
+      body = await response.json();
+      break;
+    } catch {
+    }
+  }
+  if (body === void 0) {
+    if (sawNotFound) return null;
     throw new LocalApiError(502, "manifest_unreachable");
   }
   return parseAppManifest(body);
@@ -12422,7 +12718,7 @@ async function downloadManifestUpdate(fetchImpl, dataDir, version4, manifestUrl)
 
 // apps/local-server/src/app-bundles.ts
 import { createHash as createHash3 } from "node:crypto";
-import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync, readdirSync as readdirSync2, renameSync as renameSync2, writeFileSync } from "node:fs";
+import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync, readdirSync as readdirSync2, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
 import { join as join4 } from "node:path";
 var BUNDLES_DIR = "bundles";
 var BUNDLE_FILE = "local-server.mjs";
@@ -12502,7 +12798,7 @@ function selectBundle(ctx, raw, version4) {
   const dir = join4(ctx.dataDir, BUNDLES_DIR);
   mkdirSync2(dir, { recursive: true });
   const temp = join4(dir, `${ACTIVE_FILE}.tmp`);
-  writeFileSync(temp, JSON.stringify({ version: version4, shell: ctx.shellVersion, at: Date.now() }), { mode: 384 });
+  writeFileSync2(temp, JSON.stringify({ version: version4, shell: ctx.shellVersion, at: Date.now() }), { mode: 384 });
   renameSync2(temp, join4(dir, ACTIVE_FILE));
   return info;
 }
@@ -33930,16 +34226,16 @@ async function readAlerts(db) {
 import { randomBytes as randomBytes2, randomUUID as randomUUID7 } from "node:crypto";
 import {
   chmodSync as chmodSync2,
-  closeSync,
+  closeSync as closeSync2,
   existsSync as existsSync3,
   mkdirSync as mkdirSync3,
-  openSync,
+  openSync as openSync2,
   readdirSync as readdirSync3,
   readSync,
   renameSync as renameSync3,
   rmSync as rmSync2,
-  statSync,
-  writeFileSync as writeFileSync2
+  statSync as statSync2,
+  writeFileSync as writeFileSync3
 } from "node:fs";
 import { join as join5, resolve, sep } from "node:path";
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
@@ -33981,7 +34277,7 @@ function backupFileName(prefix2 = "") {
   return `${prefix2 === "" ? "" : `${prefix2}-`}${stamp}.db`;
 }
 function metaOf(name, path) {
-  const stat3 = statSync(path);
+  const stat3 = statSync2(path);
   return {
     name,
     size: stat3.size,
@@ -34021,7 +34317,7 @@ async function listBackups(ctx) {
     if (!BACKUP_NAME_PATTERN.test(name)) continue;
     const path = join5(dir, name);
     try {
-      const stat3 = statSync(path);
+      const stat3 = statSync2(path);
       if (!stat3.isFile()) continue;
       items.push({ name, size: stat3.size, createdAt: stat3.mtime.toISOString() });
     } catch {
@@ -34042,7 +34338,7 @@ function resolveBackupFile(dataDir, rawName) {
     throw new LocalApiError(400, "invalid_backup_name");
   }
   if (!existsSync3(path)) throw new LocalApiError(404, "backup_not_found");
-  const stat3 = statSync(path);
+  const stat3 = statSync2(path);
   if (!stat3.isFile()) throw new LocalApiError(404, "backup_not_found");
   return { path, name, size: stat3.size };
 }
@@ -34086,10 +34382,10 @@ function decodeBackupUpload(contentType, body) {
   return bytes;
 }
 function assertSqliteBackup(path) {
-  if (statSync(path).size < HEADER_BYTES) {
+  if (statSync2(path).size < HEADER_BYTES) {
     throw new LocalApiError(400, "invalid_backup");
   }
-  const fd = openSync(path, "r");
+  const fd = openSync2(path, "r");
   try {
     const header = Buffer.alloc(HEADER_BYTES);
     readSync(fd, header, 0, HEADER_BYTES, 0);
@@ -34097,7 +34393,7 @@ function assertSqliteBackup(path) {
       throw new LocalApiError(400, "invalid_backup");
     }
   } finally {
-    closeSync(fd);
+    closeSync2(fd);
   }
   let probe;
   try {
@@ -34129,7 +34425,7 @@ async function importBackup(ctx, input2) {
   }
   const dir = ensureBackupDir(ctx.dataDir);
   const tempPath = join5(dir, `.import-${randomBytes2(8).toString("hex")}.db`);
-  writeFileSync2(tempPath, bytes, { mode: 384 });
+  writeFileSync3(tempPath, bytes, { mode: 384 });
   try {
     assertSqliteBackup(tempPath);
   } catch (error62) {
@@ -43481,7 +43777,7 @@ function createLocalRuntime(options) {
 
 // apps/local-server/src/server.ts
 import { timingSafeEqual as timingSafeEqual2 } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream as createReadStream2 } from "node:fs";
 import { createServer } from "node:http";
 import { pipeline as pipeline2 } from "node:stream/promises";
 var MAX_PORT_ATTEMPTS = 10;
@@ -43693,7 +43989,7 @@ function createLocalServer(options, runtime) {
     }
     response.writeHead(200, headers);
     try {
-      await pipeline2(createReadStream(file2.path), response);
+      await pipeline2(createReadStream2(file2.path), response);
     } catch {
       response.destroy();
     }
@@ -46054,7 +46350,7 @@ import {
   existsSync as existsSync6,
   mkdirSync as mkdirSync5,
   readFileSync as readFileSync4,
-  writeFileSync as writeFileSync3
+  writeFileSync as writeFileSync4
 } from "node:fs";
 import { join as join10 } from "node:path";
 var CREDENTIAL_KEY_FILENAME = "credential.key";
@@ -46086,7 +46382,7 @@ function loadOrCreateCredentialMasterKey(dataDir, env = process.env) {
     }
   }
   const generated = randomBytes4(32).toString("base64");
-  writeFileSync3(file2, generated, { encoding: "utf8", mode: 384 });
+  writeFileSync4(file2, generated, { encoding: "utf8", mode: 384 });
   restrictPermissions(file2);
   return generated;
 }
@@ -46154,7 +46450,7 @@ async function main() {
     databaseFile,
     workers: runtime.status().workers
   };
-  writeFileSync4(runtimeFile, JSON.stringify(info, null, 2));
+  writeFileSync5(runtimeFile, JSON.stringify(info, null, 2));
   restrictPermissions2(runtimeFile, 384);
   let shuttingDown = false;
   const shutdown = async () => {
