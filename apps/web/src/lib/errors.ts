@@ -163,6 +163,14 @@ const explanations: Record<string, Explanation> = {
     message: "配置的模型不存在。",
     action: "请在「模型」页确认模型名称与 Provider 是否匹配。",
   },
+  model_invalid_input: {
+    message: "模型服务拒绝了本次请求，通常是参数或输入不受该模型支持。",
+    action: "请按错误详情调整模型参数，或在「模型」页更换兼容的模型。",
+  },
+  model_unknown: {
+    message: "模型服务返回了未识别的错误。",
+    action: "请查看错误详情中的上游返回信息，确认模型与网关配置。",
+  },
   lease_expired: {
     message: "任务执行超时，租约已过期。",
     action: "任务会自动回到队列重试，无需手动处理。",

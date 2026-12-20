@@ -180,6 +180,30 @@ describe("OpenAI-compatible adapter error mapping", () => {
     ).toBe("unknown");
   });
 
+  it("surfaces provider 400 details and treats unsupported parameters as invalid input", async () => {
+    const { adapter } = adapterWith(
+      () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message:
+                "Unsupported parameter: 'max_tokens' is not supported with this model.",
+              type: "invalid_request_error",
+              code: "unsupported_parameter",
+            },
+          }),
+          { status: 400 },
+        ),
+    );
+    await expect(
+      adapter.invoke(candidate, request, new AbortController().signal),
+    ).rejects.toMatchObject({
+      category: "invalid_input",
+      message:
+        "model test-model: provider responded with 400 — unsupported_parameter: Unsupported parameter: 'max_tokens' is not supported with this model.",
+    });
+  });
+
   it("reports transport failures and cancellation distinctly", async () => {
     const broken = adapterWith(() => {
       throw new Error("ECONNRESET");
