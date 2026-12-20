@@ -68,9 +68,9 @@
 
     <div class="container">
       <div class="chlog__meta mono">
-        <span>当前最新 <strong>v1.3.1-beta.3</strong></span>
+        <span>当前最新 <strong>app-v1.3.1</strong></span>
         <i></i>
-        <span>共 150 个版本</span>
+        <span>共 151 个版本</span>
         <i></i>
         <span>起始 2026-08-19 21:29</span>
       </div>
@@ -78,11 +78,19 @@
       <div class="timeline" id="timeline">
         <details class="ver" open data-latest="">
           <summary>
+            <span class="ver__tag">app-v1.3.1</span>
+            <span class="ver__date mono">2026-12-20 17:01</span>
+            <span class="ver__count mono">17 项</span>
+          </summary>
+          <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>## App v1.3.1</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>AperturePrism **APP 版（macOS / Windows / Android）正式版**，基于 main `565b17a`（2026-12-20），版本号 `1.3.1`。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版更新</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **修复侧栏最后一项被系统导航栏压住**（#224）：侧栏底部内边距按 Android 安全区计算，侧栏底部的「关于」等最后一项可以正常点击</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **模型 400 错误带出上游原因并停止无效重试**（#221）：报错中附带脱敏、截断后的上游错误原因；遇到新模型拒绝旧参数时自动降级请求（`max_tokens` → `max_completion_tokens` / 去掉不支持的参数），最多尝试 3 次；`invalid_input` 类错误不再重复重试</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **本地模式支持审核规则**（#223）：本地设置可管理全局审核规则与各仓库的规则文件（每个仓库最多 10 个 `.md`，每个文件最多 8000 字符），仅管理员可修改并记录审计日志；本地导航移除与其他页面重复的「用户管理」入口，改为「审核规则」</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 包含 `1.3.1-beta.3` 的全部内容：</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 应用更新下载显示进度条（#217）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 修复 Android 在线更新打不开安装包：安装前把 APK 复制到 FileProvider 可见目录，错误提示中文化（#218 重做）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 本地模式手动触发仓库改为下拉选择 + 手动输入（#216）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 正式版暂无安装包时提示可勾选「同时检查测试版」</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 包含 `1.3.1-beta.2` 的全部内容：移动端抽屉导航与原生安全区适配（`window_insets`）、在线更新重启期间不再弹出浏览器原始网络错误等</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>下载</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **macOS（aarch64）**：`AperturePrism_1.3.1_aarch64.dmg` / `AperturePrism_aarch64.app.tar.gz`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Windows（x64）**：`AperturePrism_1.3.1_x64-setup.exe` / `AperturePrism_1.3.1_x64_en-US.msi`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android**：`app-arm64-debug.apk`（推荐）/ `app-arm-debug.apk` / `app-x86_64-debug.apk` / `app-x86-debug.apk`，应用内更新清单 `latest.json`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; Android 安装包为固定 debug 签名构建；已装 `1.3.1-beta.2` / `1.3.1-beta.3` 及固定签名之后的版本可直接覆盖安装；更早的旧测试包若提示签名冲突，请先导出本地备份再卸载旧版安装。</span></li></ul>
+        </details>
+        <details class="ver" open>
+          <summary>
             <span class="ver__tag">v1.3.1-beta.3</span>
             <span class="ver__date mono">2026-12-19 22:41</span>
             <span class="ver__count mono">10 项</span>
           </summary>
-          <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>桌面端编译时允许 stage_for_install 未使用</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>Android 安装更新包前先复制到 FileProvider 可见的 files/updates</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>合并 main 后重建内置 local-server 产物</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>自动更新官网更新日志页（2026-12-19）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>更新进度改动后重建内置 local-server 产物并修正测试</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>应用更新下载时显示进度条</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本地模式仓库选择支持 Select + 手动输入</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>在线更新重启期间不再弹出浏览器原始网络错误</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>自动更新官网更新日志页（2026-12-19）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>自动更新官网更新日志页（2026-12-19）</span></li></ul>
+          <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>AperturePrism **Docker / 网页部署版 v1.3.1-beta.3 预发布**，基于 main `0ec140b`（2026-12-19），版本号 `1.3.1-beta.3`。稳定版 `v1.3.1` 将与 APP 正式版一起发布。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版更新</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **本地模式手动触发仓库选择改为下拉选择**（#216）：已登记 / 令牌可访问的仓库用下拉选择，并保留「手动输入…」选项可输入任意 `owner/仓库名`；非本地模式保持原有下拉行为</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **应用更新下载显示进度条**（#217）：「本地设置 → 应用更新」与启动更新提示页下载时显示进度条与已下载 / 总大小</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android 应用更新安装包处理修复**（#218 重做）：安装前先把 APK 复制到 FileProvider 可见目录，安装包相关错误提示中文化；未开启测试版且没有可用安装包时提示可勾选「同时检查测试版」</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 包含 `v1.3.1-beta.1` 的全部内容：移动端导航收进抽屉菜单、原生安全区适配（Android `window_insets`）、侧栏在 Android APP 仅作抽屉（#214）、单机模式手动触发输入仓库名（#215）、在线更新重启期间不再弹出浏览器原始网络错误等</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>升级方式</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **手动部署**：`docker compose pull &amp;&amp; docker compose up -d`（镜像 tag `v1.3.1-beta.3` / `1.3.1-beta.3`）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **在线更新**：需在「版本与更新」中开启接收预发布版本后更新到 `v1.3.1-beta.3`；预发布版不会成为 Latest</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 升级前建议先做一次备份；如需回退，兼容模式下可切换回 `v1.3.0`</span></li></ul>
         </details>
         <details class="ver" open>
           <summary>
@@ -164,7 +172,7 @@
           </summary>
           <ul class="ver__items"><li class='cl-misc'><span class='cl-tag'>chore</span><span>构建 / 发布调整</span></li></ul>
         </details>
-        <details class="ver" open>
+        <details class="ver">
           <summary>
             <span class="ver__tag">v1.3.0-beta.10</span>
             <span class="ver__date mono">2026-12-05 18:24</span>
