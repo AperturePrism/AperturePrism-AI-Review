@@ -51,6 +51,10 @@ const explanations: Record<string, Explanation> = {
     message: "该仓库尚未安装 GitHub App。",
     action: "请先在 GitHub 上为该仓库安装应用，再回到「已安装仓库」同步。",
   },
+  result_not_found: {
+    message: "找不到该对象的分析结果记录。",
+    action: "请刷新列表确认对象仍在；若结果已被删除，无需再撤回。",
+  },
   missing_repository_context: {
     message: "缺少仓库上下文，无法确定操作对象。",
     action: "请从仓库列表中选择一个仓库后重试。",

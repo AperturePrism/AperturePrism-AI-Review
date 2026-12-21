@@ -26,6 +26,7 @@ import {
   type WorkerName,
 } from "./config.js";
 import { cancelTasks, rerunTasks, deleteResults } from "./task-actions-api.js";
+import { revokeSubject } from "./revoke-api.js";
 import { sqliteMigrations } from "./migrations.generated.js";
 import {
   enqueueManualTask,
@@ -219,6 +220,7 @@ export interface LocalRuntime {
   cancelTasks(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   rerunTasks(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   deleteResults(body: Record<string, unknown>, actor?: string): Promise<unknown>;
+  revokeSubject(body: Record<string, unknown>, actor?: string): Promise<unknown>;
   triggerScan(actor?: string): Promise<unknown>;
   listRepoSubjects(fullName: string, type: "issue" | "pr", limit: number): Promise<{ items: { number: number; title: string }[] }>;
   listTasks(
@@ -761,6 +763,11 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     deleteResults(body, actor = "local") {
       return deleteResults(client.db, body, actor);
+    },
+    revokeSubject(body, actor = "local") {
+      return revokeSubject(client.db, body, actor, {
+        ...(options.env === undefined ? {} : { env: options.env }),
+      });
     },
     async triggerScan(actor = "local") {
       // 立即跑一轮扫描；不等待结果，进度在「扫描」页的运行记录里看。

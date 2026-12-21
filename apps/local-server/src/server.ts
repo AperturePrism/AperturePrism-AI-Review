@@ -133,6 +133,8 @@ export interface LocalServerRuntime {
   cancelTasks?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
   rerunTasks?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
   deleteResults?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
+  /** 一键撤回已发布的 Issue/PR 分析（删评论 / 撤 Review / 移除建议标签）。 */
+  revokeSubject?: (body: Record<string, unknown>, actor: string) => Promise<unknown>;
   triggerScan?: (actor: string) => Promise<unknown>;
   listRepoSubjects?: (
     fullName: string,
@@ -915,6 +917,8 @@ export function createLocalServer(
         "/tasks/cancel": runtime?.cancelTasks,
         "/tasks/rerun": runtime?.rerunTasks,
         "/results/delete": runtime?.deleteResults,
+        // 与服务器模式同路径：结果页的「撤回」按钮在单机模式下也走这里。
+        "/repos/revoke": runtime?.revokeSubject,
       };
       if (pathname in bodyActions) {
         const action = bodyActions[pathname];
