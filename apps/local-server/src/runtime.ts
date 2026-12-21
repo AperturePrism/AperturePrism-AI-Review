@@ -127,6 +127,30 @@ const DEFAULT_LEASE_MS = 300_000;
 const DEFAULT_HEARTBEAT_MS = 20_000;
 const DEFAULT_RETRY_BACKOFF_MS = 30_000;
 
+/** 模型网关连不上/超时/5xx/限流：属于瞬时故障，连接恢复前一直重试。 */
+const MODEL_CONNECTIVITY_ERROR_CATEGORIES: ReadonlySet<string> = new Set([
+  "model_connection_failed",
+  "model_timeout",
+  "model_server_error",
+  "model_rate_limited",
+]);
+
+const MODEL_RETRY_BACKOFF_BASE_MS = 30_000;
+const MODEL_RETRY_BACKOFF_MAX_MS = 600_000;
+
+export function isModelConnectivityError(category: string): boolean {
+  return MODEL_CONNECTIVITY_ERROR_CATEGORIES.has(category);
+}
+
+/** 连接类故障的退避：30s 起翻倍，封顶 10 分钟，避免恢复期间打爆网关。 */
+export function modelRetryBackoffMs(attemptCount: number): number {
+  const exponent = Math.min(Math.max(attemptCount - 1, 0), 5);
+  return Math.min(
+    MODEL_RETRY_BACKOFF_BASE_MS * 2 ** exponent,
+    MODEL_RETRY_BACKOFF_MAX_MS,
+  );
+}
+
 export type AnalysisOutcome =
   | { outcome: "completed" }
   | { outcome: "failed"; errorCategory: string; errorMessage?: string };
@@ -426,14 +450,24 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     message: string | undefined,
     backoffMs: number,
   ): Promise<void> {
+    const retryUntilRecovered = isModelConnectivityError(category);
     try {
       await store.fail(
         task.id,
         ANALYSIS_WORKER_ID,
         message === undefined ? category : { category, message },
         true,
-        backoffMs,
+        retryUntilRecovered ? modelRetryBackoffMs(task.attemptCount) : backoffMs,
+        undefined,
+        retryUntilRecovered ? { ignoreAttemptLimit: true } : undefined,
       );
+      if (retryUntilRecovered) {
+        logger.info("[runtime] model connection failed, task will retry", {
+          taskId: task.id,
+          errorCategory: category,
+          attemptNumber: task.attemptCount,
+        });
+      }
     } catch (error) {
       logger.error("[runtime] failed to record task failure", {
         taskId: task.id,

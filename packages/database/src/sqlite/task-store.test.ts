@@ -223,6 +223,41 @@ describe("sqlite 任务存储", () => {
     expect(row?.lastErrorCategory).toBe("fatal");
   });
 
+  it("ignoreAttemptLimit：连接类失败不消耗重试预算，次数用尽后仍可继续领取", async () => {
+    const now = Date.UTC(2026, 0, 1);
+    const enqueued = await store.enqueue({
+      ...baseInput,
+      dedupeKey: "fail-ignore-limit",
+      maxAttempts: 1,
+      now,
+    });
+    await store.claimNext("worker-a", 1000, now);
+
+    const result = await store.fail(
+      enqueued.id,
+      "worker-a",
+      "model_connection_failed",
+      true,
+      0,
+      now,
+      { ignoreAttemptLimit: true },
+    );
+    expect(result?.status).toBe("retry_wait");
+    expect(result?.nextAttemptAt?.getTime()).toBe(now);
+
+    const [row] = await client.db
+      .select()
+      .from(analysisTasks)
+      .where(eq(analysisTasks.id, enqueued.id));
+    // max_attempts 顺延到本次次数之后，claimNext 的 attempt_count < max_attempts 才仍成立。
+    expect(row?.maxAttempts).toBe(2);
+    expect(row?.attemptCount).toBe(1);
+
+    const retried = await store.claimNext("worker-b", 1000, now);
+    expect(retried?.id).toBe(enqueued.id);
+    expect(retried?.attemptNumber).toBe(2);
+  });
+
   it("事件按 (created_at,id) keyset 分页，游标与 /events/poll 一致", async () => {
     const now = Date.UTC(2026, 0, 1);
     const enqueued = await store.enqueue({

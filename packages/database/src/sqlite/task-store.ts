@@ -62,6 +62,15 @@ export type FailTaskResult = {
   nextAttemptAt: Date | null;
 };
 
+/** 提交失败时的可选策略。 */
+export type FailTaskOptions = {
+  /**
+   * 忽略 max_attempts：失败后仍回到 retry_wait，并顺延 max_attempts。
+   * 用于模型网关连不上的瞬时故障——连接恢复前持续重试，不判永久失败。
+   */
+  ignoreAttemptLimit?: boolean;
+};
+
 export type EventCursor = { at: Date | number | string; id: string };
 
 export type ListEventsInput = {
@@ -100,6 +109,7 @@ export type SqliteTaskStore = {
     retryable: boolean,
     backoffMs: number,
     now?: Date | number,
+    options?: FailTaskOptions,
   ): Promise<FailTaskResult | null>;
   reclaimExpired(now?: Date | number): Promise<number>;
   appendEvent(
@@ -432,7 +442,7 @@ export function createSqliteTaskStore(db: SqliteDatabase): SqliteTaskStore {
       });
     },
 
-    async fail(taskId, workerId, error, retryable, backoffMs, now) {
+    async fail(taskId, workerId, error, retryable, backoffMs, now, options) {
       assertWorkerId(workerId);
       if (!Number.isSafeInteger(backoffMs) || backoffMs < 0) {
         throw new RangeError("backoffMs must be a nonnegative safe integer");
@@ -459,7 +469,12 @@ export function createSqliteTaskStore(db: SqliteDatabase): SqliteTaskStore {
         if (!task) return null;
 
         // 显式失败与崩溃回收一致：次数用尽后不再重排，直接落 failed。
-        const exhausted = !retryable || task.attemptCount >= task.maxAttempts;
+        // ignoreAttemptLimit 用于模型连接类瞬时故障：不消耗重试预算，并把
+        // max_attempts 顺延到本次次数之后，claimNext 才能继续领到它。
+        const ignoreAttemptLimit = options?.ignoreAttemptLimit === true;
+        const exhausted =
+          !retryable ||
+          (!ignoreAttemptLimit && task.attemptCount >= task.maxAttempts);
         const nextAttemptAt = exhausted ? null : new Date(nowMs + backoffMs);
 
         await db
@@ -471,6 +486,9 @@ export function createSqliteTaskStore(db: SqliteDatabase): SqliteTaskStore {
             heartbeatAt: null,
             lastErrorCategory: failure.category,
             updatedAt: new Date(nowMs),
+            ...(ignoreAttemptLimit && !exhausted
+              ? { maxAttempts: task.attemptCount + 1 }
+              : {}),
             ...(nextAttemptAt ? { nextAttemptAt } : {}),
           })
           .where(eq(analysisTasks.id, taskId));
