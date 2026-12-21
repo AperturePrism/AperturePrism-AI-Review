@@ -363,6 +363,48 @@ describe("createLocalServer", () => {
     expect(saveProvider).toHaveBeenCalledTimes(1);
   });
 
+  /**
+   * 回归防护：结果页的「撤回」按钮在单机模式下也请求 /repos/revoke，
+   * 缺少该路由时服务端只能回 404 not_found，用户看到「撤回失败：not_found」。
+   */
+  it("routes POST /repos/revoke to the runtime and 404s without one", async () => {
+    const revokeSubject = vi.fn(async () => ({
+      status: "ok",
+      revoked: { comments: 1, reviews: 0, labels: 0 },
+    }));
+    const server = makeServer(
+      {},
+      {
+        status: stubRuntimeStatus,
+        listEvents: async () => ({ events: [], nextCursor: null, hasMore: false }),
+        revokeSubject,
+      },
+    );
+    const { port } = await server.start();
+    const body = { repositoryFullName: "octo/demo", number: 3, type: "issue" };
+    const post = (target: number) =>
+      fetch(`${baseUrl(target)}/repos/revoke`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const response = await post(port);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      status: "ok",
+      revoked: { comments: 1, reviews: 0, labels: 0 },
+    });
+    expect(revokeSubject).toHaveBeenCalledWith(body, "local");
+
+    // 没有运行时（测试壳）时仍是 404，而不是静默成功。
+    const bare = makeServer();
+    const { port: barePort } = await bare.start();
+    const missing = await post(barePort);
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ status: "error", reason: "not_found" });
+  });
+
   it("delegates label rules to the runtime and 404s without one", async () => {
     const listLabelRules = vi.fn(async () => ({ items: [], prefixes: ["category"] }));
     const saveLabelRule = vi.fn(async () => ({ status: "ok" }));

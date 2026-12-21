@@ -426,7 +426,7 @@ function ResultCard({
       toast.success(parts.length > 0 ? `已撤回：${parts.join("、")}` : "未找到需要撤回的内容（可能已被清理）");
       bumpCache();
     } catch (err) {
-      toast.error(`撤回失败：${err instanceof Error ? err.message : err}`);
+      toast.error(`撤回失败：${explainUnknown(err)}`);
     } finally {
       setRevoking(false);
     }
