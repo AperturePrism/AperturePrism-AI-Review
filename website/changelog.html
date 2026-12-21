@@ -68,15 +68,23 @@
 
     <div class="container">
       <div class="chlog__meta mono">
-        <span>当前最新 <strong>v1.3.1</strong></span>
+        <span>当前最新 <strong>app-v1.3.2-beta.4</strong></span>
         <i></i>
-        <span>共 155 个版本</span>
+        <span>共 156 个版本</span>
         <i></i>
         <span>起始 2026-08-19 21:29</span>
       </div>
 
       <div class="timeline" id="timeline">
         <details class="ver" open data-latest="">
+          <summary>
+            <span class="ver__tag">app-v1.3.2-beta.4</span>
+            <span class="ver__date mono">2026-12-22 00:36</span>
+            <span class="ver__count mono">18 项</span>
+          </summary>
+          <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>## App v1.3.2-beta.4</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>AperturePrism **APP 版（macOS / Windows / Android）** 测试版更新，基于 main `781706e`（2026-12-22），版本号 `1.3.2-beta.4`。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版更新</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **修复单机模式撤回失败 `not_found`**（#228）：补齐本地服务 `POST /repos/revoke`，可删除已发布的评论、撤销 PR Review、移除建议标签；无 GitHub 令牌或无分析结果时给出明确中文提示</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **APP 端手动触发分析支持多选审查**（#229）：可勾选同一仓库多个 Issue/PR 逐个加入本地审查队列；部分失败只保留失败项勾选，重复对象单独提示，不再误报失败</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **模型连接类失败持续重试直到网关恢复**（#230）：遇到网关不可达、超时、5xx、限流时不再因达到重试上限直接判失败，按 30s 起翻倍、封顶 10 分钟的退避持续重试，并补充中文错误说明</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 包含 `1.3.2-beta.3` 的全部内容：</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 修复多账号共用同一 provider 时按候选账号取密钥，修复 `model_not_found`（#226）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 修复本地模式导入 URL 规则（#225）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 安装包分段并发下载、测速切换加速线路、启动更新清单修复</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - `1.3.1` 全部内容（#224 / #221 / #223 等）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>安装说明</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; 已装 `1.3.2-beta.1` / `beta.2` / `beta.3` 可直接在「本地设置 → 应用更新」里检查并升级；如果设备还是 `1.3.1` 或更早版本，旧安装包内的下载逻辑仍是旧版，需要从本页手动下载 APK 覆盖安装一次。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>下载</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android**：`app-arm64-debug.apk`（推荐）/ `app-arm-debug.apk` / `app-x86_64-debug.apk` / `app-x86-debug.apk`，应用内更新清单 `latest.json`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **macOS（aarch64）**：`AperturePrism_1.3.2-beta.4_aarch64.dmg` / `AperturePrism_aarch64.app.tar.gz`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Windows（x64）**：`AperturePrism_1.3.2-4_x64-setup.exe` / `AperturePrism_1.3.2-4_x64_en-US.msi`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; Android 安装包为固定 debug 签名构建；较旧测试包若提示签名冲突，请先导出本地备份再卸载旧版安装。</span></li></ul>
+        </details>
+        <details class="ver" open>
           <summary>
             <span class="ver__tag">v1.3.1</span>
             <span class="ver__date mono">2026-12-20 17:03</span>
@@ -164,7 +172,7 @@
           </summary>
           <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>## App v1.3.1-beta.1</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>AperturePrism **APP 版（macOS / Windows / Android）** beta 更新，基于 main `ccfa5c2`（2026-12-19）。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版重点修复「不同设备的系统栏自适应」问题：底部导航收进抽屉菜单，并接入 Android 原生 WindowInsets 安全区。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版修复</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **移动端导航收进抽屉菜单**：移除贴底的固定导航条（在三键导航栏 / 手势条设备上会被系统栏遮住、点不了），全部入口统一从左上角 ☰ 打开抽屉；抽屉新增显式关闭按钮，并适配底部安全区</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **原生安全区适配（WindowInsets）**：新增 Rust 命令 `window_insets`，通过 JNI 读取 Activity 的 WindowInsets（状态栏 / 导航栏 / 刘海 / 侧边），只对内容实际被系统栏覆盖的那条边返回高度，避免系统已避让时重复留白</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **统一安全区变量**：首屏渲染前把真实安全区写入 `--safe-top/right/bottom/left`，`env(safe-area-inset-*)` 作为回退；屏幕旋转、键盘开合、回到前台时自动刷新</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **全站贴边元素统一改造**：主内容区底部留白、顶栏 / 抽屉的左右与上下安全区、Toast 通知、命令面板、登录 / 服务器设置 / 启动更新页全部改用同一套安全区变量</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **测试**：新增 `safe-area` 单元测试（解析、写入 CSS 变量、旧壳无该命令时保留回退）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>说明</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 本版版本线推进到 `1.3.1-beta.1`（`1.3.0` 已作为正式版发布，后续预发布从下一版本线开始编号）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 如需从旧版升级：直接安装本版覆盖即可（自 beta.13 起为固定签名，可直接覆盖更新）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 当前已安装 `1.3.0-beta.13` 的 Android 设备，可在「个人设置 → 应用更新」或启动时自动检测到本版本</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>下载</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **macOS（aarch64）**：`AperturePrism_1.3.1-beta.1_aarch64.dmg` / `AperturePrism_aarch64.app.tar.gz`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Windows（x64）**：`AperturePrism_1.3.1-1_x64-setup.exe` / `AperturePrism_1.3.1-1_x64_en-US.msi`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android**：`app-arm64-debug.apk`（推荐）/ `app-arm-debug.apk` / `app-x86_64-debug.apk` / `app-x86-debug.apk`，启动自更新清单 `latest.json`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; Android 安装包为固定 debug 签名构建、面向内测；桌面端为正式构建。已装旧版的设备可直接覆盖安装。</span></li></ul>
         </details>
-        <details class="ver" open>
+        <details class="ver">
           <summary>
             <span class="ver__tag">app-v1.3.0-beta.13</span>
             <span class="ver__date mono">2026-12-19 17:40</span>
