@@ -1,10 +1,10 @@
 {
-  "version": "1.3.2-beta.3",
+  "version": "1.3.2-beta.4",
   "migrations": [
     "0000_init.sql",
     "0001_fts.sql",
     "0002_issue_documents_embedding.sql"
   ],
-  "minShellVersion": "1.3.2-beta.3",
-  "sha256": "b542574e8f9f1c6882eff6fed34ddc28255f5d7756da57eafdb457de6ff0b227"
+  "minShellVersion": "1.3.2-beta.4",
+  "sha256": "06f85b638fba57613f708c5a3de47a0e3af76204bee7d2ac2b7ca82c7388b182"
 }
