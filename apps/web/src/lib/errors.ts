@@ -171,6 +171,22 @@ const explanations: Record<string, Explanation> = {
     message: "模型服务拒绝了本次请求，通常是参数或输入不受该模型支持。",
     action: "请按错误详情调整模型参数，或在「模型」页更换兼容的模型。",
   },
+  model_connection_failed: {
+    message: "连接模型服务失败，通常是网关不可达或网络中断。",
+    action: "任务会自动重试直到连接恢复；也可在「模型」页检查网关地址。",
+  },
+  model_timeout: {
+    message: "模型服务响应超时。",
+    action: "任务会自动重试直到连接恢复；若持续超时请检查网关负载。",
+  },
+  model_server_error: {
+    message: "模型服务返回 5xx，属于服务端临时故障。",
+    action: "任务会自动重试直到服务恢复，无需手动处理。",
+  },
+  model_rate_limited: {
+    message: "模型服务限流。",
+    action: "任务会按退避自动重试，直到请求恢复正常。",
+  },
   model_unknown: {
     message: "模型服务返回了未识别的错误。",
     action: "请查看错误详情中的上游返回信息，确认模型与网关配置。",

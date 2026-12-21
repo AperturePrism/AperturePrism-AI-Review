@@ -26,6 +26,11 @@ const LONG_INTERVALS = {
 interface SecondaryStore {
   store: SqliteTaskStore;
   taskStatus(taskId: string): string | undefined;
+  taskRow(
+    taskId: string,
+  ): { status: string; attemptCount: number; maxAttempts: number } | undefined;
+  /** 把 next_attempt_at 提前到当前可领取，避免测试等待真实退避。 */
+  makeDueNow(taskId: string): void;
   close(): void;
 }
 
@@ -63,6 +68,24 @@ describe("createLocalRuntime", () => {
           .prepare("SELECT status FROM analysis_tasks WHERE id = ?")
           .get(taskId);
         return row ? String(row.status) : undefined;
+      },
+      taskRow(taskId) {
+        const row = client.raw
+          .prepare(
+            "SELECT status, attempt_count, max_attempts FROM analysis_tasks WHERE id = ?",
+          )
+          .get(taskId);
+        if (!row) return undefined;
+        return {
+          status: String(row.status),
+          attemptCount: Number(row.attempt_count),
+          maxAttempts: Number(row.max_attempts),
+        };
+      },
+      makeDueNow(taskId) {
+        client.raw
+          .prepare("UPDATE analysis_tasks SET next_attempt_at = 0 WHERE id = ?")
+          .run(taskId);
       },
       close() {
         client.close();
@@ -148,6 +171,44 @@ describe("createLocalRuntime", () => {
     expect(await runtime.runWorkerOnce("analysis")).toBe(true);
     expect(secondary.taskStatus(enqueued.id)).toBe("retry_wait");
     expect(runtime.status().workers.analysis.runs).toBe(1);
+  });
+
+  it("模型连接类失败不消耗重试预算，连接恢复后继续执行", async () => {
+    const dataDir = makeDataDir();
+    let connectionDown = true;
+    const runtime = makeRuntime(dataDir, {
+      analysis: async () =>
+        connectionDown
+          ? {
+              outcome: "failed",
+              errorCategory: "model_connection_failed",
+              errorMessage: "connect ECONNREFUSED",
+            }
+          : { outcome: "completed" },
+    });
+    runtime.start();
+
+    const secondary = openSecondaryStore(dataDir);
+    const enqueued = await secondary.store.enqueue({
+      ...baseInput,
+      dedupeKey: "runtime:model-retry:1",
+      maxAttempts: 1,
+    });
+
+    expect(await runtime.runWorkerOnce("analysis")).toBe(true);
+    expect(secondary.taskStatus(enqueued.id)).toBe("retry_wait");
+    // 次数上限被顺延，不会因为 maxAttempts=1 就落 failed。
+    expect(secondary.taskRow(enqueued.id)?.maxAttempts).toBe(2);
+
+    secondary.makeDueNow(enqueued.id);
+    expect(await runtime.runWorkerOnce("analysis")).toBe(true);
+    expect(secondary.taskStatus(enqueued.id)).toBe("retry_wait");
+    expect(secondary.taskRow(enqueued.id)?.maxAttempts).toBe(3);
+
+    connectionDown = false;
+    secondary.makeDueNow(enqueued.id);
+    expect(await runtime.runWorkerOnce("analysis")).toBe(true);
+    expect(secondary.taskStatus(enqueued.id)).toBe("completed");
   });
 
   it("close 幂等并释放数据库", async () => {
