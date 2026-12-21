@@ -33,6 +33,7 @@ import { useToast } from "../components/Toast";
 import { navigate } from "../hooks/useHash";
 import { AUTO_MERGE_SETTING_KEYS, AutoMergePanel } from "../components/AutoMergePanel";
 import { ManualReviewBatch } from "../components/ManualReviewBatch";
+import { ManualMultiReview } from "../components/ManualMultiReview";
 import { PageHeader } from "../ui/page-header";
 import { Button, buttonVariants } from "../ui/button";
 import { Badge, MonoTag } from "../ui/badge";
@@ -463,7 +464,9 @@ export function ReposPage() {
           <div className="min-w-0">
             <CardTitle>手动触发分析</CardTitle>
             <p className="mt-1 text-xs leading-relaxed text-faint">
-              审查单个对象，或多选创建持久审查批次
+              {localMode
+                ? "审查单个对象，或多选一次性审查多个对象"
+                : "审查单个对象，或多选创建持久审查批次"}
             </p>
           </div>
         </CardHeader>
@@ -612,7 +615,17 @@ export function ReposPage() {
               无法加载 Issue / PR 列表：{subjectsError} 仍可手动输入编号后触发。
             </p>
           ) : null}
-          {isLocalRuntime() ? null : (
+          {localMode ? (
+            <ManualMultiReview
+              repository={triggerRepo}
+              type={triggerType}
+              subjects={subjects}
+              loading={subjectsBusy}
+              listError={subjectsError}
+              disabled={triggerBusy}
+              onBusyChange={setBatchBusy}
+            />
+          ) : (
             <ManualReviewBatch
               repository={triggerRepo}
               type={triggerType}
