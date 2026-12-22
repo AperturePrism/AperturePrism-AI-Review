@@ -16,6 +16,7 @@ import {
   saveRepositorySetting,
   type RepoRulesItem,
   type RepoRulesDetail,
+  type RuleFileRepoSync,
 } from "../lib/api";
 import { useToast } from "../components/Toast";
 import { PageHeader } from "../ui/page-header";
@@ -116,7 +117,7 @@ export function RepoRulesPage() {
         <CardBody>
           <p className="text-xs leading-relaxed text-faint">
             {local
-              ? "规则文件仅保存在本机，不会写入 GitHub。每个仓库最多 10 个 .md 文件，每个文件最多 8000 字符。"
+              ? "保存、导入或删除规则文件时，会同时把同一份文件同步到仓库默认分支的 .apertureprism/rules/ 目录（需要已配置 PAT 且对仓库有写权限）；同步失败只提示，不影响本机规则。每个仓库最多 10 个 .md 文件，每个文件最多 8000 字符。"
               : <>各仓库的 <code className="rounded bg-surface-2 px-1 py-0.5 font-mono text-[11px] text-muted">.apertureprism/rules/</code> 目录与规则开关；会与上面的全局规则共同应用。</>}
           </p>
         </CardBody>
@@ -157,6 +158,38 @@ export function RepoRulesPage() {
 }
 
 type Toast = ReturnType<typeof useToast>;
+
+/**
+ * 规则文件写入后的提示：本机一定已保存成功，远端仓库是否同步要单独说清，
+ * 避免用户以为仓库里已经有了这份规则。
+ */
+function notifyRuleWrite(
+  toast: Toast,
+  base: string,
+  sync: RuleFileRepoSync | null | undefined,
+) {
+  if (!sync) {
+    toast.success(base);
+    return;
+  }
+  if (sync.status === "synced") {
+    toast.success(`${base}，仓库文件已同步（${sync.path}）`);
+    return;
+  }
+  if (sync.status === "failed") {
+    toast.error(`${base}；写入仓库失败：${sync.reason}`);
+    return;
+  }
+  if (sync.reason === "github_pat_missing") {
+    toast.info(`${base}（未配置 GitHub PAT，仓库文件未同步）`);
+    return;
+  }
+  if (sync.reason === "repo_file_not_found") {
+    toast.info(`${base}（仓库里没有对应的规则文件）`);
+    return;
+  }
+  toast.success(base);
+}
 
 function RepoRulesCard({
   item,
@@ -217,8 +250,8 @@ function RepoRulesCard({
     if (!editing) return;
     setBusyEdit(true);
     try {
-      await saveRepoRulesFile(item.id, editing.path, editing.content, editing.sha);
-      toast.success("已保存规则文件");
+      const sync = await saveRepoRulesFile(item.id, editing.path, editing.content, editing.sha);
+      notifyRuleWrite(toast, "已保存规则文件", sync);
       setEditing(null);
       onChanged();
       loadDetail();
@@ -241,8 +274,8 @@ function RepoRulesCard({
     }
     setBusyEdit(true);
     try {
-      await saveRepoRulesFile(item.id, path, "# 审核规则\n\n在这里编写你的仓库规则…\n");
-      toast.success("已创建规则文件");
+      const sync = await saveRepoRulesFile(item.id, path, "# 审核规则\n\n在这里编写你的仓库规则…\n");
+      notifyRuleWrite(toast, "已创建规则文件", sync);
       setNewPath("");
       onChanged();
       loadDetail();
@@ -257,8 +290,8 @@ function RepoRulesCard({
     if (!window.confirm(`确认删除规则文件 ${path} 吗？`)) return;
     setBusyEdit(true);
     try {
-      await deleteRepoRulesFile(item.id, path);
-      toast.success("已删除规则文件");
+      const sync = await deleteRepoRulesFile(item.id, path);
+      notifyRuleWrite(toast, "已删除规则文件", sync);
       onChanged();
       loadDetail();
     } catch (err) {
@@ -277,8 +310,8 @@ function RepoRulesCard({
     }
     setBusyImport(true);
     try {
-      await importRepoRulesFromUrl(item.id, url, path);
-      toast.success("已从 URL 导入规则文件");
+      const sync = await importRepoRulesFromUrl(item.id, url, path);
+      notifyRuleWrite(toast, "已从 URL 导入规则文件", sync);
       setImportOpen(false);
       setImportUrl("");
       setImportPath("");

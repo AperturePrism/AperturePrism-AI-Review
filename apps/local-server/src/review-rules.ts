@@ -1,6 +1,7 @@
 /**
- * 单机模式的审核规则。全局正文和每个仓库的 Markdown 文件都留在 SQLite，
- * 不需要 GitHub 写权限，也不自动创建远端目录。
+ * 单机模式的审核规则。全局正文和每个仓库的 Markdown 文件都留在 SQLite；
+ * 仓库规则文件在保存/删除后还会镜像到仓库默认分支的 `.apertureprism/rules/`，
+ * 让 APP 与本仓库里的规则文件保持一致（镜像失败不回滚本地保存）。
  */
 import { createHash } from "node:crypto";
 import { and, eq, or, sql } from "drizzle-orm";
@@ -18,13 +19,17 @@ import {
 import {
   MAX_RULE_FILE_CHARS,
   MAX_RULE_FILES,
-} from "../../../packages/github-adapter/src/rules.js";
+  REPO_RULES_DIR,
+  createPatGithubClient,
+  type GitHubClient,
+} from "../../../packages/github-adapter/src/index.js";
 import {
   fetchPublicRuleSourceText,
   RuleSourceError,
 } from "../../../packages/github-adapter/src/rule-source.js";
 import { LocalApiError } from "./api-error.js";
 import { recordAudit } from "./audit-api.js";
+import { readGithubPat } from "./model-runtime.js";
 import {
   findRepositoryByFullName,
   findRepositoryById,
@@ -303,9 +308,124 @@ export type ReviewRulesRequest = {
   body: Body;
 };
 
+/** 规则文件镜像到仓库的结果；只用于界面提示，不影响本地保存是否成功。 */
+export type RuleFileRepoSync =
+  | {
+      status: "synced";
+      path: string;
+      action: "created" | "updated" | "deleted";
+    }
+  | { status: "skipped"; reason: "github_pat_missing" | "repo_file_not_found" | "unchanged" }
+  | { status: "failed"; reason: string; detail?: string };
+
+export type ReviewRulesDeps = {
+  env?: NodeJS.ProcessEnv;
+  fetchImpl?: typeof fetch;
+};
+
+async function defaultBranch(
+  github: GitHubClient,
+  owner: string,
+  name: string,
+): Promise<string> {
+  try {
+    const meta = await github.getRepository({
+      installationId: "",
+      owner,
+      name,
+    });
+    return meta?.defaultBranch ?? "main";
+  } catch {
+    return "main";
+  }
+}
+
+/**
+ * 把 APP 端的仓库规则文件镜像到仓库默认分支的 `.apertureprism/rules/<name>`。
+ * 用 PAT 调 Contents API；未配置 PAT、无写权限、分支保护或网络失败都只降级为
+ * 一条提示，本地规则照常保存，绝不因此回滚或阻断。
+ */
+async function syncRuleFileToRepo(
+  db: SqliteDatabase,
+  repo: LocalRepository,
+  name: string,
+  content: string | null,
+  deps: ReviewRulesDeps,
+): Promise<RuleFileRepoSync> {
+  const pat = await readGithubPat(db, deps.env);
+  if (!pat) return { status: "skipped", reason: "github_pat_missing" };
+  const github = createPatGithubClient(
+    pat,
+    deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl },
+  );
+  const path = `${REPO_RULES_DIR}/${name}`;
+  const input = { installationId: "", owner: repo.owner, name: repo.name };
+  try {
+    const ref = await defaultBranch(github, repo.owner, repo.name);
+    const existing = await github.getFileContents({ ...input, path, ref });
+
+    if (content === null) {
+      if (!existing?.sha)
+        return { status: "skipped", reason: "repo_file_not_found" };
+      const removed = await github.deleteFileContents({
+        ...input,
+        path,
+        ref,
+        sha: existing.sha,
+      });
+      return removed
+        ? { status: "synced", path, action: "deleted" }
+        : { status: "failed", reason: "delete_failed" };
+    }
+
+    // 内容一致时不制造空提交，避免每次保存都在仓库里留一条无意义 commit。
+    if (existing && existing.content === content)
+      return { status: "skipped", reason: "unchanged" };
+
+    let written = await github.writeFileContents({
+      ...input,
+      path,
+      ref,
+      content,
+      ...(existing?.sha ? { sha: existing.sha } : {}),
+    });
+    if (!written && !existing?.sha) {
+      // 并发下文件可能刚被别处创建：重新取 sha 后再更新一次。
+      const reread = await github.getFileContents({ ...input, path, ref });
+      if (reread?.sha) {
+        written = await github.writeFileContents({
+          ...input,
+          path,
+          ref,
+          content,
+          sha: reread.sha,
+        });
+      }
+    }
+    if (!written) return { status: "failed", reason: "write_failed" };
+    return {
+      status: "synced",
+      path,
+      action: existing ? "updated" : "created",
+    };
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "github_error",
+      detail: errorMessage(error),
+    };
+  }
+}
+
+function errorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.length > 300 ? `${message.slice(0, 300)}…` : message;
+}
+
 export async function handleReviewRules(
   db: SqliteDatabase,
   { method, url, actor, body }: ReviewRulesRequest,
+  deps: ReviewRulesDeps = {},
 ) {
   const path = url.pathname;
   if (
@@ -391,7 +511,17 @@ export async function handleReviewRules(
     target: id,
     detail: { length: value?.length ?? 0 },
   });
-  return { status: "ok" };
+  // 本地已保存；再把同一份内容镜像到仓库的规则目录，保持两边一致。
+  const repoSync = await syncRuleFileToRepo(db, repo, name, value, deps);
+  if (repoSync.status === "failed") {
+    await recordAudit(db, {
+      actor,
+      action: "review_rules_file.repo_sync_failed",
+      target: id,
+      detail: { path: `${REPO_RULES_DIR}/${name}`, reason: repoSync.reason },
+    });
+  }
+  return { status: "ok", repoSync };
 }
 
 /** 仓库开关只控制仓库文件。全局规则独立生效，每次新任务都重新读取。 */

@@ -101,6 +101,7 @@ export type {
   RepoRulesItem,
   RepoRulesList,
   RepoRulesDetail,
+  RuleFileRepoSync,
 } from "./api/rules";
 export { fetchCapabilities, setExpertTeamEnabled } from "./api/capability";
 export type {
