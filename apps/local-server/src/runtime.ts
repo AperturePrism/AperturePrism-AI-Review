@@ -884,7 +884,12 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       return listSettings(client.db, options.env);
     },
     reviewRules(request) {
-      return handleReviewRules(client.db, request);
+      return handleReviewRules(client.db, request, {
+        ...(options.env === undefined ? {} : { env: options.env }),
+        ...(options.fetchImpl === undefined
+          ? {}
+          : { fetchImpl: options.fetchImpl }),
+      });
     },
     saveSetting(body, actor) {
       return writeSetting(client.db, body, actor);

@@ -57,13 +57,29 @@ export async function fetchRepoRulesFile(
   )) as { path: string; content: string };
 }
 
-/** PUT /repo-rules/:id/file —— 创建 / 更新规则文件。 */
+/**
+ * 规则文件镜像到仓库 `.apertureprism/rules/` 的结果。
+ * 本地保存始终成功；这里只描述远端有没有同步上。
+ */
+export type RuleFileRepoSync =
+  | { status: "synced"; path: string; action: "created" | "updated" | "deleted" }
+  | { status: "skipped"; reason: string }
+  | { status: "failed"; reason: string; detail?: string };
+
+async function readRepoSync(response: Response): Promise<RuleFileRepoSync | null> {
+  const body = (await response.json().catch(() => null)) as
+    | { repoSync?: RuleFileRepoSync }
+    | null;
+  return body?.repoSync ?? null;
+}
+
+/** PUT /repo-rules/:id/file —— 创建 / 更新规则文件（并镜像到仓库）。 */
 export async function saveRepoRulesFile(
   repositoryId: string,
   filePath: string,
   content: string,
   sha?: string,
-): Promise<void> {
+): Promise<RuleFileRepoSync | null> {
   const response = await fetch(
     `/repo-rules/${encodeURIComponent(repositoryId)}/file`,
     {
@@ -98,14 +114,16 @@ export async function saveRepoRulesFile(
       ),
     );
   }
+  const repoSync = await readRepoSync(response);
   bumpCache();
+  return repoSync;
 }
 
-/** DELETE /repo-rules/:id/file?path=… —— 删除规则文件。 */
+/** DELETE /repo-rules/:id/file?path=… —— 删除规则文件（并删除仓库里的同名文件）。 */
 export async function deleteRepoRulesFile(
   repositoryId: string,
   filePath: string,
-): Promise<void> {
+): Promise<RuleFileRepoSync | null> {
   const response = await fetch(
     `/repo-rules/${encodeURIComponent(repositoryId)}/file?path=${encodeURIComponent(filePath)}`,
     {
@@ -131,15 +149,17 @@ export async function deleteRepoRulesFile(
       ),
     );
   }
+  const repoSync = await readRepoSync(response);
   bumpCache();
+  return repoSync;
 }
 
-/** POST /repo-rules/:id/from-url —— 从 URL 拉取内容写入规则文件。 */
+/** POST /repo-rules/:id/from-url —— 从 URL 拉取内容写入规则文件（并镜像到仓库）。 */
 export async function importRepoRulesFromUrl(
   repositoryId: string,
   remoteUrl: string,
   filePath: string,
-): Promise<void> {
+): Promise<RuleFileRepoSync | null> {
   const response = await fetch(
     `/repo-rules/${encodeURIComponent(repositoryId)}/from-url`,
     {
@@ -170,5 +190,7 @@ export async function importRepoRulesFromUrl(
       ),
     );
   }
+  const repoSync = await readRepoSync(response);
   bumpCache();
+  return repoSync;
 }
