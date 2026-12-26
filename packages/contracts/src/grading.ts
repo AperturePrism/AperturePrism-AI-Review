@@ -3,6 +3,7 @@ import {
   highSeverityLevels,
   issueAnalysisResultSchema,
   type IssueAnalysisResult,
+  type IssueEvidence,
 } from "./issue-analysis.js";
 
 export type GradingAdjustment = {
@@ -37,11 +38,49 @@ const substantiveEvidenceKinds: readonly string[] = [
   "security_path",
 ];
 
+/** 摘录至少要有这么多字符，单字 / 单标点撑不起高等级。 */
+const minimumExcerptLength = 8;
+
+/**
+ * 证据摘录必须**看起来像它声称的类型**：一句「报错了」被标成 logs 再据此给出
+ * S1/P1，是当前最常见的虚高路径。这里只做保守的结构化过滤，不代替人工判断。
+ */
+function looksLikeKind(kind: IssueEvidence["kind"], text: string): boolean {
+  switch (kind) {
+    case "stack_trace":
+      return (
+        /\bat\s+\S+|Traceback|File ".*",\s*line \d+/u.test(text) ||
+        /\.\w+:\d+/u.test(text)
+      );
+    case "logs":
+      return (
+        text.length >= 16 &&
+        /(?:error|exception|failed|fatal|HTTP\s*5\d\d|报错|异常|失败)/iu.test(
+          text,
+        )
+      );
+    case "reproduction_steps":
+      return (text.match(/^\s*(?:\d+[.)、]|[-*])\s+\S/gmu) ?? []).length >= 2;
+    case "data_loss":
+      return /(?:丢失|损坏|覆盖|删除|不可恢复|data\s*loss|corrupt)/iu.test(
+        text,
+      );
+    case "security_path":
+      return /(?:token|secret|auth|admin|权限|越权|泄露|injection|ssrf|rce)/iu.test(
+        text,
+      );
+    case "impact_scope":
+      // 影响面可以随便声称，永远不能单独支撑高等级。
+      return false;
+  }
+}
+
 function hasSubstantiveEvidence(result: IssueAnalysisResult): boolean {
   return result.evidence.some(
     (item) =>
       substantiveEvidenceKinds.includes(item.kind) &&
-      item.excerpt.trim().length > 0,
+      item.excerpt.trim().length >= minimumExcerptLength &&
+      looksLikeKind(item.kind, item.excerpt),
   );
 }
 

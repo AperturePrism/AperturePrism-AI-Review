@@ -49,7 +49,8 @@ const result: IssueAnalysisResult = {
   priority: "P0",
   quality: "complete",
   evidence: [
-    { kind: "reproduction_steps", excerpt: "Imagined reproduction steps" },
+    // 结构上像 error 日志（能撑住高等级），但 Issue 里并没有这句 → 由引用校验决定去留。
+    { kind: "logs", excerpt: "ERROR: cannot bind port 8080" },
   ],
   troubleshooting: [],
   proposedChanges: [],
@@ -160,7 +161,12 @@ describe("issue evidence grounding", () => {
   it("preserves a grade supported by an actual quote", () => {
     const analysis = applyGradingRules({
       ...result,
-      evidence: [{ kind: "reproduction_steps", excerpt: "2. Start the app." }],
+      evidence: [
+        {
+          kind: "reproduction_steps",
+          excerpt: "1. Remove config.\n2. Start the app.\n3. App crashes.",
+        },
+      ],
     });
     const checked = groundIssueAnalysis(analysis, context, { mode: "enforce" });
     expect(checked.analysis.result.severity).toBe("S0");

@@ -48,7 +48,11 @@ import {
 } from "./prompt.js";
 
 export type IssueAnalyzerOptions = {
-  /** 默认只报告证据出处；enforce 会剔除不在输入中的引用并重新评级。 */
+  /**
+   * 证据引用校验策略。缺省 **enforce**：把输入里找不到出处的引用剔除后重新评级，
+   * 避免模型编造引用却仍拿到 S1/P1。历史上缺省是 report（只审计不降级），线上
+   * 没有任何调用方显式传 enforce，等于这条防线默认关闭。
+   */
   evidenceGrounding?: GroundingPolicy;
   /** 可选的仓库分诊队列和必填信息策略。 */
   triagePolicy?: IssueTriagePolicy;
@@ -278,76 +282,21 @@ function totalUsage(...usage: readonly ModelUsage[]): ModelUsage {
 }
 
 /**
- * 启发式猜测 Issue 的疑似类别（bug / feature / 其它），仅用于 prompt 阶段的
- * 前置区块选择。真实类别以模型输出为准（后置校正）。
+ * 前置：prompt 阶段取**所有分类组的并集**。
  *
- * 依据：标题 / 正文中的关键词与标签。feature 常见词：功能/新增/支持/建议/希望/
- * 能否/添加/优化；bug 常见词：报错/失败/bug/崩溃/异常/无法/不能/坏了。
- */
-function guessIssueCategory(
-  context: IssueContext,
-): "bug" | "feature" | "other" {
-  const issue = context.issue;
-  const title = issue.title ?? "";
-  const body = issue.body ?? "";
-  const labels = issue.labels ?? [];
-  const hay = `${title}\n${body}\n${labels.join(" ")}`.toLowerCase();
-
-  const featureWords = [
-    "feature",
-    "feat:",
-    "feat ",
-    "enhancement",
-    "新增",
-    "添加",
-    "支持",
-    "建议",
-    "希望",
-    "能否",
-    "功能",
-    "优化",
-    "需求",
-  ];
-  const bugWords = [
-    "bug",
-    "fix",
-    "fix:",
-    "报错",
-    "错误",
-    "失败",
-    "异常",
-    "崩溃",
-    "无法",
-    "不能",
-    "坏了",
-    "卡",
-    "闪退",
-    "崩溃",
-    "死",
-  ];
-  const featureCount = featureWords.filter((w) => hay.includes(w)).length;
-  const bugCount = bugWords.filter((w) => hay.includes(w)).length;
-  if (bugCount > featureCount) return "bug";
-  if (featureCount > 0 && featureCount >= bugCount) return "feature";
-  return "other";
-}
-
-/**
- * 前置：prompt 阶段根据启发式猜测类别选择区块组。未配置分类组时回落到 options.sections。
+ * 早期实现用标题 / 标签的关键词猜类别再取对应组，猜错就等于不让模型输出某些
+ * 字段（例如把 bug 猜成 feature，missing_information 被整段禁掉），再准的后置
+ * 过滤也救不回来。prompt 阶段放宽到并集，只保留后置按真实 category 的裁剪。
  */
 function resolvePromptSections(
   options: Pick<IssueAnalyzerOptions, "sections" | "sectionsByCategory">,
-  context: IssueContext,
 ): ReadonlySet<IssueResultSection> | undefined {
   if (!options.sectionsByCategory) return options.sections;
-  const category = guessIssueCategory(context);
-  const key: "bug" | "feature" | "default" =
-    category === "other" ? "default" : category;
-  return (
-    options.sectionsByCategory[key] ??
-    options.sectionsByCategory.default ??
-    options.sections
-  );
+  const union = new Set<IssueResultSection>(options.sections ?? []);
+  for (const group of Object.values(options.sectionsByCategory)) {
+    for (const section of group ?? []) union.add(section);
+  }
+  return union;
 }
 
 /**
@@ -421,6 +370,51 @@ function applyResultSections(
 }
 
 /**
+ * 缺省证据策略：enforce + 至少 12 个字符的摘录。低于这个长度的引用无法核对
+ * 出处（「500」「报错了」），不足以支撑任何一个等级。
+ */
+const DEFAULT_EVIDENCE_GROUNDING: GroundingPolicy = {
+  mode: "enforce",
+  minimumExcerptLength: 12,
+};
+
+/**
+ * 判断 locator 是否真的落在本次读到的源码里：给了行号就校验范围，给了符号就
+ * 校验该符号是否出现在对应区域。只做保守判断——认不出来（纯文件名等）就放行，
+ * 明显越界或明显编造的才剔除。
+ */
+function locatorIsGrounded(locator: string, content: string): boolean {
+  const lines = content.split(/\r?\n/u);
+  const range = locator.match(/\bL?(\d+)(?:\s*[-–~]\s*L?(\d+))?\b/u);
+  const start = range?.[1] === undefined ? undefined : Number(range[1]);
+  const end =
+    range?.[1] === undefined ? undefined : Number(range[2] ?? range[1]);
+
+  if (
+    start !== undefined &&
+    (start < 1 || end === undefined || end < start || end > lines.length)
+  ) {
+    return false;
+  }
+
+  const symbol = locator
+    .replace(range?.[0] ?? "", " ")
+    .replace(/[`"'()（）:：,，]/gu, " ")
+    .split(/\s+/u)
+    .find((word) => /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/u.test(word));
+
+  // 没有可校验的符号时，行号校验通过就算命中。
+  if (symbol === undefined) return start !== undefined;
+
+  const region =
+    start === undefined
+      ? content
+      : lines.slice(Math.max(0, start - 6), end! + 5).join("\n");
+
+  return region.includes(symbol);
+}
+
+/**
  * Runs the main analysis, validates the contract, and performs exactly one
  * bounded repair when the contract fails. A still-invalid result is reported
  * as `invalid` so the engine can retry the task; no automatic decision is
@@ -491,7 +485,7 @@ export async function analyzeIssue(
         context,
         options.promptVersion,
         options.promptMode,
-        resolvePromptSections(options, context),
+        resolvePromptSections(options),
         codeAccess,
       ),
       {
@@ -541,7 +535,7 @@ export async function analyzeIssue(
         context,
         options.promptVersion,
         options.promptMode,
-        resolvePromptSections(options, context),
+        resolvePromptSections(options),
         codeAccess,
       ),
     );
@@ -560,16 +554,42 @@ export async function analyzeIssue(
     const grounded = groundIssueAnalysis(
       analysis,
       evidenceContext,
-      options.evidenceGrounding,
+      options.evidenceGrounding ?? DEFAULT_EVIDENCE_GROUNDING,
     );
     if (options.tools) {
+      // 读过源码之后，path 必须在其中，locator 也必须能在该文件里命中；否则
+      // 一路保留行号只会让用户照着错位置排查。剔除后仍保留文字建议。
+      const droppedLocators: string[] = [];
       grounded.analysis.result.proposedChanges = (
         grounded.analysis.result.proposedChanges ?? []
-      ).map((change) =>
-        sourceFiles.has(change.path)
-          ? change
-          : { path: CODE_ACCESS_UNKNOWN_PATH, change: change.change },
-      );
+      ).map((change) => {
+        const file = sourceFiles.get(change.path);
+        if (!file) {
+          return { path: CODE_ACCESS_UNKNOWN_PATH, change: change.change };
+        }
+        if (
+          change.locator &&
+          !locatorIsGrounded(change.locator, file.content)
+        ) {
+          droppedLocators.push(`${change.path} ${change.locator}`);
+          return { path: change.path, change: change.change };
+        }
+        return change;
+      });
+      if (droppedLocators.length > 0) {
+        grounded.analysis = {
+          ...grounded.analysis,
+          adjustments: [
+            ...grounded.analysis.adjustments,
+            {
+              field: "proposedChanges",
+              from: "with-locator",
+              to: "path-only",
+              reason: `以下定位未能在已读源码中命中，已移除：${droppedLocators.join("；")}`,
+            },
+          ],
+        };
+      }
     }
     return {
       ...grounded.analysis,
@@ -609,7 +629,7 @@ export async function analyzeIssue(
       validation.issues,
       options.promptVersion,
       options.promptMode,
-      resolvePromptSections(options, context),
+      resolvePromptSections(options),
       sourceFiles.size > 0 ? "enabled" : "disabled",
     ),
     deadlineMs: remainingMs,

@@ -20,6 +20,12 @@ const fallback: ModelCandidate = {
   accountName: "account-b",
 };
 
+/**
+ * 复现步骤的原文摘录：既满足 evidence kind 的结构校验（多步列表），也确实
+ * 逐字出现在下面 context 的正文里，才能通过默认的 enforce 引用校验。
+ */
+const reproStepsExcerpt = "1. rm config.json\n2. npm start\n3. crash on boot";
+
 const validIssueJson = JSON.stringify({
   contractVersion: "issue-analysis/v1",
   category: "bug",
@@ -30,7 +36,7 @@ const validIssueJson = JSON.stringify({
   evidence: [
     {
       kind: "reproduction_steps",
-      excerpt: "1. rm config. 2. start. 3. crash.",
+      excerpt: reproStepsExcerpt,
     },
   ],
   missingInformation: [],
@@ -45,7 +51,7 @@ const context: IssueContext = {
   issue: {
     number: 7,
     title: "Crash",
-    body: "Crash on startup.",
+    body: `Crash on startup.\n\n${reproStepsExcerpt}`,
     state: "open",
     htmlUrl: "https://github.test/o/r/issues/7",
     author: "alice",
@@ -301,7 +307,7 @@ describe("结果区块后置过滤", () => {
     probableCause: "missing config",
     troubleshooting: ["create a default config file"],
     proposedChanges: [{ path: "src/main.ts", change: "add default config" }],
-    evidence: [{ kind: "reproduction_steps", excerpt: "rm config; start" }],
+    evidence: [{ kind: "reproduction_steps", excerpt: reproStepsExcerpt }],
     missingInformation: ["OS version", "runtime version"],
     suggestedLabels: ["bug"],
     suggestedActions: ["reproduce on a clean checkout"],
@@ -388,7 +394,7 @@ describe("结果区块后置过滤", () => {
       probableCause: "missing config",
       troubleshooting: ["create a default config file"],
       proposedChanges: [{ path: "src/main.ts", change: "add default config" }],
-      evidence: [{ kind: "reproduction_steps", excerpt: "rm config; start" }],
+      evidence: [{ kind: "reproduction_steps", excerpt: reproStepsExcerpt }],
       missingInformation: ["OS version"],
       suggestedLabels: ["bug"],
       suggestedActions: ["reproduce on a clean checkout"],
@@ -451,7 +457,7 @@ describe("按类别分组的 Issue 结果区块 (#28)", () => {
     severity: "S0",
     priority: "P0",
     quality: "complete",
-    evidence: [{ kind: "reproduction_steps", excerpt: "rm config; start" }],
+    evidence: [{ kind: "reproduction_steps", excerpt: reproStepsExcerpt }],
     missingInformation: ["OS version"],
     suggestedLabels: ["bug"],
     suggestedActions: ["reproduce on a clean checkout"],
@@ -759,7 +765,9 @@ describe("deep issue analysis accounting", () => {
     expect(outcome.attempts).toHaveLength(2);
     if (outcome.outcome === "valid") {
       expect(outcome.analysis.triage?.version).toBe("issue-triage/v1");
-      expect(outcome.analysis.evidenceAudit?.unverifiedCount).toBe(1);
+      // 摘录逐字出现在 Issue 正文里，默认 enforce 下应当被核对通过而不是剔除。
+      expect(outcome.analysis.evidenceAudit?.unverifiedCount).toBe(0);
+      expect(outcome.analysis.result.evidence).toHaveLength(1);
     }
   });
 
@@ -803,5 +811,234 @@ describe("deep issue analysis accounting", () => {
     expect(outcome.outcome).toBe("valid");
     expect(outcome.usage).toEqual({ inputTokens: 30, outputTokens: 15 });
     expect(outcome.attempts).toHaveLength(3);
+  });
+});
+
+describe("缺省强制校验证据出处（evidenceGrounding 缺省 enforce）", () => {
+  function payloadWith(evidence: readonly { kind: string; excerpt: string }[]) {
+    return JSON.stringify({
+      contractVersion: "issue-analysis/v1",
+      category: "bug",
+      summary: "启动即崩溃。",
+      severity: "S1",
+      priority: "P1",
+      quality: "complete",
+      evidence,
+      missingInformation: [],
+      suggestedLabels: [],
+      suggestedActions: [],
+      confidence: { severity: 0.9, rootCause: 0.8, suggestion: 0.7 },
+    });
+  }
+
+  it("调用方没传 enforce 时，编造的引用仍会让高等级降级", async () => {
+    const { adapter } = scriptedAdapter("provider-a", [
+      payloadWith([
+        { kind: "logs", excerpt: "FATAL: kernel panic during boot sequence" },
+      ]),
+    ]);
+    const outcome = await analyzeIssue(
+      options([adapter], [candidate]),
+      context,
+    );
+
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(outcome.analysis.evidenceAudit?.unverifiedCount).toBe(1);
+    expect(outcome.analysis.result.evidence).toEqual([]);
+    expect(outcome.analysis.result.severity).toBe("unknown");
+    expect(outcome.analysis.result.priority).toBe("needs_triage");
+  });
+
+  it("短于 12 个字符的引用无法核对，同样不支撑高等级", async () => {
+    const { adapter } = scriptedAdapter("provider-a", [
+      payloadWith([{ kind: "reproduction_steps", excerpt: "1. a\n2. b" }]),
+    ]);
+    const outcome = await analyzeIssue(
+      options([adapter], [candidate]),
+      context,
+    );
+
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(outcome.analysis.evidenceAudit?.unverifiedCount).toBe(1);
+    expect(outcome.analysis.result.severity).toBe("unknown");
+  });
+
+  it("逐字出现在正文里的引用会被保留，等级不受影响", async () => {
+    const { adapter } = scriptedAdapter("provider-a", [
+      payloadWith([{ kind: "reproduction_steps", excerpt: reproStepsExcerpt }]),
+    ]);
+    const outcome = await analyzeIssue(
+      options([adapter], [candidate]),
+      context,
+    );
+
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(outcome.analysis.evidenceAudit?.unverifiedCount).toBe(0);
+    expect(outcome.analysis.result.severity).toBe("S1");
+    expect(outcome.analysis.result.priority).toBe("P1");
+  });
+});
+
+describe("proposedChanges 的 locator 校对", () => {
+  const filePath = "src/config.ts";
+  const fileContent = [
+    "export const port = 8080;",
+    "export function readConfig() {",
+    "  return { port };",
+    "}",
+  ].join("\n");
+
+  async function analyzeWithLocator(locator: string) {
+    const payload = JSON.stringify({
+      contractVersion: "issue-analysis/v1",
+      category: "bug",
+      summary: "端口读取失败。",
+      severity: "S2",
+      priority: "P2",
+      quality: "actionable",
+      proposedChanges: [{ path: filePath, locator, change: "修正端口读取" }],
+      evidence: [],
+      missingInformation: [],
+      suggestedLabels: [],
+      suggestedActions: [],
+      confidence: { severity: 0.6, rootCause: 0.5, suggestion: 0.5 },
+    });
+    const invoke = vi
+      .fn<ModelProviderAdapter["invoke"]>()
+      .mockResolvedValueOnce({
+        content: "",
+        usage: { inputTokens: 10, outputTokens: 5 },
+        toolCalls: [
+          {
+            id: "read",
+            name: "read_file",
+            arguments: JSON.stringify({ path: filePath }),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        content: payload,
+        usage: { inputTokens: 10, outputTokens: 5 },
+      });
+    return analyzeIssue(
+      {
+        ...options([{ provider: candidate.provider, invoke }], [candidate]),
+        tools: {
+          context: {
+            client: {
+              getFileContents: async () => ({ content: fileContent }),
+              listDirectory: async () => [],
+            },
+            installationId: "42",
+            owner: "o",
+            name: "r",
+            ref: "HEAD",
+          },
+        },
+      },
+      context,
+    );
+  }
+
+  it("行号在文件范围内时保留定位", async () => {
+    const outcome = await analyzeWithLocator("L2");
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(outcome.analysis.result.proposedChanges).toEqual([
+      { path: filePath, locator: "L2", change: "修正端口读取" },
+    ]);
+  });
+
+  it("行号越界时剥离定位但保留文件与建议", async () => {
+    const outcome = await analyzeWithLocator("L99");
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(outcome.analysis.result.proposedChanges).toEqual([
+      { path: filePath, change: "修正端口读取" },
+    ]);
+    expect(
+      outcome.analysis.adjustments.some(
+        (entry) => entry.field === "proposedChanges",
+      ),
+    ).toBe(true);
+  });
+
+  it("符号确实在源码里时保留定位", async () => {
+    const outcome = await analyzeWithLocator("readConfig");
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(outcome.analysis.result.proposedChanges?.[0]?.locator).toBe(
+      "readConfig",
+    );
+  });
+
+  it("符号不在源码里时剥离定位", async () => {
+    const outcome = await analyzeWithLocator("writeConfig");
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(outcome.analysis.result.proposedChanges).toEqual([
+      { path: filePath, change: "修正端口读取" },
+    ]);
+  });
+});
+
+describe("prompt 阶段区块取并集（分类组猜错不再藏字段）", () => {
+  const bugPayload = JSON.stringify({
+    contractVersion: "issue-analysis/v1",
+    category: "bug",
+    summary: "Crash on startup.",
+    severity: "S2",
+    priority: "P2",
+    quality: "actionable",
+    proposedChanges: [{ path: "src/theme.ts", change: "add toggle" }],
+    evidence: [{ kind: "reproduction_steps", excerpt: reproStepsExcerpt }],
+    suggestedLabels: ["bug"],
+    suggestedActions: ["reproduce on a clean checkout"],
+    confidence: { severity: 0.9, rootCause: 0.8, suggestion: 0.7 },
+  });
+
+  it("分类组之外的区块不会在系统提示词里被禁掉，但后置过滤仍生效", async () => {
+    let systemPrompt = "";
+    const adapter: ModelProviderAdapter = {
+      provider: candidate.provider,
+      invoke: async (_candidate, request) => {
+        systemPrompt =
+          request.messages.find((message) => message.role === "system")
+            ?.content ?? "";
+        return {
+          content: bugPayload,
+          usage: { inputTokens: 10, outputTokens: 5 },
+        };
+      },
+    };
+    const outcome = await analyzeIssue(
+      {
+        ...options([adapter], [candidate]),
+        sectionsByCategory: {
+          bug: new Set<IssueResultSection>(["summary", "evidence"]),
+          feature: new Set<IssueResultSection>([
+            "summary",
+            "proposed_changes",
+          ]),
+        },
+      },
+      context,
+    );
+
+    const disabled =
+      /一律不要输出：([^。]*)/u.exec(systemPrompt)?.[1] ?? "";
+    // 先确认确实拿到了「已关闭区块」清单，否则下面的断言会空转。
+    expect(disabled).toContain("missing_information");
+    // bug 组没开 proposed_changes，但 feature 组开了：prompt 阶段不能禁掉它。
+    expect(disabled).not.toContain("proposed_changes");
+    expect(disabled).not.toContain("evidence");
+
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    // 后置仍按真实 category 裁剪：bug 组未开 proposed_changes。
+    expect(outcome.analysis.result.proposedChanges).toEqual([]);
   });
 });
