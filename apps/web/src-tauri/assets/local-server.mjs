@@ -9280,6 +9280,10 @@ async function listScanTargets(db) {
   }).from(scanConfigs).innerJoin(repositories, eq(scanConfigs.repositoryId, repositories.id)).where(eq(scanConfigs.enabled, true));
   return rows;
 }
+async function latestScanRunAt(db, repositoryId) {
+  const [row] = await db.select({ startedAt: scanRuns.startedAt }).from(scanRuns).where(eq(scanRuns.repositoryId, repositoryId)).orderBy(desc(scanRuns.startedAt)).limit(1);
+  return row?.startedAt ?? null;
+}
 async function startScanRun(db, repositoryId) {
   const id = randomUUID2();
   await db.insert(scanRuns).values({
@@ -10643,7 +10647,7 @@ function createSqliteTaskStore(db) {
 
 // apps/local-server/src/analysis-contract.ts
 var ISSUE_POLICY_VERSION = "issue-analysis-v13-local";
-var PR_REVIEW_POLICY_VERSION = "pr-review-v4-local";
+var PR_REVIEW_POLICY_VERSION = "pr-review-v5-local";
 var ISSUE_HIDDEN_MARKER = "<!-- apertureprism:local:issue-analysis -->";
 var ISSUE_CONTRACT_VERSION = "issue-analysis/v1";
 var PR_CONTRACT_VERSION = "pr-review/v1";
@@ -12201,8 +12205,24 @@ async function readProviderModels(baseUrl, apiKey, options = {}) {
   }
 }
 
+// packages/config/src/scan-schedule.ts
+function parseScanDailyTime(raw) {
+  if (typeof raw !== "string") return null;
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/u.exec(raw.trim());
+  return match ? `${match[1]}:${match[2]}` : null;
+}
+function scanDailyDue(now, dailyTime, lastRunAt) {
+  if (dailyTime === null) return true;
+  const [hours, minutes] = dailyTime.split(":").map(Number);
+  const slot = new Date(now);
+  slot.setHours(hours, minutes, 0, 0);
+  if (now.getTime() < slot.getTime()) return false;
+  return lastRunAt === null || lastRunAt.getTime() < slot.getTime();
+}
+
 // apps/local-server/src/scans-api.ts
 var SCAN_ENABLED_KEY = "scan_enabled";
+var SCAN_DAILY_TIME_KEY = "scan_daily_time";
 function parseBooleanSetting(raw, fallback) {
   if (raw === null) return fallback;
   const value = raw.trim().toLowerCase();
@@ -12236,8 +12256,9 @@ var SCAN_DEFAULTS = {
   createTrackingIssues: false
 };
 async function getScansConfig(db) {
-  const [rawGlobal, repoRows, configRows] = await Promise.all([
+  const [rawGlobal, rawDailyTime, repoRows, configRows] = await Promise.all([
     getSetting(db, SCAN_ENABLED_KEY),
+    getSetting(db, SCAN_DAILY_TIME_KEY),
     db.select({
       id: repositories.id,
       owner: repositories.owner,
@@ -12249,6 +12270,7 @@ async function getScansConfig(db) {
   const configById = new Map(configRows.map((row) => [row.repositoryId, row]));
   return {
     enabled: parseBooleanSetting(rawGlobal, true),
+    dailyTime: parseScanDailyTime(rawDailyTime),
     items: repoRows.map((repo) => {
       const config2 = configById.get(repo.id);
       return {
@@ -12272,20 +12294,37 @@ async function getScansConfig(db) {
 async function updateScansConfig(db, body, actor = "local") {
   const repositoryId = typeof body.repositoryId === "string" ? body.repositoryId.trim() : "";
   if (repositoryId.length === 0) {
-    if (typeof body.enabled !== "boolean") {
-      throw new LocalApiError(400, "global update requires boolean enabled");
+    const hasEnabled = typeof body.enabled === "boolean";
+    const hasDailyTime = "dailyTime" in body;
+    if (!hasEnabled && !hasDailyTime) {
+      throw new LocalApiError(400, "global update requires enabled or dailyTime");
     }
-    await db.insert(systemSettings).values({ key: SCAN_ENABLED_KEY, value: String(body.enabled) }).onConflictDoUpdate({
-      target: systemSettings.key,
-      set: { value: String(body.enabled), updatedAt: /* @__PURE__ */ new Date() }
-    });
+    const upsert = async (key, value) => {
+      await db.insert(systemSettings).values({ key, value }).onConflictDoUpdate({
+        target: systemSettings.key,
+        set: { value, updatedAt: /* @__PURE__ */ new Date() }
+      });
+    };
+    let dailyTime;
+    if (hasDailyTime) {
+      const raw = body.dailyTime;
+      dailyTime = raw === null || raw === "" ? null : parseScanDailyTime(raw);
+      if (dailyTime === null && raw !== null && raw !== "") {
+        throw new LocalApiError(400, "dailyTime must be HH:MM");
+      }
+      await upsert(SCAN_DAILY_TIME_KEY, dailyTime ?? "");
+    }
+    if (hasEnabled) await upsert(SCAN_ENABLED_KEY, String(body.enabled));
     await recordAudit(db, {
       actor,
       action: "scans.config",
       target: "global",
-      detail: { enabled: body.enabled }
+      detail: {
+        ...hasEnabled ? { enabled: body.enabled } : {},
+        ...hasDailyTime ? { dailyTime: dailyTime ?? null } : {}
+      }
     });
-    return { status: "ok", enabled: body.enabled };
+    return { status: "ok", enabled: hasEnabled ? body.enabled : parseBooleanSetting(await getSetting(db, SCAN_ENABLED_KEY), true) };
   }
   const [repo] = await db.select({ id: repositories.id }).from(repositories).where(eq(repositories.id, repositoryId)).limit(1);
   if (!repo) {
@@ -12353,6 +12392,157 @@ async function listScanRuns(db, searchParams) {
     repositoryFullName: run.repositoryId ? byId.get(run.repositoryId) ?? null : null
   }));
   return items.length === limit ? { items, nextOffset: offset + limit } : { items };
+}
+
+// apps/local-server/src/scan-handler.ts
+function errorMessage2(error62) {
+  return error62 instanceof Error ? error62.message : String(error62);
+}
+function payloadFor(target, subjectNumber, subjectRevision, sourceEvent) {
+  return {
+    installationId: "",
+    repositoryExternalId: target.repositoryId,
+    repositoryFullName: `${target.owner}/${target.name}`,
+    subjectNumber,
+    subjectRevision,
+    sourceEvent
+  };
+}
+async function scanRepository(options, github, target, signal) {
+  const runId = await startScanRun(options.db, target.repositoryId);
+  let scannedIssues = 0;
+  let scannedPrs = 0;
+  let createdIssueTasks = 0;
+  let createdPrTasks = 0;
+  let skipped = 0;
+  try {
+    if (target.autoAnalyzeIssues && target.maxIssues > 0) {
+      const issues = await github.listIssues(
+        {
+          installationId: "",
+          owner: target.owner,
+          name: target.name,
+          state: "open",
+          perPage: Math.min(100, target.maxIssues)
+        },
+        signal
+      );
+      const recent = [...issues].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)).slice(0, target.maxIssues);
+      scannedIssues = recent.length;
+      for (const issue2 of recent) {
+        signal.throwIfAborted();
+        const revision2 = issue2.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
+        const result = await options.store.enqueue({
+          taskType: "issue_analysis",
+          repositoryId: target.repositoryId,
+          subjectNumber: issue2.number,
+          subjectRevision: revision2,
+          policyVersion: ISSUE_POLICY_VERSION,
+          dedupeKey: `issue-analysis:${target.repositoryId}:${issue2.number}:${revision2}:${ISSUE_POLICY_VERSION}`,
+          payload: payloadFor(target, issue2.number, revision2, "scan")
+        });
+        if (result.outcome === "created") createdIssueTasks += 1;
+        else skipped += 1;
+      }
+    }
+    if (target.autoAnalyzePrs && target.maxPrs > 0) {
+      const pulls = await github.listPullRequests(
+        {
+          installationId: "",
+          owner: target.owner,
+          name: target.name,
+          state: "open",
+          perPage: Math.min(100, target.maxPrs)
+        },
+        signal
+      );
+      const recent = pulls.slice(0, target.maxPrs);
+      scannedPrs = recent.length;
+      for (const pull of recent) {
+        signal.throwIfAborted();
+        const revision2 = pull.headSha;
+        const result = await options.store.enqueue({
+          taskType: "pr_review",
+          repositoryId: target.repositoryId,
+          subjectNumber: pull.number,
+          subjectRevision: revision2,
+          policyVersion: PR_REVIEW_POLICY_VERSION,
+          dedupeKey: `pr-review:${target.repositoryId}:${pull.number}:${revision2}:${PR_REVIEW_POLICY_VERSION}`,
+          payload: payloadFor(target, pull.number, revision2, "scan")
+        });
+        if (result.outcome === "created") createdPrTasks += 1;
+        else skipped += 1;
+      }
+    }
+    await finishScanRun(options.db, runId, {
+      status: "completed",
+      scannedIssues,
+      scannedPrs,
+      createdIssueTasks,
+      createdPrTasks,
+      skipped
+    });
+  } catch (error62) {
+    await finishScanRun(options.db, runId, {
+      status: "failed",
+      scannedIssues,
+      scannedPrs,
+      createdIssueTasks,
+      createdPrTasks,
+      skipped,
+      error: errorMessage2(error62)
+    });
+    throw error62;
+  }
+}
+var forceNextScan = false;
+function requestForcedScan() {
+  forceNextScan = true;
+}
+function createLocalScanHandler(options) {
+  return async (signal) => {
+    const pat = await readGithubPat(options.db, options.env);
+    if (!pat) throw new Error("scan skipped: GITHUB_PAT is not configured");
+    const force = forceNextScan;
+    forceNextScan = false;
+    const dailyTime = parseScanDailyTime(
+      await getSetting(options.db, "scan_daily_time")
+    );
+    const now = /* @__PURE__ */ new Date();
+    const targets = [];
+    for (const target of await listScanTargets(options.db)) {
+      if (force || scanDailyDue(
+        now,
+        dailyTime,
+        dailyTime === null ? null : await latestScanRunAt(options.db, target.repositoryId)
+      ))
+        targets.push(target);
+    }
+    if (targets.length === 0) return;
+    const github = createPatGithubClient(pat, {
+      ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
+    });
+    const failures = [];
+    for (const target of targets) {
+      signal.throwIfAborted();
+      try {
+        await scanRepository(options, github, target, signal);
+      } catch (error62) {
+        if (signal.aborted) throw error62;
+        const message = errorMessage2(error62);
+        failures.push(`${target.owner}/${target.name}: ${message}`);
+        options.logger?.error("[local-scan] repository scan failed", {
+          repository: `${target.owner}/${target.name}`,
+          error: message
+        });
+      }
+    }
+    if (failures.length > 0) {
+      throw new Error(
+        `scan failed for ${failures.length}/${targets.length} repositories: ${failures[0]}`
+      );
+    }
+  };
 }
 
 // apps/local-server/src/logs-api.ts
@@ -36965,7 +37155,7 @@ var defaultLogger = {
     else console.error(message);
   }
 };
-function errorMessage2(error62) {
+function errorMessage3(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
 function parseEnabled(body) {
@@ -37105,7 +37295,7 @@ function createLocalBotRuntime(options) {
 \u4EFB\u52A1 ID: ${result.id}\uFF08\u72B6\u6001 ${result.status}\uFF09`
       );
     } catch (error62) {
-      const reason = errorMessage2(error62);
+      const reason = errorMessage3(error62);
       logger.error("[bot] enqueue failed", {
         taskType,
         error: reason
@@ -37119,7 +37309,7 @@ function createLocalBotRuntime(options) {
     } catch (error62) {
       logger.error("[bot] reply failed", {
         scene: message.scene,
-        error: errorMessage2(error62)
+        error: errorMessage3(error62)
       });
     }
   }
@@ -43530,7 +43720,7 @@ var defaultLogger2 = {
     else console.error(message);
   }
 };
-function errorMessage3(error62) {
+function errorMessage4(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
 function resolveInterval(name, override) {
@@ -43619,7 +43809,7 @@ function createLocalRuntime(options) {
     } catch (error62) {
       logger.error("[runtime] failed to record task failure", {
         taskId: task.id,
-        error: errorMessage3(error62)
+        error: errorMessage4(error62)
       });
     }
   }
@@ -43628,7 +43818,7 @@ function createLocalRuntime(options) {
     try {
       await store.reclaimExpired();
     } catch (error62) {
-      state.lastError = errorMessage3(error62);
+      state.lastError = errorMessage4(error62);
       logger.error("[runtime] reclaimExpired failed", {
         error: state.lastError
       });
@@ -43646,7 +43836,7 @@ function createLocalRuntime(options) {
       void store.heartbeat(task.id, ANALYSIS_WORKER_ID, leaseMs).catch((error62) => {
         logger.error("[runtime] task heartbeat failed", {
           taskId: task.id,
-          error: errorMessage3(error62)
+          error: errorMessage4(error62)
         });
       });
     }, heartbeatMs);
@@ -43671,7 +43861,7 @@ function createLocalRuntime(options) {
       }
       return true;
     } catch (error62) {
-      const message = errorMessage3(error62);
+      const message = errorMessage4(error62);
       state.lastError = message;
       logger.error("[runtime] analysis handler crashed", {
         taskId: task.id,
@@ -43699,7 +43889,7 @@ function createLocalRuntime(options) {
         await handler(controller.signal);
         return true;
       } catch (error62) {
-        state.lastError = errorMessage3(error62);
+        state.lastError = errorMessage4(error62);
         logger.error(`[runtime] worker ${name} failed`, {
           error: state.lastError
         });
@@ -43739,7 +43929,7 @@ function createLocalRuntime(options) {
     startedAt = (/* @__PURE__ */ new Date()).toISOString();
     void bot.start().catch((error62) => {
       logger.error("[runtime] bot start failed", {
-        error: errorMessage3(error62)
+        error: errorMessage4(error62)
       });
     });
     for (const name of WORKER_NAMES) {
@@ -43767,7 +43957,7 @@ function createLocalRuntime(options) {
     await Promise.allSettled([...inflight]);
     await bot.close().catch((error62) => {
       logger.error("[runtime] bot close failed", {
-        error: errorMessage3(error62)
+        error: errorMessage4(error62)
       });
     });
     if (databaseReady) {
@@ -43845,7 +44035,7 @@ function createLocalRuntime(options) {
     ...options.env === void 0 ? {} : { env: options.env },
     ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl },
     onError: (error62) => logger.error("[runtime] workbench request failed", {
-      error: errorMessage3(error62)
+      error: errorMessage4(error62)
     })
   });
   const bundleContext = () => ({
@@ -43911,6 +44101,7 @@ function createLocalRuntime(options) {
       });
     },
     async triggerScan(actor = "local") {
+      requestForcedScan();
       void runWorkerOnce("scan");
       await recordAudit(client.db, { actor, action: "scan.run" });
       return { status: "ok" };
@@ -45689,7 +45880,7 @@ function parseTaskPayload(payload) {
     sourceEvent: typeof root.sourceEvent === "string" ? root.sourceEvent : null
   };
 }
-function errorMessage4(error62) {
+function errorMessage5(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
 function truncate2(value, max = 300) {
@@ -45842,7 +46033,7 @@ async function readRepoMemory(options, fullName) {
     return repository2 ? await getRepoMemorySummary(options.db, repository2.id) : void 0;
   } catch (error62) {
     options.logger?.error("[local-analysis] repo memory read skipped", {
-      error: truncate2(errorMessage4(error62))
+      error: truncate2(errorMessage5(error62))
     });
     return void 0;
   }
@@ -45914,7 +46105,7 @@ async function recordMemory(options, task, payload, result, signal) {
   } catch (error62) {
     options.logger?.error("[local-analysis] repo memory skipped", {
       taskId: task.id,
-      error: truncate2(errorMessage4(error62))
+      error: truncate2(errorMessage5(error62))
     });
   }
 }
@@ -46179,7 +46370,7 @@ async function runPrReview(options, task, payload, signal) {
       if (signal.aborted) throw error62;
       options.logger?.error("[local-analysis] expert team failed, falling back", {
         taskId: task.id,
-        error: truncate2(errorMessage4(error62))
+        error: truncate2(errorMessage5(error62))
       });
     }
   }
@@ -46327,7 +46518,7 @@ function createLocalAnalysisHandler(options) {
       if (error62 instanceof Error && error62.name === "AbortError") {
         return { outcome: "failed", errorCategory: "canceled" };
       }
-      const message = errorMessage4(error62);
+      const message = errorMessage5(error62);
       options.logger?.error("[local-analysis] handler crashed", {
         taskId: task.id,
         error: truncate2(message)
@@ -46337,139 +46528,6 @@ function createLocalAnalysisHandler(options) {
         errorCategory: "handler_error",
         errorMessage: truncate2(message)
       };
-    }
-  };
-}
-
-// apps/local-server/src/scan-handler.ts
-function errorMessage5(error62) {
-  return error62 instanceof Error ? error62.message : String(error62);
-}
-function payloadFor(target, subjectNumber, subjectRevision, sourceEvent) {
-  return {
-    installationId: "",
-    repositoryExternalId: target.repositoryId,
-    repositoryFullName: `${target.owner}/${target.name}`,
-    subjectNumber,
-    subjectRevision,
-    sourceEvent
-  };
-}
-async function scanRepository(options, github, target, signal) {
-  const runId = await startScanRun(options.db, target.repositoryId);
-  let scannedIssues = 0;
-  let scannedPrs = 0;
-  let createdIssueTasks = 0;
-  let createdPrTasks = 0;
-  let skipped = 0;
-  try {
-    if (target.autoAnalyzeIssues && target.maxIssues > 0) {
-      const issues = await github.listIssues(
-        {
-          installationId: "",
-          owner: target.owner,
-          name: target.name,
-          state: "open",
-          perPage: Math.min(100, target.maxIssues)
-        },
-        signal
-      );
-      const recent = [...issues].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)).slice(0, target.maxIssues);
-      scannedIssues = recent.length;
-      for (const issue2 of recent) {
-        signal.throwIfAborted();
-        const revision2 = issue2.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
-        const result = await options.store.enqueue({
-          taskType: "issue_analysis",
-          repositoryId: target.repositoryId,
-          subjectNumber: issue2.number,
-          subjectRevision: revision2,
-          policyVersion: ISSUE_POLICY_VERSION,
-          dedupeKey: `issue-analysis:${target.repositoryId}:${issue2.number}:${revision2}:${ISSUE_POLICY_VERSION}`,
-          payload: payloadFor(target, issue2.number, revision2, "scan")
-        });
-        if (result.outcome === "created") createdIssueTasks += 1;
-        else skipped += 1;
-      }
-    }
-    if (target.autoAnalyzePrs && target.maxPrs > 0) {
-      const pulls = await github.listPullRequests(
-        {
-          installationId: "",
-          owner: target.owner,
-          name: target.name,
-          state: "open",
-          perPage: Math.min(100, target.maxPrs)
-        },
-        signal
-      );
-      const recent = pulls.slice(0, target.maxPrs);
-      scannedPrs = recent.length;
-      for (const pull of recent) {
-        signal.throwIfAborted();
-        const revision2 = pull.headSha;
-        const result = await options.store.enqueue({
-          taskType: "pr_review",
-          repositoryId: target.repositoryId,
-          subjectNumber: pull.number,
-          subjectRevision: revision2,
-          policyVersion: PR_REVIEW_POLICY_VERSION,
-          dedupeKey: `pr-review:${target.repositoryId}:${pull.number}:${revision2}:${PR_REVIEW_POLICY_VERSION}`,
-          payload: payloadFor(target, pull.number, revision2, "scan")
-        });
-        if (result.outcome === "created") createdPrTasks += 1;
-        else skipped += 1;
-      }
-    }
-    await finishScanRun(options.db, runId, {
-      status: "completed",
-      scannedIssues,
-      scannedPrs,
-      createdIssueTasks,
-      createdPrTasks,
-      skipped
-    });
-  } catch (error62) {
-    await finishScanRun(options.db, runId, {
-      status: "failed",
-      scannedIssues,
-      scannedPrs,
-      createdIssueTasks,
-      createdPrTasks,
-      skipped,
-      error: errorMessage5(error62)
-    });
-    throw error62;
-  }
-}
-function createLocalScanHandler(options) {
-  return async (signal) => {
-    const pat = await readGithubPat(options.db, options.env);
-    if (!pat) throw new Error("scan skipped: GITHUB_PAT is not configured");
-    const targets = await listScanTargets(options.db);
-    if (targets.length === 0) return;
-    const github = createPatGithubClient(pat, {
-      ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
-    });
-    const failures = [];
-    for (const target of targets) {
-      signal.throwIfAborted();
-      try {
-        await scanRepository(options, github, target, signal);
-      } catch (error62) {
-        if (signal.aborted) throw error62;
-        const message = errorMessage5(error62);
-        failures.push(`${target.owner}/${target.name}: ${message}`);
-        options.logger?.error("[local-scan] repository scan failed", {
-          repository: `${target.owner}/${target.name}`,
-          error: message
-        });
-      }
-    }
-    if (failures.length > 0) {
-      throw new Error(
-        `scan failed for ${failures.length}/${targets.length} repositories: ${failures[0]}`
-      );
     }
   };
 }

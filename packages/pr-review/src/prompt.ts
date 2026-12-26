@@ -13,7 +13,7 @@ import {
 } from "./context.js";
 
 /** Bump when the prompt semantics change so the idempotency key changes too. */
-export const PR_REVIEW_PROMPT_VERSION = "v4" as const;
+export const PR_REVIEW_PROMPT_VERSION = "v5" as const;
 export const PR_REVIEW_POLICY_VERSION =
   `pr-review-${PR_REVIEW_PROMPT_VERSION}` as const;
 
@@ -81,7 +81,7 @@ const SYSTEM_PROMPT_V3 = `${SYSTEM_PROMPT_V2}
   无价值修改不是风格意见，必须报告，让作者有机会清理。`;
 
 /**
- * v4（当前，issue #170）：PR 审查只报告源码中真实存在的缺陷。
+ * v4（issue #170）：PR 审查只报告源码中真实存在的缺陷。
  * 仓库审核规则仅作为项目约定参考，不得作为 finding 的依据（规则不合规、规则文件
  * 自身的问题都不报）；同时完全排除无价值修改（格式扰动、注释掉的代码、调试残留
  * 等），不再沿用 v3 主动报告无价值修改（#105）的要求。
@@ -98,6 +98,38 @@ const SYSTEM_PROMPT_V4 = `${SYSTEM_PROMPT_V2}
   无意义重命名、重复堆砌的样板改动等一律不输出，也不要为此生成 finding。
 - 确凿的缺陷不受「只给高价值意见」限制；低置信的风格意见仍然不发。`;
 
+/**
+ * v5（当前）：提升准确度并采用三类结论。
+ * - 严重度与置信度有明确标尺，减少「什么都 high」和随意打分；
+ * - 输出前逐条自检，找不到逐字证据或已被其他代码处理的问题直接丢弃；
+ * - 只审本次变更引入的问题，不追究未改动的旧代码；
+ * - 结论分必须修 / 建议修 / 可以合并，只有建议时不要求修改。
+ */
+const SYSTEM_PROMPT_V5 = `${SYSTEM_PROMPT_V4}
+
+严重度标尺（必须遵守）：
+- critical：可被利用的安全漏洞、数据丢失或损坏、主流程必然崩溃。
+- high：在常见输入下必然出现的功能错误、明确的资源泄漏或并发缺陷。
+- medium：只在特定输入或边界条件下出错的缺陷，或错误处理缺失。
+- low / info：不影响正确性的改进建议。
+- 拿不准时降一级，不要把推测写成高危。
+
+置信度标尺：
+- 0.9 以上：证据完整，能说清触发条件与后果。
+- 0.7 到 0.9：证据充分，但有一处前提需要读者自行确认。
+- 0.5 到 0.7：合理怀疑，缺少未展示代码的佐证。低于 0.5 不要输出。
+
+输出前逐条自检（必须遵守）：
+- evidence 能在 diff 或变更文件原文中逐字找到；找不到就删除这条 finding。
+- 问题是本次变更引入或加重的；变更前就存在、本次未触碰的代码不要报告。
+- 检查上下文中是否已有校验、兜底或调用方处理；已经被处理的不要报告。
+- 问题基于已展示的代码；涉及未展示的代码时，降低置信度或只在 summary 里说明，不要写成 finding。
+- 不要把同一个根因拆成多条；合并为一条并写清影响范围。
+- 宁可少而准，没有把握就不报。
+
+结论分三类：critical / high 是必须修；medium / low / info 是建议修，可以不修；没有问题则可以合并。
+只有建议修时 overallTone 用 approve，不要用 changes_requested。`;
+
 /** 审查模式的追加指令；与版本正交。 */
 const MODE_INSTRUCTIONS: Record<ReviewMode, string> = {
   quick:
@@ -113,7 +145,9 @@ const MODE_INSTRUCTIONS: Record<ReviewMode, string> = {
  * 升版本并把旧版本快照登记进来，即可在线上切换/回滚（复用 issue-analysis 的模式）。
  */
 const PR_REVIEW_SYSTEM_PROMPTS: Readonly<Record<string, string>> = {
-  [PR_REVIEW_PROMPT_VERSION]: SYSTEM_PROMPT_V4,
+  [PR_REVIEW_PROMPT_VERSION]: SYSTEM_PROMPT_V5,
+  // v4：只报告源码缺陷，排除无价值修改（#170）。
+  v4: SYSTEM_PROMPT_V4,
   // v3：主动报告无价值修改（#105），issue #170 起由 v4 取代。
   v3: SYSTEM_PROMPT_V3,
   // v2：输出语言中文（#33）。

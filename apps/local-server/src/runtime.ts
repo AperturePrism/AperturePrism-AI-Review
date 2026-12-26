@@ -66,6 +66,7 @@ import {
   listScanRuns,
   updateScansConfig,
 } from "./scans-api.js";
+import { requestForcedScan } from "./scan-handler.js";
 import { listLogs } from "./logs-api.js";
 import {
   checkAppUpdate,
@@ -805,6 +806,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     },
     async triggerScan(actor = "local") {
       // 立即跑一轮扫描；不等待结果，进度在「扫描」页的运行记录里看。
+      requestForcedScan();
       void runWorkerOnce("scan");
       await recordAudit(client.db, { actor, action: "scan.run" });
       return { status: "ok" };
