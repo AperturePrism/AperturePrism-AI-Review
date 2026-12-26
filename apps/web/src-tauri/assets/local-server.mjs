@@ -10647,7 +10647,7 @@ function createSqliteTaskStore(db) {
 
 // apps/local-server/src/analysis-contract.ts
 var ISSUE_POLICY_VERSION = "issue-analysis-v13-local";
-var PR_REVIEW_POLICY_VERSION = "pr-review-v4-local";
+var PR_REVIEW_POLICY_VERSION = "pr-review-v5-local";
 var ISSUE_HIDDEN_MARKER = "<!-- apertureprism:local:issue-analysis -->";
 var ISSUE_CONTRACT_VERSION = "issue-analysis/v1";
 var PR_CONTRACT_VERSION = "pr-review/v1";
