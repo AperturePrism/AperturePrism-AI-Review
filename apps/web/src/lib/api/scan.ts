@@ -26,6 +26,8 @@ export type ScanConfigItem = {
 
 export type ScansConfig = {
   enabled: boolean;
+  /** 每天固定扫描时刻（HH:MM）；null 表示按各仓库的间隔扫描。 */
+  dailyTime?: string | null;
   items: ScanConfigItem[];
 };
 
@@ -58,7 +60,11 @@ export async function fetchScansConfig(): Promise<ScansConfig> {
 
 /** Updates the global scan switch, or one repository's scan config (admin). */
 export async function saveScansConfig(
-  input: Partial<ScanConfigItem> & { repositoryId?: string; enabled?: boolean },
+  input: Partial<ScanConfigItem> & {
+    repositoryId?: string;
+    enabled?: boolean;
+    dailyTime?: string | null;
+  },
 ): Promise<void> {
   const response = await fetch("/scans/config", {
     method: "PUT",

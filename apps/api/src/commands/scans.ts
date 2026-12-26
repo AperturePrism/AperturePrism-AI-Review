@@ -7,6 +7,7 @@ import { parseJsonObject } from "../utils/http.js";
 import type { HttpRoute } from "../utils/routes.js";
 import {
   parseBool,
+  parseScanDailyTime,
   BOOLEAN_DEFAULTS,
 } from "../../../../packages/config/src/index.js";
 import {
@@ -35,6 +36,16 @@ async function scanGloballyEnabled(): Promise<boolean> {
     );
   } catch {
     return true;
+  }
+}
+
+/** Daily scan time ("HH:MM") from `system_settings`; null = interval-based. */
+async function scanDailyTimeSetting(): Promise<string | null> {
+  try {
+    const settings = await loadSettings(database.db, ["scan_daily_time"]);
+    return parseScanDailyTime(settings.get("scan_daily_time"));
+  } catch {
+    return null;
   }
 }
 
@@ -78,7 +89,11 @@ export async function handleScansConfig(
   json(
     response,
     200,
-    { enabled: await scanGloballyEnabled(), items },
+    {
+      enabled: await scanGloballyEnabled(),
+      dailyTime: await scanDailyTimeSetting(),
+      items,
+    },
     requestId,
   );
 }
@@ -114,27 +129,47 @@ export async function handleScansConfigUpdate(
     typeof parsed.repositoryId === "string" ? parsed.repositoryId.trim() : "";
 
   if (!repositoryId) {
-    // Global switch: only `enabled` is honored at the top level.
-    if (typeof parsed.enabled !== "boolean") {
+    // Global: `enabled` and/or `dailyTime` ("HH:MM", empty clears it).
+    const hasEnabled = typeof parsed.enabled === "boolean";
+    const hasDailyTime = "dailyTime" in parsed;
+    if (!hasEnabled && !hasDailyTime) {
       json(
         response,
         400,
-        { status: "error", reason: "global update requires boolean enabled" },
+        { status: "error", reason: "global update requires enabled or dailyTime" },
         requestId,
       );
       return;
     }
-    await database.db
-      .insert(systemSettings)
-      .values({ key: "scan_enabled", value: String(parsed.enabled) })
-      .onConflictDoUpdate({
-        target: systemSettings.key,
-        set: { value: String(parsed.enabled), updatedAt: new Date() },
-      });
+    const upsert = (key: string, value: string) =>
+      database.db
+        .insert(systemSettings)
+        .values({ key, value })
+        .onConflictDoUpdate({
+          target: systemSettings.key,
+          set: { value, updatedAt: new Date() },
+        });
+    if (hasDailyTime) {
+      const raw = parsed.dailyTime;
+      const dailyTime =
+        raw === null || raw === "" ? null : parseScanDailyTime(raw);
+      if (dailyTime === null && raw !== null && raw !== "") {
+        json(
+          response,
+          400,
+          { status: "error", reason: "dailyTime must be HH:MM" },
+          requestId,
+        );
+        return;
+      }
+      await upsert("scan_daily_time", dailyTime ?? "");
+    }
+    if (hasEnabled) await upsert("scan_enabled", String(parsed.enabled));
     audit(request, "scans.config.global", undefined, {
-      enabled: parsed.enabled,
+      ...(hasEnabled ? { enabled: parsed.enabled } : {}),
+      ...(hasDailyTime ? { dailyTime: parsed.dailyTime ?? null } : {}),
     });
-    json(response, 200, { status: "ok", enabled: parsed.enabled }, requestId);
+    json(response, 200, { status: "ok" }, requestId);
     return;
   }
 

@@ -5,6 +5,8 @@ import {
   createCredentialCipher,
   loadConfig,
   parseBool,
+  parseScanDailyTime,
+  scanDailyDue,
 } from "../../../packages/config/src/index.js";
 import {
   addScanTracking,
@@ -245,6 +247,16 @@ async function scanGloballyEnabled(): Promise<boolean> {
   }
 }
 
+/** Daily scan time ("HH:MM") from settings; null = interval-based. */
+async function scanDailyTimeSetting(): Promise<string | null> {
+  try {
+    const settings = await loadSettings(database.db, ["scan_daily_time"]);
+    return parseScanDailyTime(settings.get("scan_daily_time"));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Runs one scan pass over every installed repository. `force` (manual trigger)
  * scans all enabled repos immediately, ignoring the per-repo interval.
@@ -264,6 +276,7 @@ async function runScanPass(
     .from(repositories)
     .orderBy(repositories.name);
 
+  const dailyTime = await scanDailyTimeSetting();
   const summary = {
     repos: repoRows.length,
     scanned: 0,
@@ -282,7 +295,12 @@ async function runScanPass(
     if (!force) {
       const last = await latestScanRunAt(database.db, repo.id);
       const intervalMs = scanConfig.intervalMinutes * 60_000;
-      if (last && Date.now() - last.getTime() < intervalMs) {
+      // 设置了每日时刻就按时刻扫描，否则按仓库的间隔分钟数。
+      const due =
+        dailyTime === null
+          ? !(last && Date.now() - last.getTime() < intervalMs)
+          : scanDailyDue(new Date(), dailyTime, last);
+      if (!due) {
         summary.skipped += 1;
         continue;
       }

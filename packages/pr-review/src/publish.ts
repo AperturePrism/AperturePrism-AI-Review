@@ -6,6 +6,7 @@
  */
 import type { PrReviewContract } from "./types.js";
 import { assessedReview, type ReviewAssessment } from "./assessment.js";
+import { reviewVerdict, reviewVerdictLabels } from "./verdict.js";
 
 /**
  * The persisted bookkeeping a publication needs. The worker supplies a
@@ -75,10 +76,27 @@ export function renderReviewBody(
   assessment?: ReviewAssessment,
 ): string {
   const review = assessment ? assessedReview(assessment) : original; // 正式 review 与摘要评论必须采用同一套抑制和门禁。
-  const lines: string[] = [`## 审查总结`, review.summary, ""];
-  if (review.findings.length > 0) {
-    lines.push(`### 发现的问题 (${review.findings.length})`);
-    for (const finding of review.findings) {
+  const verdict = reviewVerdict(review.findings, assessment?.gate);
+  const lines: string[] = [
+    `## 审查结论：${reviewVerdictLabels[verdict.kind]}`,
+    verdict.kind === "must_fix"
+      ? "存在必须修的问题，修复后才建议合并。"
+      : verdict.kind === "suggested"
+        ? "检查通过，可以合并；下列建议可以不修。"
+        : "检查通过，可以合并。",
+    "",
+    `## 审查总结`,
+    review.summary,
+    "",
+  ];
+  const groups = [
+    { title: "必须修", findings: verdict.mustFix },
+    { title: "建议修（可以不修）", findings: verdict.suggested },
+  ];
+  for (const group of groups) {
+    if (group.findings.length === 0) continue;
+    lines.push(`### ${group.title} (${group.findings.length})`);
+    for (const finding of group.findings) {
       lines.push(
         `- **${finding.severity.toUpperCase()}** \`${finding.rule}\` ${finding.file}${finding.afterLine > 0 ? `:${finding.afterLine}` : ""}`,
       );

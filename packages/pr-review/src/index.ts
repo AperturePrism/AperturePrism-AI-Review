@@ -28,3 +28,4 @@ export * from "./intelligence.js";
 export * from "./checks.js";
 export * from "./suggestions.js";
 export * from "./auto-merge.js";
+export * from "./verdict.js";

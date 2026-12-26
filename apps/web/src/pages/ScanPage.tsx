@@ -66,6 +66,24 @@ export function ScanPage() {
     }
   };
 
+  const [dailyTime, setDailyTime] = useState("");
+  useEffect(() => {
+    setDailyTime(config?.dailyTime ?? "");
+  }, [config?.dailyTime]);
+  const saveDailyTime = async (value: string) => {
+    setGlobalBusy(true);
+    try {
+      await saveScansConfig({ dailyTime: value || null });
+      toast.success(value ? `已设置每天 ${value} 扫描` : "已改回按各仓库间隔扫描");
+      bumpCache();
+      load();
+    } catch (err) {
+      toast.error(`保存失败：${err instanceof Error ? err.message : err}`);
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
   const toggleGlobal = async () => {
     if (!config) return;
     setGlobalBusy(true);
@@ -163,6 +181,20 @@ export function ScanPage() {
               <Button onClick={toggleGlobal} disabled={globalBusy}>
                 {globalBusy ? "保存中…" : config.enabled ? "暂停定时扫描" : "启用定时扫描"}
               </Button>
+              <label className="flex items-center gap-2 text-sm text-muted">
+                每天扫描时间
+                <Input
+                  className="w-[110px]"
+                  type="time"
+                  value={dailyTime}
+                  disabled={globalBusy}
+                  onChange={(event) => setDailyTime(event.target.value)}
+                  onBlur={() => {
+                    if (dailyTime !== (config.dailyTime ?? "")) void saveDailyTime(dailyTime);
+                  }}
+                />
+              </label>
+              <span className="text-xs text-faint">留空则按下方各仓库的间隔扫描</span>
             </CardBody>
           </Card>
 
