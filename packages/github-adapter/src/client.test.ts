@@ -113,7 +113,14 @@ describe("GitHub API client", () => {
   it("lists issue comments", async () => {
     const { client, calls } = clientWith(
       withToken(() =>
-        jsonResponse([{ id: 11, body: "me too", user: { login: "bob" } }]),
+        jsonResponse([
+          {
+            id: 11,
+            body: "me too",
+            user: { login: "bob" },
+            author_association: "MEMBER",
+          },
+        ]),
       ),
     );
 
@@ -125,11 +132,40 @@ describe("GitHub API client", () => {
     });
 
     expect(comments).toEqual([
-      expect.objectContaining({ id: 11, body: "me too", author: "bob" }),
+      expect.objectContaining({
+        id: 11,
+        body: "me too",
+        author: "bob",
+        authorAssociation: "MEMBER",
+      }),
     ]);
     expect(calls[1]?.url).toBe(
       "https://api.github.test/repos/o/r/issues/7/comments",
     );
+  });
+
+  it("treats an unknown author association as unknown instead of guessing", async () => {
+    const { client } = clientWith(
+      withToken(() =>
+        jsonResponse([
+          {
+            id: 12,
+            body: "hi",
+            user: { login: "bob" },
+            author_association: "FUTURE_ROLE",
+          },
+        ]),
+      ),
+    );
+
+    const comments = await client.listIssueComments({
+      installationId: "42",
+      owner: "o",
+      name: "r",
+      number: 7,
+    });
+
+    expect(comments[0]?.authorAssociation).toBeNull();
   });
 
   it("creates and updates comments with the right method and body", async () => {

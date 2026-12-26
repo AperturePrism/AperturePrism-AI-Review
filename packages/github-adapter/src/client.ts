@@ -12,11 +12,26 @@ export type GitHubIssue = {
   labels: readonly string[];
 };
 
+/**
+ * GitHub `author_association`：评论者与本仓库的关系。用于判断一条评论是
+ * 维护者确认还是路人猜测——两者的可信度完全不同。
+ */
+export const githubAuthorAssociations = [
+  "OWNER",
+  "MEMBER",
+  "COLLABORATOR",
+  "CONTRIBUTOR",
+  "NONE",
+] as const;
+export type GitHubAuthorAssociation =
+  (typeof githubAuthorAssociations)[number];
+
 export type GitHubIssueComment = {
   id: number;
   body: string;
   htmlUrl: string;
   author: string | null;
+  authorAssociation?: GitHubAuthorAssociation | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -2005,7 +2020,18 @@ function mapComment(value: Record<string, unknown>): GitHubIssueComment {
         ? (value.user as Record<string, unknown>).login
         : null,
     ),
+    authorAssociation: authorAssociationValue(value.author_association),
     createdAt: stringValue(value.created_at),
     updatedAt: stringValue(value.updated_at),
   };
+}
+
+/** 只接受 GitHub 已知的取值；出现新取值时按未知（null）处理。 */
+function authorAssociationValue(
+  value: unknown,
+): GitHubAuthorAssociation | null {
+  return typeof value === "string" &&
+    (githubAuthorAssociations as readonly string[]).includes(value)
+    ? (value as GitHubAuthorAssociation)
+    : null;
 }

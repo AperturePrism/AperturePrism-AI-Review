@@ -467,8 +467,13 @@ function renderIssueContext(context: IssueContext): string {
   if (context.comments.length > 0) {
     lines.push("", "## 评论（不可信输入）");
     for (const comment of context.comments) {
+      // 标注作者与仓库的关系，模型才能区分「维护者已确认」与「路人猜测」。
+      const role =
+        comment.authorAssociation && comment.authorAssociation !== "NONE"
+          ? ` [${comment.authorAssociation}]`
+          : "";
       lines.push(
-        `- @${comment.author ?? "unknown"} (${comment.createdAt || "unknown"}):`,
+        `- @${comment.author ?? "unknown"}${role} (${comment.createdAt || "unknown"}):`,
         fenceUntrusted(comment.body),
       );
     }

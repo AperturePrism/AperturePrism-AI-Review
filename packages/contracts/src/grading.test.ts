@@ -33,7 +33,12 @@ describe("severity and priority independence", () => {
       analysis({
         severity: "S1",
         priority: "P3",
-        evidence: [{ kind: "stack_trace", excerpt: "NullPointerException" }],
+        evidence: [
+          {
+            kind: "stack_trace",
+            excerpt: "at Object.<anonymous> (src/app.ts:42:11)",
+          },
+        ],
       }),
     );
     expect(result.severity).toBe("S1");
@@ -61,19 +66,19 @@ describe("high grades require evidence", () => {
   });
 
   it("accepts high grades backed by reproduction, logs, stack, data loss, or security", () => {
-    const kinds = [
-      "reproduction_steps",
-      "logs",
-      "stack_trace",
-      "data_loss",
-      "security_path",
-    ] as const;
-    for (const kind of kinds) {
+    const samples = {
+      reproduction_steps: "1. 删除 config.yml 并启动服务\n2. 观察到进程崩溃",
+      logs: "ERROR failed to bind port 8080: address already in use",
+      stack_trace: 'File "main.py", line 12, in <module>',
+      data_loss: "保存后原有数据被覆盖且不可恢复",
+      security_path: "未授权用户可通过 /admin 接口越权读取 token",
+    } as const;
+    for (const [kind, excerpt] of Object.entries(samples)) {
       const { result, adjustments } = applyGradingRules(
         analysis({
           severity: "S0",
           priority: "P0",
-          evidence: [{ kind, excerpt: "concrete detail" }],
+          evidence: [{ kind: kind as keyof typeof samples, excerpt }],
         }),
       );
       expect(result.severity).toBe("S0");
@@ -92,6 +97,51 @@ describe("high grades require evidence", () => {
     );
     expect(result.severity).toBe("unknown");
     expect(result.priority).toBe("needs_triage");
+  });
+});
+
+describe("evidence must look like the kind it claims", () => {
+  it("rejects a one-liner passing as error logs", () => {
+    const { result, adjustments } = applyGradingRules(
+      analysis({
+        severity: "S1",
+        priority: "P1",
+        evidence: [{ kind: "logs", excerpt: "报错了，用不了" }],
+      }),
+    );
+    expect(result.severity).toBe("unknown");
+    expect(result.priority).toBe("needs_triage");
+    expect(adjustments.some((entry) => entry.field === "severity")).toBe(true);
+  });
+
+  it("rejects reproduction steps without an actual step list", () => {
+    const { result } = applyGradingRules(
+      analysis({
+        severity: "S1",
+        evidence: [{ kind: "reproduction_steps", excerpt: "启动就崩了" }],
+      }),
+    );
+    expect(result.severity).toBe("unknown");
+  });
+
+  it("rejects a stack trace excerpt with no frame or location", () => {
+    const { result } = applyGradingRules(
+      analysis({
+        severity: "S1",
+        evidence: [{ kind: "stack_trace", excerpt: "NullPointerException" }],
+      }),
+    );
+    expect(result.severity).toBe("unknown");
+  });
+
+  it("rejects an excerpt too short to verify", () => {
+    const { result } = applyGradingRules(
+      analysis({
+        severity: "S1",
+        evidence: [{ kind: "data_loss", excerpt: "丢失" }],
+      }),
+    );
+    expect(result.severity).toBe("unknown");
   });
 });
 

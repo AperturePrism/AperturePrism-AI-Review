@@ -154,3 +154,55 @@ describe("zero issue comment budget", () => {
     );
   });
 });
+
+describe("超预算时按角色与信息量挑选评论", () => {
+  const budget: IssueContextBudget = {
+    maxTokens: 100,
+    maxBodyChars: 10_000,
+    maxComments: 10,
+  };
+
+  it("保留维护者确认的评论，丢弃大段低信号噪音", async () => {
+    const maintainer: GitHubIssueComment = {
+      ...comment(1, "已确认是 readConfig 的默认值问题，已在 1.4.2 修复。"),
+      author: "maintainer",
+      authorAssociation: "MEMBER",
+    };
+    const noise: GitHubIssueComment = {
+      ...comment(2, "x".repeat(400)),
+      author: "passerby",
+      authorAssociation: "NONE",
+    };
+    const context = await buildIssueContext(
+      fakeGithub(smallIssue, [maintainer, noise]),
+      { installationId: "42", owner: "o", name: "r", number: 7 },
+      budget,
+    );
+
+    expect(context.comments.map((entry) => entry.author)).toEqual([
+      "maintainer",
+    ]);
+    expect(context.degraded).toEqual(["comments_shortened:1/2"]);
+  });
+
+  it("同一角色下优先保留带报错 / 复现信号的评论", async () => {
+    const signal: GitHubIssueComment = {
+      ...comment(1, "```\nERROR failed to bind port 8080\n```"),
+      author: "alice",
+      authorAssociation: "NONE",
+    };
+    const chatty: GitHubIssueComment = {
+      ...comment(2, "y".repeat(400)),
+      author: "bob",
+      authorAssociation: "NONE",
+    };
+    const context = await buildIssueContext(
+      fakeGithub(smallIssue, [signal, chatty]),
+      { installationId: "42", owner: "o", name: "r", number: 7 },
+      budget,
+    );
+
+    expect(context.comments.map((entry) => entry.author)).toEqual(["alice"]);
+    expect(context.degraded).toEqual(["comments_shortened:1/2"]);
+  });
+});

@@ -1,4 +1,5 @@
 import type {
+  GitHubAuthorAssociation,
   GitHubClient,
   GitHubIssue,
 } from "../../../packages/github-adapter/src/index.js";
@@ -13,6 +14,8 @@ export type IssueContextInput = {
 
 export type IssueCommentDocument = {
   author: string | null;
+  /** 评论者与仓库的关系（GitHub author_association），超预算时优先保留维护者发言。 */
+  authorAssociation?: GitHubAuthorAssociation | null;
   body: string;
   createdAt: string;
 };
@@ -79,6 +82,62 @@ function truncateBody(
   };
 }
 
+/** 带报错 / 复现 / 修复结论等信号词的评论，信息量远高于闲聊。 */
+const COMMENT_SIGNAL =
+  /\b(?:error|exception|traceback|stack|failed|fixed|resolved|confirmed|regression)\b|```|报错|日志|堆栈|复现|已修复|确认|回归/iu;
+
+/** 评论者角色权重：维护者的确认 / 修复说明 > 贡献者 > 普通用户。 */
+const COMMENT_ROLE_SCORE: Record<GitHubAuthorAssociation, number> = {
+  OWNER: 300,
+  MEMBER: 300,
+  COLLABORATOR: 200,
+  CONTRIBUTOR: 100,
+  NONE: 0,
+};
+
+function scoreComment(
+  comment: IssueCommentDocument,
+  index: number,
+  total: number,
+): number {
+  const role = comment.authorAssociation ?? "NONE";
+  return (
+    (COMMENT_ROLE_SCORE[role] ?? 0) +
+    (COMMENT_SIGNAL.test(comment.body) ? 150 : 0) +
+    Math.round((index / Math.max(1, total)) * 50)
+  );
+}
+
+/**
+ * 超预算时按「作者角色 + 信息量 + 新近度」挑选评论，而不是整批丢弃。
+ * 直接清空会连维护者确认的根因、已修复的版本一起删掉，模型只能瞎猜。
+ * 返回的评论保持原始时间顺序。
+ */
+function selectCommentsWithinBudget(
+  comments: readonly IssueCommentDocument[],
+  baseTokens: number,
+  maxTokens: number,
+): IssueCommentDocument[] {
+  const ranked = comments
+    .map((comment, index) => ({
+      comment,
+      score: scoreComment(comment, index, comments.length),
+    }))
+    .sort((left, right) => right.score - left.score);
+
+  const kept: IssueCommentDocument[] = [];
+  let usedTokens = baseTokens;
+  for (const { comment } of ranked) {
+    const tokens = estimateTokens(comment.body);
+    if (usedTokens + tokens > maxTokens) continue;
+    kept.push(comment);
+    usedTokens += tokens;
+  }
+  return kept.sort(
+    (left, right) => comments.indexOf(left) - comments.indexOf(right),
+  );
+}
+
 /**
  * Fetches the issue and its comments and keeps the model-relevant content
  * inside the token budget. Degradation drops lower-value content (comments
@@ -98,7 +157,7 @@ export async function buildIssueContext(
 
   const degraded: string[] = [];
   let body = issue.body;
-  let comments =
+  let comments: IssueCommentDocument[] =
     budget.maxComments > 0 ? allComments.slice(-budget.maxComments) : [];
 
   const baseTokens = estimateTokens(issue.title) + estimateTokens(body);
@@ -107,8 +166,17 @@ export async function buildIssueContext(
     0,
   );
   if (baseTokens + commentTokens > budget.maxTokens) {
-    degraded.push("comments_dropped");
-    comments = [];
+    const kept = selectCommentsWithinBudget(
+      comments,
+      baseTokens,
+      budget.maxTokens,
+    );
+    if (kept.length === 0) {
+      degraded.push("comments_dropped");
+    } else if (kept.length < comments.length) {
+      degraded.push(`comments_shortened:${kept.length}/${comments.length}`);
+    }
+    comments = kept;
   }
 
   if (estimateTokens(issue.title) + estimateTokens(body) > budget.maxTokens) {
