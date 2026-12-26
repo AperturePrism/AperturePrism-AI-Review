@@ -13,6 +13,7 @@ import {
   saveScansConfig,
   triggerScan,
   type ScanConfigItem,
+  type ScansConfig,
   type ScanRun,
 } from "../lib/api";
 import { fmtTime } from "../components/ui";
@@ -25,7 +26,7 @@ import { Input } from "../ui/input";
 import { Empty, ErrorPanel, LoadingRows } from "../ui/states";
 
 export function ScanPage() {
-  const [config, setConfig] = useState<{ enabled: boolean; items: ScanConfigItem[] } | null>(null);
+  const [config, setConfig] = useState<ScansConfig | null>(null);
   const [runs, setRuns] = useState<ScanRun[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
