@@ -6715,6 +6715,13 @@ function validateSettingValue(key, value) {
 
 // packages/github-adapter/src/client.ts
 import { createSign } from "node:crypto";
+var githubAuthorAssociations = [
+  "OWNER",
+  "MEMBER",
+  "COLLABORATOR",
+  "CONTRIBUTOR",
+  "NONE"
+];
 var GitHubApiError = class extends Error {
   category;
   status;
@@ -7819,9 +7826,13 @@ function mapComment(value) {
     author: stringOrNull(
       typeof value.user === "object" && value.user !== null ? value.user.login : null
     ),
+    authorAssociation: authorAssociationValue(value.author_association),
     createdAt: stringValue(value.created_at),
     updatedAt: stringValue(value.updated_at)
   };
+}
+function authorAssociationValue(value) {
+  return typeof value === "string" && githubAuthorAssociations.includes(value) ? value : null;
 }
 
 // packages/github-adapter/src/pat.ts
