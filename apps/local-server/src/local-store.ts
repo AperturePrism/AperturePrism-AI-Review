@@ -443,6 +443,20 @@ export async function listScanTargets(
   return rows;
 }
 
+/** 某个仓库最近一次扫描的开始时间；从未扫描过返回 null。 */
+export async function latestScanRunAt(
+  db: SqliteDatabase,
+  repositoryId: string,
+): Promise<Date | null> {
+  const [row] = await db
+    .select({ startedAt: scanRuns.startedAt })
+    .from(scanRuns)
+    .where(eq(scanRuns.repositoryId, repositoryId))
+    .orderBy(desc(scanRuns.startedAt))
+    .limit(1);
+  return row?.startedAt ?? null;
+}
+
 export async function startScanRun(
   db: SqliteDatabase,
   repositoryId: string,

@@ -16,11 +16,13 @@ import {
   scanRuns,
   systemSettings,
 } from "@apertureprism/database/sqlite/schema";
+import { parseScanDailyTime } from "../../../packages/config/src/scan-schedule.js";
 import { LocalApiError } from "./api-error.js";
 import { recordAudit } from "./audit-api.js";
 import { getSetting } from "./local-store.js";
 
 const SCAN_ENABLED_KEY = "scan_enabled";
+const SCAN_DAILY_TIME_KEY = "scan_daily_time";
 
 function parseBooleanSetting(raw: string | null, fallback: boolean): boolean {
   if (raw === null) return fallback;
@@ -61,6 +63,7 @@ const SCAN_DEFAULTS = {
 /** GET /scans/config —— 全局开关 + 每个仓库的有效扫描配置。 */
 export async function getScansConfig(db: SqliteDatabase): Promise<{
   enabled: boolean;
+  dailyTime: string | null;
   items: {
     repositoryId: string;
     owner: string;
@@ -77,8 +80,9 @@ export async function getScansConfig(db: SqliteDatabase): Promise<{
     updatedAt: Date | null;
   }[];
 }> {
-  const [rawGlobal, repoRows, configRows] = await Promise.all([
+  const [rawGlobal, rawDailyTime, repoRows, configRows] = await Promise.all([
     getSetting(db, SCAN_ENABLED_KEY),
+    getSetting(db, SCAN_DAILY_TIME_KEY),
     db
       .select({
         id: repositories.id,
@@ -94,6 +98,7 @@ export async function getScansConfig(db: SqliteDatabase): Promise<{
 
   return {
     enabled: parseBooleanSetting(rawGlobal, true),
+    dailyTime: parseScanDailyTime(rawDailyTime),
     items: repoRows.map((repo) => {
       const config = configById.get(repo.id);
       return {
@@ -128,23 +133,40 @@ export async function updateScansConfig(
     typeof body.repositoryId === "string" ? body.repositoryId.trim() : "";
 
   if (repositoryId.length === 0) {
-    if (typeof body.enabled !== "boolean") {
-      throw new LocalApiError(400, "global update requires boolean enabled");
+    const hasEnabled = typeof body.enabled === "boolean";
+    const hasDailyTime = "dailyTime" in body;
+    if (!hasEnabled && !hasDailyTime) {
+      throw new LocalApiError(400, "global update requires enabled or dailyTime");
     }
-    await db
-      .insert(systemSettings)
-      .values({ key: SCAN_ENABLED_KEY, value: String(body.enabled) })
-      .onConflictDoUpdate({
-        target: systemSettings.key,
-        set: { value: String(body.enabled), updatedAt: new Date() },
-      });
+    const upsert = async (key: string, value: string): Promise<void> => {
+      await db
+        .insert(systemSettings)
+        .values({ key, value })
+        .onConflictDoUpdate({
+          target: systemSettings.key,
+          set: { value, updatedAt: new Date() },
+        });
+    };
+    let dailyTime: string | null | undefined;
+    if (hasDailyTime) {
+      const raw = body.dailyTime;
+      dailyTime = raw === null || raw === "" ? null : parseScanDailyTime(raw);
+      if (dailyTime === null && raw !== null && raw !== "") {
+        throw new LocalApiError(400, "dailyTime must be HH:MM");
+      }
+      await upsert(SCAN_DAILY_TIME_KEY, dailyTime ?? "");
+    }
+    if (hasEnabled) await upsert(SCAN_ENABLED_KEY, String(body.enabled));
     await recordAudit(db, {
       actor,
       action: "scans.config",
       target: "global",
-      detail: { enabled: body.enabled },
+      detail: {
+        ...(hasEnabled ? { enabled: body.enabled } : {}),
+        ...(hasDailyTime ? { dailyTime: dailyTime ?? null } : {}),
+      },
     });
-    return { status: "ok", enabled: body.enabled };
+    return { status: "ok", enabled: hasEnabled ? (body.enabled as boolean) : parseBooleanSetting(await getSetting(db, SCAN_ENABLED_KEY), true) };
   }
 
   const [repo] = await db

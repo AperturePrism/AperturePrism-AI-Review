@@ -7,7 +7,7 @@
  */
 
 export const ISSUE_POLICY_VERSION = "issue-analysis-v13-local";
-export const PR_REVIEW_POLICY_VERSION = "pr-review-v4-local";
+export const PR_REVIEW_POLICY_VERSION = "pr-review-v5-local";
 export const ISSUE_HIDDEN_MARKER = "<!-- apertureprism:local:issue-analysis -->";
 
 const ISSUE_CONTRACT_VERSION = "issue-analysis/v1";

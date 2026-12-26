@@ -41,6 +41,7 @@ import {
   type ChangeIntelligence,
   type ChangeIntelligenceOptions,
 } from "./intelligence.js";
+import { reviewVerdict } from "./verdict.js";
 import { matchPath, normalizeReviewPath } from "./utils/path.js";
 
 export type FindingExclusion = {
@@ -216,17 +217,15 @@ export function assessReview(
 
 /** 生成发布用契约。原始结果仍留在 assessment.review 中，审计不会丢失。 */
 export function assessedReview(assessment: ReviewAssessment): PrReviewContract {
-  const tone =
-    assessment.gate.status === "failed"
-      ? "changes_requested"
-      : assessment.gate.status === "incomplete" &&
-          assessment.review.overallTone === "approve"
-        ? "comment"
-        : assessment.review.findings.length > 0 &&
-            assessment.findings.length === 0 &&
-            assessment.review.overallTone === "changes_requested"
-          ? "comment"
-          : assessment.review.overallTone;
+  const verdict = reviewVerdict(assessment.findings, assessment.gate);
+  const modelTone = assessment.review.overallTone;
+  // 没有必须修的问题就视为通过，不再要求修改；覆盖不足时不给出批准。
+  const tone = !verdict.passed
+    ? "changes_requested"
+    : modelTone === "changes_requested" ||
+        (assessment.gate.status === "incomplete" && modelTone === "approve")
+      ? "comment"
+      : modelTone;
   return {
     ...assessment.review,
     overallTone: tone,

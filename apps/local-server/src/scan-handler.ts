@@ -8,11 +8,17 @@ import type { SqliteDatabase } from "@apertureprism/database/sqlite/client";
 import type { SqliteTaskStore } from "@apertureprism/database/sqlite/task-store";
 import {
   finishScanRun,
+  latestScanRunAt,
   listScanTargets,
   startScanRun,
   type ScanTarget,
 } from "./local-store.js";
 import { ISSUE_POLICY_VERSION, PR_REVIEW_POLICY_VERSION } from "./analysis-contract.js";
+import {
+  parseScanDailyTime,
+  scanDailyDue,
+} from "../../../packages/config/src/scan-schedule.js";
+import { getSetting } from "./local-store.js";
 import { readGithubPat } from "./model-runtime.js";
 import type { RuntimeLogger } from "./runtime.js";
 
@@ -141,6 +147,13 @@ async function scanRepository(
   }
 }
 
+let forceNextScan = false;
+
+/** 手动「立即扫描」调用：本轮忽略每日时刻限制。 */
+export function requestForcedScan(): void {
+  forceNextScan = true;
+}
+
 /** 构造 RuntimeHandlers.scan：配置缺失/网络失败抛出，由 runtime 记录 lastError。 */
 export function createLocalScanHandler(
   options: LocalScanHandlerOptions,
@@ -148,7 +161,26 @@ export function createLocalScanHandler(
   return async (signal) => {
     const pat = await readGithubPat(options.db, options.env);
     if (!pat) throw new Error("scan skipped: GITHUB_PAT is not configured");
-    const targets = await listScanTargets(options.db);
+    const force = forceNextScan;
+    forceNextScan = false;
+    const dailyTime = parseScanDailyTime(
+      await getSetting(options.db, "scan_daily_time"),
+    );
+    const now = new Date();
+    const targets = [];
+    for (const target of await listScanTargets(options.db)) {
+      if (
+        force ||
+        scanDailyDue(
+          now,
+          dailyTime,
+          dailyTime === null
+            ? null
+            : await latestScanRunAt(options.db, target.repositoryId),
+        )
+      )
+        targets.push(target);
+    }
     if (targets.length === 0) return;
 
     const github = createPatGithubClient(pat, {
