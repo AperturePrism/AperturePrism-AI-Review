@@ -23,8 +23,7 @@ export const githubAuthorAssociations = [
   "CONTRIBUTOR",
   "NONE",
 ] as const;
-export type GitHubAuthorAssociation =
-  (typeof githubAuthorAssociations)[number];
+export type GitHubAuthorAssociation = (typeof githubAuthorAssociations)[number];
 
 export type GitHubIssueComment = {
   id: number;
@@ -357,6 +356,45 @@ export type GitHubClient = {
     signal?: AbortSignal,
   ) => Promise<{ name: string; path: string; type: string }[]>;
   /**
+   * Searches code in a repository using GitHub's code search API. Optional so
+   * lightweight test clients and older transports can omit it; callers fall
+   * back to searching files that were already preloaded into context.
+   */
+  searchCode?: (
+    input: {
+      installationId: string;
+      owner: string;
+      name: string;
+      query: string;
+      pathPrefix?: string;
+      limit?: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<{ path: string; fragments: string[] }[]>;
+  /**
+   * Lists recent commits, optionally touching one path. Used to spot recent
+   * regressions during issue root-cause analysis.
+   */
+  listCommits?: (
+    input: {
+      installationId: string;
+      owner: string;
+      name: string;
+      ref: string;
+      path?: string;
+      limit?: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<
+    {
+      sha: string;
+      message: string;
+      date: string | null;
+      author: string | null;
+      htmlUrl: string | null;
+    }[]
+  >;
+  /**
    * Creates or updates a file via the contents API (PUT /repos/{owner}/{name}/contents/{path}).
    * `sha` present → update (must match current blob sha); absent → create (fails if exists).
    * Used to seed an example rules file on a repo's first analysis and to edit rules from the WebUI.
@@ -648,7 +686,10 @@ function categorizeStatus(
       retryAfter,
     );
   // GitHub 二级限流通常返回 403 并带 Retry-After 或耗尽额度；与权限失败区分。
-  if (status === 403 && (retryAfter !== undefined || rateLimitRemaining === "0"))
+  if (
+    status === 403 &&
+    (retryAfter !== undefined || rateLimitRemaining === "0")
+  )
     return new GitHubApiError(
       "rate_limited",
       `GitHub responded with ${status}`,
@@ -1375,6 +1416,83 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
         path: typeof entry.path === "string" ? entry.path : "",
         type: typeof entry.type === "string" ? entry.type : "file",
       }));
+    },
+
+    searchCode: async (
+      { installationId, owner, name, query, pathPrefix, limit },
+      signal,
+    ) => {
+      const max = Math.max(1, Math.min(20, Math.trunc(limit ?? 8)));
+      const scope = `repo:${owner}/${name}`;
+      const queryParts = [query.trim(), scope];
+      if (pathPrefix) queryParts.push(`path:${pathPrefix}`);
+      const q = queryParts.filter((part) => part.length > 0).join(" ");
+      const data = await authorized<{
+        items?: Array<{
+          path?: unknown;
+          text_matches?: Array<{ fragment?: unknown }>;
+        }>;
+      }>(
+        installationId,
+        {
+          method: "GET",
+          path: `/search/code?q=${encodeURIComponent(q)}&per_page=${max}`,
+          accept: "application/vnd.github.text-match+json",
+        },
+        signal,
+      );
+      const items = Array.isArray(data?.items) ? data.items : [];
+      return items
+        .slice(0, max)
+        .map((item) => ({
+          path: typeof item.path === "string" ? item.path : "",
+          fragments: (Array.isArray(item.text_matches) ? item.text_matches : [])
+            .map((match) =>
+              typeof match.fragment === "string" ? match.fragment.trim() : "",
+            )
+            .filter((fragment) => fragment.length > 0),
+        }))
+        .filter((hit) => hit.path.length > 0);
+    },
+
+    listCommits: async (
+      { installationId, owner, name, ref, path, limit },
+      signal,
+    ) => {
+      const max = Math.max(1, Math.min(20, Math.trunc(limit ?? 5)));
+      const params = new URLSearchParams({
+        sha: ref,
+        per_page: String(max),
+      });
+      if (path) params.set("path", path);
+      const data = await authorized<unknown[]>(
+        installationId,
+        {
+          method: "GET",
+          path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits?${params.toString()}`,
+        },
+        signal,
+      );
+      return (Array.isArray(data) ? data : [])
+        .slice(0, max)
+        .map((entry) => {
+          const record = entry as Record<string, unknown>;
+          const commit = (record.commit ?? {}) as Record<string, unknown>;
+          const author = (commit.author ?? {}) as Record<string, unknown>;
+          const message =
+            typeof commit.message === "string"
+              ? (commit.message.split(/\r?\n/u)[0] ?? "")
+              : "";
+          return {
+            sha: typeof record.sha === "string" ? record.sha : "",
+            message,
+            date: typeof author.date === "string" ? author.date : null,
+            author: typeof author.name === "string" ? author.name : null,
+            htmlUrl:
+              typeof record.html_url === "string" ? record.html_url : null,
+          };
+        })
+        .filter((commit) => commit.sha.length > 0);
     },
 
     writeFileContents: async (

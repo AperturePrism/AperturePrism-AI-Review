@@ -321,29 +321,42 @@ describe("GitHub API client", () => {
         const controller = new AbortController();
         let transportSignal: AbortSignal | null | undefined;
         let readingBody = false;
-        const { client, calls } = clientWith(withToken(({ init }) => {
-          transportSignal = init.signal;
-          const encoder = new TextEncoder();
-          return new Response(new ReadableStream<Uint8Array>({
-            start(stream) {
-              stream.enqueue(encoder.encode('{"id":'));
-              init.signal?.addEventListener("abort", () => stream.error(init.signal?.reason), { once: true });
-            },
-            pull() {
-              readingBody = true;
-            },
-          }));
-        }));
-        const pending = client.createIssueComment({
-          installationId: "42",
-          owner: "o",
-          name: "r",
-          number: 7,
-          body: "placeholder",
-        }, controller.signal);
-        const result = expect(pending).rejects.toMatchObject(mode === "deadline"
-          ? { category: "network", message: "GitHub request timed out" }
-          : { category: "canceled" });
+        const { client, calls } = clientWith(
+          withToken(({ init }) => {
+            transportSignal = init.signal;
+            const encoder = new TextEncoder();
+            return new Response(
+              new ReadableStream<Uint8Array>({
+                start(stream) {
+                  stream.enqueue(encoder.encode('{"id":'));
+                  init.signal?.addEventListener(
+                    "abort",
+                    () => stream.error(init.signal?.reason),
+                    { once: true },
+                  );
+                },
+                pull() {
+                  readingBody = true;
+                },
+              }),
+            );
+          }),
+        );
+        const pending = client.createIssueComment(
+          {
+            installationId: "42",
+            owner: "o",
+            name: "r",
+            number: 7,
+            body: "placeholder",
+          },
+          controller.signal,
+        );
+        const result = expect(pending).rejects.toMatchObject(
+          mode === "deadline"
+            ? { category: "network", message: "GitHub request timed out" }
+            : { category: "canceled" },
+        );
 
         await vi.advanceTimersByTimeAsync(0);
         expect(readingBody).toBe(true);
@@ -394,9 +407,7 @@ describe("GitHub API client", () => {
       additions: 12,
       deletions: 4,
     });
-    expect(calls[1]?.url).toBe(
-      "https://api.github.test/repos/o/r/pulls/9",
-    );
+    expect(calls[1]?.url).toBe("https://api.github.test/repos/o/r/pulls/9");
   });
 
   it("fetches the pull request diff as text with a diff accept header", async () => {
@@ -429,9 +440,7 @@ describe("GitHub API client", () => {
     });
     expect(review.id).toBe(77);
     const call = calls.at(-1);
-    expect(call?.url).toBe(
-      "https://api.github.test/repos/o/r/pulls/9/reviews",
-    );
+    expect(call?.url).toBe("https://api.github.test/repos/o/r/pulls/9/reviews");
     expect(call?.init.method).toBe("POST");
     expect(JSON.parse(String(call?.init.body))).toEqual({
       commit_id: "abc123",
@@ -485,7 +494,9 @@ describe("GitHub API client", () => {
     const body = JSON.parse(String(last.init.body));
     expect(body.branch).toBe("main");
     expect(body.sha).toBeUndefined();
-    expect(Buffer.from(body.content, "base64").toString("utf8")).toBe("# rules");
+    expect(Buffer.from(body.content, "base64").toString("utf8")).toBe(
+      "# rules",
+    );
   });
 
   it("writeFileContents with sha sends an update body (update mode)", async () => {
@@ -531,7 +542,9 @@ describe("GitHub API client", () => {
 
   it("writeFileContents reports false when the file already exists", async () => {
     const { client } = clientWith(
-      withToken(() => jsonResponse({ message: "already exists" }, { status: 422 })),
+      withToken(() =>
+        jsonResponse({ message: "already exists" }, { status: 422 }),
+      ),
     );
     const ok = await client.writeFileContents({
       installationId: "42",
@@ -545,39 +558,74 @@ describe("GitHub API client", () => {
   });
 });
 
-
 describe("installation repository pagination", () => {
-  const repository = (id: number) => ({ id, owner: { login: "o" }, name: `r${id}`, full_name: `o/r${id}` });
-  const fullPage = Array.from({ length: 100 }, (_, index) => repository(index + 1));
+  const repository = (id: number) => ({
+    id,
+    owner: { login: "o" },
+    name: `r${id}`,
+    full_name: `o/r${id}`,
+  });
+  const fullPage = Array.from({ length: 100 }, (_, index) =>
+    repository(index + 1),
+  );
 
   it("returns repositories beyond the first page and forwards cancellation", async () => {
-    const { client, calls } = clientWith(withToken((call) => {
-      const page = new URL(call.url).searchParams.get("page");
-      return jsonResponse({ total_count: 101, repositories: page === "2" ? [repository(101)] : fullPage });
-    }));
+    const { client, calls } = clientWith(
+      withToken((call) => {
+        const page = new URL(call.url).searchParams.get("page");
+        return jsonResponse({
+          total_count: 101,
+          repositories: page === "2" ? [repository(101)] : fullPage,
+        });
+      }),
+    );
     const controller = new AbortController();
-    const repos = await client.listInstallationRepositories("42", controller.signal);
+    const repos = await client.listInstallationRepositories(
+      "42",
+      controller.signal,
+    );
     expect(repos).toHaveLength(101);
-    expect(repos.at(-1)).toEqual({ id: 101, owner: "o", name: "r101", fullName: "o/r101" });
-    const requests = calls.filter((call) => call.url.includes("/installation/repositories"));
-    expect(requests.map((call) => new URL(call.url).search)).toEqual(["?per_page=100&page=1", "?per_page=100&page=2"]);
-    expect(requests.every((call) => call.init.signal?.aborted === false)).toBe(true);
+    expect(repos.at(-1)).toEqual({
+      id: 101,
+      owner: "o",
+      name: "r101",
+      fullName: "o/r101",
+    });
+    const requests = calls.filter((call) =>
+      call.url.includes("/installation/repositories"),
+    );
+    expect(requests.map((call) => new URL(call.url).search)).toEqual([
+      "?per_page=100&page=1",
+      "?per_page=100&page=2",
+    ]);
+    expect(requests.every((call) => call.init.signal?.aborted === false)).toBe(
+      true,
+    );
     controller.abort();
     expect(requests.every((call) => call.init.signal?.aborted)).toBe(true);
   });
 
   it("stops after an empty first page", async () => {
-    const { client, calls } = clientWith(withToken(() => jsonResponse({ repositories: [] })));
+    const { client, calls } = clientWith(
+      withToken(() => jsonResponse({ repositories: [] })),
+    );
     expect(await client.listInstallationRepositories("42")).toEqual([]);
-    expect(calls.filter((call) => call.url.includes("/installation/repositories"))).toHaveLength(1);
+    expect(
+      calls.filter((call) => call.url.includes("/installation/repositories")),
+    ).toHaveLength(1);
   });
 
   it("does not report partial synchronization as success when a later page fails", async () => {
-    const { client } = clientWith(withToken((call) => {
-      if (new URL(call.url).searchParams.get("page") === "2") return jsonResponse({ message: "unavailable" }, { status: 503 });
-      return jsonResponse({ repositories: fullPage });
-    }));
-    await expect(client.listInstallationRepositories("42")).rejects.toMatchObject({ category: "server_error", status: 503 });
+    const { client } = clientWith(
+      withToken((call) => {
+        if (new URL(call.url).searchParams.get("page") === "2")
+          return jsonResponse({ message: "unavailable" }, { status: 503 });
+        return jsonResponse({ repositories: fullPage });
+      }),
+    );
+    await expect(
+      client.listInstallationRepositories("42"),
+    ).rejects.toMatchObject({ category: "server_error", status: 503 });
   });
 });
 
@@ -660,5 +708,76 @@ describe("personal access token mode", () => {
       });
     }
     expect(calls).toHaveLength(0);
+  });
+
+  it("searches repository code and maps text-match fragments", async () => {
+    const { client, calls } = clientWith(
+      withToken(() =>
+        jsonResponse({
+          items: [
+            {
+              path: "src/a.ts",
+              text_matches: [{ fragment: "const needle = 42;" }],
+            },
+          ],
+        }),
+      ),
+    );
+    expect(client.searchCode).toBeTypeOf("function");
+    const hits = await client.searchCode!({
+      installationId: "42",
+      owner: "o",
+      name: "r",
+      query: "needle",
+      pathPrefix: "src",
+      limit: 5,
+    });
+    expect(hits).toEqual([
+      { path: "src/a.ts", fragments: ["const needle = 42;"] },
+    ]);
+    const searchUrl = calls[1]?.url ?? "";
+    expect(searchUrl).toContain("/search/code?q=");
+    expect(decodeURIComponent(searchUrl)).toContain("needle repo:o/r path:src");
+    expect((calls[1]?.init.headers as Record<string, string>).accept).toContain(
+      "text-match+json",
+    );
+  });
+
+  it("lists recent commits for a path", async () => {
+    const { client, calls } = clientWith(
+      withToken(() =>
+        jsonResponse([
+          {
+            sha: "abcdef1234567890",
+            html_url: "https://github.test/o/r/commit/abcdef1",
+            commit: {
+              message: "fix: handle missing config\n\nLonger body",
+              author: { name: "Alice", date: "2026-01-02T03:04:05Z" },
+            },
+          },
+        ]),
+      ),
+    );
+    expect(client.listCommits).toBeTypeOf("function");
+    const commits = await client.listCommits!({
+      installationId: "42",
+      owner: "o",
+      name: "r",
+      ref: "main",
+      path: "src/a.ts",
+      limit: 2,
+    });
+    expect(commits).toEqual([
+      {
+        sha: "abcdef1234567890",
+        message: "fix: handle missing config",
+        date: "2026-01-02T03:04:05Z",
+        author: "Alice",
+        htmlUrl: "https://github.test/o/r/commit/abcdef1",
+      },
+    ]);
+    expect(calls[1]?.url).toContain(
+      "/repos/o/r/commits?sha=main&per_page=2&path=src%2Fa.ts",
+    );
   });
 });

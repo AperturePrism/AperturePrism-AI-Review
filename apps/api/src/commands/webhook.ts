@@ -6,6 +6,7 @@
 import type { HttpRoute } from "../utils/routes.js";
 import {
   repositories,
+  subjectResults,
   readPreviousValueWithinGrace,
   ingestGitHubWebhook,
 } from "../../../../packages/database/src/index.js";
@@ -20,6 +21,7 @@ import {
 import {
   repositoryOwnerName,
   ISSUE_ANALYSIS_POLICY_VERSION,
+  shouldFollowUpEvidenceGaps,
 } from "../../../../packages/issue-analysis/src/index.js";
 import { metrics } from "../../../../packages/observability/src/index.js";
 import { PR_REVIEW_POLICY_VERSION } from "../../../../packages/pr-review/src/index.js";
@@ -29,7 +31,7 @@ import { audit } from "../identity.js";
 import { webhookEnabled, webhookSecret } from "../preferences.js";
 import { database, logger } from "../runtime.js";
 import { json, readBody } from "../utils/http.js";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { type IncomingMessage, type ServerResponse } from "node:http";
 
 /* ---------- Issue/PR comment command triggers ---------- */
@@ -52,6 +54,102 @@ type CommentCommandOutcome =
   | { kind: "error"; reason: string };
 
 /**
+ * 补证跟进：上一条已发布分析仍有 evidenceGaps 时，一条看起来带来新证据的
+ * 人类评论会自动触发一次重分析。若已无 gaps、评论只是“谢谢/已看到”或来自
+ * bot，则返回 none，不消耗模型调用。
+ */
+async function handleEvidenceCommentFollowUp(
+  event: NormalizedGitHubEvent,
+  payload: { comment?: { body?: unknown }; issue?: { pull_request?: unknown } },
+): Promise<CommentCommandOutcome> {
+  if (event.senderIsBot || payload.issue?.pull_request) return { kind: "none" };
+  const fullName = event.repositoryFullName ?? "";
+  const issueNumber = event.subjectNumber;
+  const body =
+    typeof payload.comment?.body === "string" ? payload.comment.body : "";
+  if (!fullName || issueNumber === null) return { kind: "none" };
+
+  try {
+    const latest = await database.db
+      .select({ result: subjectResults.result })
+      .from(subjectResults)
+      .where(
+        and(
+          eq(subjectResults.subjectType, "issue"),
+          eq(subjectResults.repositoryFullName, fullName),
+          eq(subjectResults.subjectNumber, issueNumber),
+        ),
+      )
+      .orderBy(desc(subjectResults.createdAt))
+      .limit(1);
+    if (!latest[0] || !shouldFollowUpEvidenceGaps(latest[0].result, body))
+      return { kind: "none" };
+
+    const identity = repositoryOwnerName(fullName);
+    if (!identity) return { kind: "none" };
+    const rows = await database.db
+      .select({
+        id: repositories.id,
+        githubId: repositories.githubId,
+        installationId: repositories.installationId,
+      })
+      .from(repositories)
+      .where(
+        and(
+          eq(repositories.owner, identity.owner),
+          eq(repositories.name, identity.name),
+        ),
+      )
+      .limit(1);
+    const repo = rows[0];
+    if (!repo?.installationId) return { kind: "none" };
+
+    const subjectRevision = new Date().toISOString();
+    const result = await createAnalysisTask(database.db, {
+      taskType: "issue_analysis",
+      repositoryId: repo.id,
+      subjectNumber: issueNumber,
+      subjectRevision,
+      policyVersion: ISSUE_ANALYSIS_POLICY_VERSION,
+      dedupeKey: `issue-analysis:${repo.id}:${issueNumber}:${subjectRevision}:${ISSUE_ANALYSIS_POLICY_VERSION}:evidence-followup`,
+      payload: {
+        installationId: repo.installationId,
+        repositoryExternalId: repo.githubId,
+        repositoryFullName: fullName,
+        subjectNumber: issueNumber,
+        subjectRevision,
+        sourceEvent: "issue_comment_evidence_followup",
+        ...(typeof payload.comment?.body === "string"
+          ? { commentBody: payload.comment.body.slice(0, 8_000) }
+          : {}),
+      },
+    });
+    const github = await githubClientPromise;
+    if (github) {
+      void github
+        .createIssueComment({
+          installationId: repo.installationId,
+          owner: identity.owner,
+          name: identity.name,
+          number: issueNumber,
+          body: `已收到补充信息，正在基于新评论重新分析（任务 ${result.task.id.slice(0, 8)}）。`,
+        })
+        .catch((error: unknown) =>
+          logger.warn({ err: error }, "evidence follow-up ack comment failed"),
+        );
+    }
+    return {
+      kind: "triggered",
+      taskType: "issue_analysis",
+      taskId: result.task.id,
+    };
+  } catch (error) {
+    logger.warn({ err: error }, "evidence follow-up trigger failed");
+    return { kind: "none" };
+  }
+}
+
+/**
  * Reacts to `issue_comment` webhooks that carry a trigger command
  * (`/analyze`, `/review`, `/help`). Creates the matching task and replies with
  * an acknowledgement comment. Bot-authored comments are ignored to avoid
@@ -67,7 +165,8 @@ async function handleIssueCommentCommand(
   };
   if (payload.sender?.type === "Bot") return { kind: "none" };
   const command = parseIssueCommand(payload.comment?.body ?? "");
-  if (command.kind === "none") return { kind: "none" };
+  if (command.kind === "none")
+    return handleEvidenceCommentFollowUp(event, payload);
 
   const fullName = event.repositoryFullName ?? "";
   const identity = repositoryOwnerName(fullName);

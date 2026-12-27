@@ -85,6 +85,38 @@ describe("issue comment templates", () => {
     expect(comment).toContain("供人工复核");
   });
 
+  it("renders concrete evidence gaps and critic follow-up checks", () => {
+    const comment = buildIssueAnalysisComment({
+      ...applyGradingRules(result),
+      assessment: {
+        claimedSeverity: "S1",
+        claimedPriority: "P1",
+        evidenceLevel: "reported",
+      },
+      evidenceGaps: [
+        {
+          field: "severity",
+          claimed: "S1",
+          supported: "unknown",
+          needs: ["reproduction_steps", "logs"],
+          question: "请补充可重复的操作步骤或完整报错。",
+        },
+      ],
+      critique: {
+        verdict: "downgrade",
+        downgradeSeverity: true,
+        downgradePriority: false,
+        reason: "缺少影响证据",
+        missingChecks: ["补充实际数据损坏记录"],
+      },
+    });
+
+    expect(comment).toContain("待补证据");
+    expect(comment).toContain("请补充可重复的操作步骤或完整报错。");
+    expect(comment).toContain("高等级复核补充检查");
+    expect(comment).toContain("补充实际数据损坏记录");
+  });
+
   it("renders root-cause candidates as unconfirmed hypotheses", () => {
     const graded = applyGradingRules({
       ...result,

@@ -38,6 +38,8 @@ describe("builtinTools", () => {
     expect(names).toContain("read_file");
     expect(names).toContain("list_directory");
     expect(names).toContain("get_git_info");
+    expect(names).toContain("search_code");
+    expect(names).toContain("get_git_history");
   });
 });
 
@@ -148,6 +150,68 @@ describe("executeToolCall", () => {
     const result = await executeToolCall("get_git_info", "{}", ctx);
     expect(result.ok).toBe(true);
     expect(result.content).toContain("owner/repo");
+  });
+
+  it("searches through GitHub code search when the client provides it", async () => {
+    const searchCtx = {
+      ...ctx,
+      client: clientWith({
+        searchCode: async () => [
+          { path: "src/a.ts", fragments: ["const needle = 42;"] },
+        ],
+      }),
+    };
+    const result = await executeToolCall(
+      "search_code",
+      '{"query":"needle"}',
+      searchCtx,
+    );
+    expect(result.ok).toBe(true);
+    expect(result.content).toContain("src/a.ts");
+    expect(result.content).toContain("const needle = 42;");
+  });
+
+  it("falls back to already-preloaded files when search is unavailable", async () => {
+    const fallbackCtx = {
+      ...ctx,
+      searchFiles: [
+        { path: "src/a.ts", content: "const a = 1;\nconst needle = 42;\n" },
+      ],
+    };
+    const result = await executeToolCall(
+      "search_code",
+      '{"query":"needle","limit":3}',
+      fallbackCtx,
+    );
+    expect(result.ok).toBe(true);
+    expect(result.content).toContain("src/a.ts:2");
+    expect(result.content).toContain("const needle = 42;");
+  });
+
+  it("returns recent commits for a path when history is available", async () => {
+    const historyCtx = {
+      ...ctx,
+      client: clientWith({
+        listCommits: async () => [
+          {
+            sha: "abcdef1234567890",
+            message: "fix: handle missing config",
+            date: "2026-01-02T03:04:05Z",
+            author: "Alice",
+            htmlUrl: "https://github.test/o/r/commit/abcdef1",
+          },
+        ],
+      }),
+    };
+    const result = await executeToolCall(
+      "get_git_history",
+      '{"path":"src/a.ts","limit":2}',
+      historyCtx,
+    );
+    expect(result.ok).toBe(true);
+    expect(result.content).toContain("abcdef1234");
+    expect(result.content).toContain("fix: handle missing config");
+    expect(result.content).toContain("Alice");
   });
 
   it("rejects unknown tools and bad JSON", async () => {

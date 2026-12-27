@@ -115,6 +115,7 @@ describe("issue analysis orchestration", () => {
       claimedPriority: "P0",
       evidenceLevel: "reported",
     });
+    expect(outcome.analysis.evidenceGaps).toEqual([]);
     expect(outcome.usage).toEqual({ inputTokens: 10, outputTokens: 5 });
     expect(outcome.durationMs).toBe(0);
   });
@@ -149,6 +150,68 @@ describe("issue analysis orchestration", () => {
       claimedPriority: "P0",
       evidenceLevel: "none",
     });
+    expect(outcome.analysis.evidenceGaps).toEqual([
+      expect.objectContaining({ field: "severity", claimed: "S0" }),
+      expect.objectContaining({ field: "priority", claimed: "P0" }),
+    ]);
+  });
+
+  it("lets a high-grade critic only downgrade and counts its usage", async () => {
+    const critique = JSON.stringify({
+      verdict: "downgrade",
+      downgradeSeverity: true,
+      downgradePriority: false,
+      reason: "日志只证明启动报错，不能证明 S0 的灾难性影响",
+      missingChecks: ["补一份实际数据损坏的记录"],
+    });
+    const { adapter, calls } = scriptedAdapter("provider-a", [
+      validIssueJson,
+      critique,
+    ]);
+    const outcome = await analyzeIssue(
+      {
+        ...options([adapter], [candidate]),
+        critic: { enabled: true, candidates: [candidate] },
+      },
+      context,
+    );
+
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(calls()).toBe(2);
+    expect(outcome.analysis.result.severity).toBe("unknown");
+    expect(outcome.analysis.result.priority).toBe("P0");
+    expect(outcome.analysis.assessment?.claimedSeverity).toBe("S0");
+    expect(outcome.analysis.critique?.verdict).toBe("downgrade");
+    expect(outcome.analysis.critique?.missingChecks).toEqual([
+      "补一份实际数据损坏的记录",
+    ]);
+    expect(outcome.analysis.evidenceGaps).toHaveLength(1);
+    expect(outcome.usage).toEqual({ inputTokens: 20, outputTokens: 10 });
+    expect(
+      outcome.analysis.adjustments.some((item) =>
+        item.reason.includes("高等级复核"),
+      ),
+    ).toBe(true);
+  });
+
+  it("fails open when the high-grade critic returns malformed output", async () => {
+    const { adapter } = scriptedAdapter("provider-a", [
+      validIssueJson,
+      "not a critique",
+    ]);
+    const outcome = await analyzeIssue(
+      {
+        ...options([adapter], [candidate]),
+        critic: { enabled: true, candidates: [candidate] },
+      },
+      context,
+    );
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(outcome.analysis.result.severity).toBe("S0");
+    expect(outcome.analysis.result.priority).toBe("P0");
+    expect(outcome.analysis.critique).toBeUndefined();
   });
 
   it("keeps the claimed grade while dropping unverified root-cause locations", async () => {

@@ -13,7 +13,7 @@ import type { IssueContext } from "./context.js";
 export { fenceUntrusted, UNTRUSTED_CLOSE, UNTRUSTED_OPEN };
 
 /** Bump when the prompt semantics change so the idempotency key changes too. */
-export const ISSUE_ANALYSIS_PROMPT_VERSION = "v14" as const;
+export const ISSUE_ANALYSIS_PROMPT_VERSION = "v15" as const;
 /** Policy version embedded in task dedupe keys; must include the prompt version. */
 export const ISSUE_ANALYSIS_POLICY_VERSION =
   `issue-analysis-${ISSUE_ANALYSIS_PROMPT_VERSION}` as const;
@@ -214,6 +214,17 @@ const SYSTEM_PROMPT_V14 = `${SYSTEM_PROMPT_V13}
 - 候选要同时考虑最佳解释和竞争解释，例如「某个版本已修复」「配置/使用方式问题」「环境或依赖问题」；没有依据的候选不要为凑数编造。
 - feature / question / documentation 不要求输出根因候选；没有必要时省略该字段或输出空数组。`;
 
+/**
+ * v15：代码检索优先 —— 让根因定位先查索引/历史，再读取命中文件，避免只靠
+ * 猜路径遍历目录。搜索命中本身不算已读源码。
+ */
+const SYSTEM_PROMPT_V15 = `${SYSTEM_PROMPT_V14}
+
+代码检索与历史（补充规则，必须遵守；与上方冲突时以此为准）：
+- 需要定位源码时，优先用 \`search_code\` 以报错原文、报错码、函数名、模块名或 stack frame 查询候选；需要判断是否回归或近期改动时，用 \`get_git_history\` 查看相关路径的提交历史。
+- 搜索命中的摘要只是线索，不是已核实源码：必须再用 \`read_file\` 读取该文件，之后才能把文件、行号或符号写进 \`codeLocations\` / \`proposedChanges\`。
+- 如果搜索/历史工具不可用或没有命中，再退回 list_directory + read_file，并在结论里说明未找到对应证据；不要凭路径名猜实现，也不要把搜索摘要当成已验证的代码。`;
+
 /** 无代码访问时 proposedChanges.path 的统一占位值；comment.ts 渲染时不再包代码框。 */
 export const CODE_ACCESS_UNKNOWN_PATH = "（未读取源码，路径待确认）";
 
@@ -236,8 +247,10 @@ const CODE_ACCESS_DISABLED_INSTRUCTION = `
  * 快照登记进本表，再写新版本正文 —— 这样新版本翻车时可一键回退。
  */
 const ISSUE_SYSTEM_PROMPTS: Readonly<Record<string, string>> = {
-  // v14（当前）：根因候选 + 区分验证；强制降级不再覆盖条件性判断的展示。
-  [ISSUE_ANALYSIS_PROMPT_VERSION]: SYSTEM_PROMPT_V14,
+  // v15（当前）：先检索代码/历史，再读命中文件；根因候选仍要求区分验证。
+  [ISSUE_ANALYSIS_PROMPT_VERSION]: SYSTEM_PROMPT_V15,
+  // v14：根因候选 + 区分验证；强制降级不再覆盖条件性判断的展示。
+  v14: SYSTEM_PROMPT_V14,
   // v13：功能请求类也读仓，给出具体改动位置（#56）。
   v13: SYSTEM_PROMPT_V13,
   // v12：工具调用优先 —— 读仓为先决条件，禁止用"无代码访问"逃避（09-06）。
@@ -481,7 +494,7 @@ export function buildIssueAnalysisRequest(
   };
 }
 
-function renderIssueContext(context: IssueContext): string {
+export function renderIssueContext(context: IssueContext): string {
   const { issue, repository } = context;
   const lines: string[] = [
     // 仓库、编号、时间等由本系统生成，可信；标题与正文来自用户，必须隔离。

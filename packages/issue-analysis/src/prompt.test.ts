@@ -262,6 +262,15 @@ describe("提示词版本化与回滚", () => {
     expect(v13).not.toContain("rootCauseHypotheses");
   });
 
+  it("v15 要求先 search_code / get_git_history，再 read_file 验证", () => {
+    const v15 = getIssueSystemPrompt("v15");
+    const v14 = getIssueSystemPrompt("v14");
+    expect(v15).toContain("search_code");
+    expect(v15).toContain("get_git_history");
+    expect(v15).toContain("不是已核实源码");
+    expect(v14).not.toContain("search_code");
+  });
+
   it("v4 是 v5 去掉「低信息量先给方向」那条", () => {
     const v4 = getIssueSystemPrompt("v4");
     const v5 = getIssueSystemPrompt("v5");

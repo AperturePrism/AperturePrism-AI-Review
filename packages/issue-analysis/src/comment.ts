@@ -6,6 +6,8 @@ import {
 import type { RelatedIssueRow } from "../../../packages/duplicate-detection/src/index.js";
 import { renderIssueTriage, type IssueTriage } from "./triage.js";
 import type { EvidenceAudit } from "./evidence.js";
+import type { EvidenceGap } from "./evidence-gaps.js";
+import type { HighGradeCritique } from "./critic.js";
 import { CODE_ACCESS_UNKNOWN_PATH } from "./prompt.js";
 
 const severityLabels: Readonly<Record<string, string>> = {
@@ -87,6 +89,8 @@ export function buildIssueAnalysisComment(
     evidenceAudit?: EvidenceAudit;
     sourceRead?: "unavailable";
     assessment?: IssueAssessment;
+    evidenceGaps?: EvidenceGap[];
+    critique?: HighGradeCritique;
   },
   related: readonly RelatedIssueRow[] = [],
 ): string {
@@ -240,6 +244,26 @@ export function buildIssueAnalysisComment(
       lines.push(
         `- ${item.field}: ${item.from} → ${item.to}（${item.reason}）`,
       );
+    }
+  }
+
+  if ((analysis.evidenceGaps ?? []).length > 0) {
+    lines.push("", "### 待补证据", "");
+    for (const gap of analysis.evidenceGaps ?? []) {
+      lines.push(
+        `- **${gap.field}**（原判 ${gap.claimed}，当前 ${gap.supported}）：${gap.question}`,
+      );
+    }
+    lines.push(
+      "",
+      "> 补充上述证据后重新分析，可更新当前评级；当前值仍以服务端证据门槛校正后的结果为准。",
+    );
+  }
+
+  if ((analysis.critique?.missingChecks ?? []).length > 0) {
+    lines.push("", "### 高等级复核补充检查", "");
+    for (const check of analysis.critique?.missingChecks ?? []) {
+      lines.push(`- ${check}`);
     }
   }
 
