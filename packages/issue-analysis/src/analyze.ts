@@ -1,7 +1,9 @@
 import {
   parseIssueAnalysisJson,
   type GradedIssueAnalysis,
+  type IssueAssessment,
   type IssueAnalysisResult,
+  type IssueEvidenceLevel,
 } from "../../../packages/contracts/src/index.js";
 import type {
   ModelAttemptOutcome,
@@ -37,6 +39,11 @@ export type IssueAnalysisReport = GradedIssueAnalysis & {
   triage?: IssueTriage;
   evidenceAudit?: EvidenceAudit;
   sourceRead?: "unavailable";
+  /**
+   * 降级前的模型判断与证据等级。旧结果没有该字段；展示方应把它当作
+   * “条件性判断 + 已核实程度”，不要把 claimed 当成已验证结论。
+   */
+  assessment?: IssueAssessment;
 };
 import {
   buildIssueAnalysisMessages,
@@ -337,6 +344,9 @@ function applyResultSections(
 
   const next: IssueAnalysisResult = {
     ...rest,
+    rootCauseHypotheses: sections.has("probable_cause")
+      ? (result.rootCauseHypotheses ?? [])
+      : [],
     troubleshooting: sections.has("troubleshooting")
       ? result.troubleshooting
       : [],
@@ -412,6 +422,26 @@ function locatorIsGrounded(locator: string, content: string): boolean {
       : lines.slice(Math.max(0, start - 6), end! + 5).join("\n");
 
   return region.includes(symbol);
+}
+
+/** 第一次规则调整的 `from` 就是模型原始判断；后续调整都以它为准。 */
+function claimedLevel<T extends string>(
+  current: T,
+  adjustments: readonly { field: string; from: string }[],
+  field: "severity" | "priority",
+): T {
+  return (
+    (adjustments.find((item) => item.field === field)?.from as T) ?? current
+  );
+}
+
+/** 引用存在只说明“说过”；只有来自本次已读源码的匹配才标成源码佐证。 */
+function evidenceLevelFromAudit(audit: EvidenceAudit): IssueEvidenceLevel {
+  const verified = audit.matches.filter((match) => match.verified);
+  if (verified.length === 0) return "none";
+  return verified.some((match) => match.source?.kind === "file")
+    ? "code_corroborated"
+    : "reported";
 }
 
 /**
@@ -591,8 +621,62 @@ export async function analyzeIssue(
         };
       }
     }
+
+    // 根因候选中的源码位置同样只能是本次实际读过的文件。与 proposedChanges
+    // 不同，这里不保留占位路径：一个根因假设没有已核实的代码位置也可以成立，
+    // 但绝不能带一个看似精确的假位置。
+    const droppedHypothesisLocations: string[] = [];
+    const hypotheses = grounded.analysis.result.rootCauseHypotheses ?? [];
+    if (hypotheses.some((hypothesis) => hypothesis.codeLocations.length > 0)) {
+      grounded.analysis.result.rootCauseHypotheses = hypotheses.map(
+        (hypothesis) => ({
+          ...hypothesis,
+          codeLocations: hypothesis.codeLocations.filter((location) => {
+            const file = sourceFiles.get(location.path);
+            const groundedLocation =
+              file !== undefined &&
+              (location.locator === undefined ||
+                locatorIsGrounded(location.locator, file.content));
+            if (!groundedLocation) {
+              droppedHypothesisLocations.push(
+                `${location.path}${location.locator ? ` ${location.locator}` : ""}`,
+              );
+            }
+            return groundedLocation;
+          }),
+        }),
+      );
+      if (droppedHypothesisLocations.length > 0) {
+        grounded.analysis = {
+          ...grounded.analysis,
+          adjustments: [
+            ...grounded.analysis.adjustments,
+            {
+              field: "rootCauseHypotheses",
+              from: "with-codeLocations",
+              to: "without-unverified-locations",
+              reason: `以下根因定位未能在已读源码中命中，已移除：${droppedHypothesisLocations.join("；")}`,
+            },
+          ],
+        };
+      }
+    }
+    const assessment: IssueAssessment = {
+      claimedSeverity: claimedLevel(
+        grounded.analysis.result.severity,
+        grounded.analysis.adjustments,
+        "severity",
+      ),
+      claimedPriority: claimedLevel(
+        grounded.analysis.result.priority,
+        grounded.analysis.adjustments,
+        "priority",
+      ),
+      evidenceLevel: evidenceLevelFromAudit(grounded.audit),
+    };
     return {
       ...grounded.analysis,
+      assessment,
       evidenceAudit: grounded.audit,
       triage: assessIssueTriage(context, options.triagePolicy),
       ...(options.tools && sourceFiles.size === 0

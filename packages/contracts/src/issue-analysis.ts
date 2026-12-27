@@ -63,6 +63,31 @@ export const proposedChangeSchema = z
   })
   .strict();
 
+/** 一个候选根因：机制、依据、可验证的区分动作。不是已经证实的结论。 */
+export const rootCauseHypothesisSchema = z
+  .object({
+    /** 用「触发条件 → 机制 → 症状」描述，避免只给一个猜测的组件名。 */
+    mechanism: z.string().min(1).max(600),
+    /** 只允许引用 Issue 原文或本次实际读过的源码/评论；服务器会单独核验出处。 */
+    supportingEvidence: z.array(z.string().min(1).max(500)).max(4).default([]),
+    /** 只允许本次实际读过的源码文件；未读源码时省略。 */
+    codeLocations: z
+      .array(
+        z
+          .object({
+            path: z.string().min(1).max(300),
+            locator: z.string().min(1).max(120).optional(),
+          })
+          .strict(),
+      )
+      .max(4)
+      .default([]),
+    /** 下一步最能区分该假设与其它假设的验证动作。 */
+    discriminatingCheck: z.string().min(1).max(400).optional(),
+    confidence: confidenceSchema,
+  })
+  .strict();
+
 export const issueAnalysisResultSchema = z
   .object({
     contractVersion: z.literal("issue-analysis/v1"),
@@ -75,6 +100,11 @@ export const issueAnalysisResultSchema = z
     suggestedTitle: z.string().min(1).max(120).optional(),
     /** 最可能的原因；无把握时省略，绝不猜测。 */
     probableCause: z.string().min(1).max(1_000).optional(),
+    /**
+     * 根因候选（最多 3 个）。无法唯一确定根因时列出相互竞争的假设，
+     * 避免把一个听起来合理的猜测写成确定结论；feature/question 可为空。
+     */
+    rootCauseHypotheses: z.array(rootCauseHypothesisSchema).max(3).optional(),
     /** 用户可自行执行的排查步骤，按先后顺序。 */
     troubleshooting: z.array(z.string().min(1).max(500)).max(6).default([]),
     /** 具体修改建议；只有读过代码时才应给出 locator。 */
@@ -100,6 +130,7 @@ export const issueAnalysisResultSchema = z
 export type IssueAnalysisResult = z.infer<typeof issueAnalysisResultSchema>;
 export type IssueEvidence = z.infer<typeof evidenceSchema>;
 export type ProposedChange = z.infer<typeof proposedChangeSchema>;
+export type RootCauseHypothesis = z.infer<typeof rootCauseHypothesisSchema>;
 
 export const duplicateDecisions = [
   "duplicate",

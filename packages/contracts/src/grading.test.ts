@@ -100,6 +100,41 @@ describe("high grades require evidence", () => {
   });
 });
 
+describe("evidence gate by category", () => {
+  it("does not downgrade a feature's priority for lacking logs or a repro", () => {
+    const { result, adjustments } = applyGradingRules(
+      analysis({
+        category: "feature",
+        severity: "unknown",
+        priority: "P1",
+        evidence: [],
+      }),
+    );
+    expect(result.priority).toBe("P1");
+    expect(adjustments).toEqual([]);
+  });
+
+  it("does not allow a feature report to carry high severity", () => {
+    const { result, adjustments } = applyGradingRules(
+      analysis({
+        category: "feature",
+        severity: "S1",
+        priority: "P1",
+        evidence: [],
+      }),
+    );
+    expect(result.severity).toBe("unknown");
+    expect(result.priority).toBe("P1");
+    expect(adjustments).toEqual([
+      expect.objectContaining({
+        field: "severity",
+        from: "S1",
+        to: "unknown",
+      }),
+    ]);
+  });
+});
+
 describe("evidence must look like the kind it claims", () => {
   it("rejects a one-liner passing as error logs", () => {
     const { result, adjustments } = applyGradingRules(
@@ -199,7 +234,11 @@ describe("解决方案字段的服务端校验", () => {
     const { result, adjustments } = applyGradingRules(
       analysis({
         proposedChanges: [
-          { path: "apps/web/src/lib/api.ts", locator: "L42", change: "关闭缓冲" },
+          {
+            path: "apps/web/src/lib/api.ts",
+            locator: "L42",
+            change: "关闭缓冲",
+          },
         ],
       }),
       { exploredCode: false },
@@ -214,7 +253,11 @@ describe("解决方案字段的服务端校验", () => {
     const { result, adjustments } = applyGradingRules(
       analysis({
         proposedChanges: [
-          { path: "apps/web/src/lib/api.ts", locator: "L42", change: "关闭缓冲" },
+          {
+            path: "apps/web/src/lib/api.ts",
+            locator: "L42",
+            change: "关闭缓冲",
+          },
         ],
       }),
       { exploredCode: true },

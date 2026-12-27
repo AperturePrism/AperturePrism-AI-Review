@@ -64,6 +64,59 @@ describe("issue comment templates", () => {
     expect(comment).toContain("评级调整");
   });
 
+  it("shows claimed grades without presenting them as verified", () => {
+    const unsubstantiated = {
+      ...result,
+      severity: "S0",
+      priority: "P0",
+      evidence: [{ kind: "impact_scope", excerpt: "All users affected" }],
+    } satisfies IssueAnalysisResult;
+    const comment = buildIssueAnalysisComment({
+      ...applyGradingRules(unsubstantiated),
+      assessment: {
+        claimedSeverity: "S0",
+        claimedPriority: "P0",
+        evidenceLevel: "none",
+      },
+    });
+
+    expect(comment).toContain("模型原判");
+    expect(comment).toContain("无已核实证据");
+    expect(comment).toContain("供人工复核");
+  });
+
+  it("renders root-cause candidates as unconfirmed hypotheses", () => {
+    const graded = applyGradingRules({
+      ...result,
+      rootCauseHypotheses: [
+        {
+          mechanism: "The logger writes the raw header before redaction.",
+          supportingEvidence: ["token=abc123 appears in the access log"],
+          codeLocations: [{ path: "src/log.ts", locator: "redactHeaders" }],
+          discriminatingCheck:
+            "Disable debug logging and retry; the token should disappear.",
+          confidence: 0.72,
+        },
+        {
+          mechanism: "A proxy caches the Authorization header.",
+          supportingEvidence: [],
+          codeLocations: [],
+          confidence: 0.28,
+        },
+      ],
+    });
+    const comment = buildIssueAnalysisComment(graded);
+
+    expect(comment).toContain("根因候选（待验证）");
+    expect(comment).toContain(
+      "The logger writes the raw header before redaction.",
+    );
+    expect(comment).toContain("72%");
+    expect(comment).toContain("`src/log.ts` `redactHeaders`");
+    expect(comment).toContain("区分验证");
+    expect(comment).toContain("A proxy caches the Authorization header.");
+  });
+
   it("appends a related-issues section that only references, never auto-links", () => {
     const graded = applyGradingRules(result);
     const related = [
