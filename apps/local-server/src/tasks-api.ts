@@ -4,7 +4,9 @@
  */
 import { createPatGithubClient } from "../../../packages/github-adapter/src/index.js";
 import { GitHubApiError } from "../../../packages/github-adapter/src/index.js";
+import { and, eq, inArray } from "drizzle-orm";
 import type { SqliteDatabase } from "@apertureprism/database/sqlite/client";
+import { analysisTasks } from "@apertureprism/database/sqlite/schema";
 import type { SqliteTaskStore } from "@apertureprism/database/sqlite/task-store";
 import {
   ensureRepository,
@@ -41,7 +43,7 @@ export type ManualTaskInput = {
 };
 
 export type ManualTaskResult = {
-  outcome: "created" | "duplicate";
+  outcome: "created" | "requeued" | "duplicate";
   id: string;
   taskType: "issue_analysis" | "pr_review";
   repositoryId: string;
@@ -201,6 +203,44 @@ export async function enqueueManualTask(
     },
   });
 
+  // 同一版本的旧任务已失败或被取消时，手动触发应重新排队，而不是提示「已在队列」。
+  let outcome: ManualTaskResult["outcome"] = result.outcome;
+  let status = result.task.status;
+  if (
+    result.outcome === "duplicate" &&
+    (status === "failed" || status === "canceled")
+  ) {
+    const now = new Date();
+    const reset = await options.db
+      .update(analysisTasks)
+      .set({
+        status: "queued",
+        attemptCount: 0,
+        leaseOwner: null,
+        lastErrorCategory: null,
+        nextAttemptAt: now,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(analysisTasks.id, result.id),
+          inArray(analysisTasks.status, ["failed", "canceled"]),
+        ),
+      )
+      .returning({ id: analysisTasks.id });
+    if (reset.length > 0) {
+      outcome = "requeued";
+      status = "queued";
+    } else {
+      const [current] = await options.db
+        .select({ status: analysisTasks.status })
+        .from(analysisTasks)
+        .where(eq(analysisTasks.id, result.id))
+        .limit(1);
+      if (current) status = current.status;
+    }
+  }
+
   // 手动任务创建属于写操作：留痕后再返回，保证「入队了但没记录」不会发生。
   await recordAudit(options.db, {
     actor,
@@ -209,20 +249,20 @@ export async function enqueueManualTask(
     detail: {
       taskType: input.taskType,
       taskId: result.id,
-      outcome: result.outcome,
-      status: result.task.status,
+      outcome,
+      status,
     },
   });
 
   return {
-    outcome: result.outcome,
+    outcome,
     id: result.id,
     taskType: input.taskType,
     repositoryId: repository.id,
     repositoryFullName: fullName,
     subjectNumber: input.number,
     subjectRevision,
-    status: result.task.status,
+    status,
   };
 }
 export type TaskListQuery = {
