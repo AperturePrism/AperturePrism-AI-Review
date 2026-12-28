@@ -1,7 +1,9 @@
 import {
   parseIssueAnalysisJson,
   type GradedIssueAnalysis,
+  type IssueAssessment,
   type IssueAnalysisResult,
+  type IssueEvidenceLevel,
 } from "../../../packages/contracts/src/index.js";
 import type {
   ModelAttemptOutcome,
@@ -26,6 +28,15 @@ import {
   type GroundingPolicy,
   type EvidenceAudit,
 } from "./evidence.js";
+import { buildEvidenceGaps, type EvidenceGap } from "./evidence-gaps.js";
+import {
+  applyHighGradeCritique,
+  buildHighGradeCritiqueRequest,
+  parseHighGradeCritique,
+  shouldRequestHighGradeCritique,
+  type HighGradeCritique,
+  type IssueCriticOptions,
+} from "./critic.js";
 import {
   assessIssueTriage,
   type IssueTriage,
@@ -37,6 +48,15 @@ export type IssueAnalysisReport = GradedIssueAnalysis & {
   triage?: IssueTriage;
   evidenceAudit?: EvidenceAudit;
   sourceRead?: "unavailable";
+  /**
+   * 降级前的模型判断与证据等级。旧结果没有该字段；展示方应把它当作
+   * “条件性判断 + 已核实程度”，不要把 claimed 当成已验证结论。
+   */
+  assessment?: IssueAssessment;
+  /** 被证据门槛降级时，还缺哪一类证据；用于补证跟进，不参与自动打标。 */
+  evidenceGaps?: EvidenceGap[];
+  /** 高等级结果经过独立复核时的结论。keep 也保留，便于审计。 */
+  critique?: HighGradeCritique;
 };
 import {
   buildIssueAnalysisMessages,
@@ -54,6 +74,12 @@ export type IssueAnalyzerOptions = {
    * 没有任何调用方显式传 enforce，等于这条防线默认关闭。
    */
   evidenceGrounding?: GroundingPolicy;
+  /**
+   * 高等级结果（最终仍为 S0/S1 或 P0/P1）的独立复核。只允许维持或降级；
+   * 模型输出不合法/超时/失败时失败开放，保留主分析原结果。
+   * 默认关闭；worker 会启用并传入候选集。
+   */
+  critic?: IssueCriticOptions;
   /** 可选的仓库分诊队列和必填信息策略。 */
   triagePolicy?: IssueTriagePolicy;
   adapters: ReadonlyMap<string, ModelProviderAdapter>;
@@ -337,6 +363,9 @@ function applyResultSections(
 
   const next: IssueAnalysisResult = {
     ...rest,
+    rootCauseHypotheses: sections.has("probable_cause")
+      ? (result.rootCauseHypotheses ?? [])
+      : [],
     troubleshooting: sections.has("troubleshooting")
       ? result.troubleshooting
       : [],
@@ -412,6 +441,26 @@ function locatorIsGrounded(locator: string, content: string): boolean {
       : lines.slice(Math.max(0, start - 6), end! + 5).join("\n");
 
   return region.includes(symbol);
+}
+
+/** 第一次规则调整的 `from` 就是模型原始判断；后续调整都以它为准。 */
+function claimedLevel<T extends string>(
+  current: T,
+  adjustments: readonly { field: string; from: string }[],
+  field: "severity" | "priority",
+): T {
+  return (
+    (adjustments.find((item) => item.field === field)?.from as T) ?? current
+  );
+}
+
+/** 引用存在只说明“说过”；只有来自本次已读源码的匹配才标成源码佐证。 */
+function evidenceLevelFromAudit(audit: EvidenceAudit): IssueEvidenceLevel {
+  const verified = audit.matches.filter((match) => match.verified);
+  if (verified.length === 0) return "none";
+  return verified.some((match) => match.source?.kind === "file")
+    ? "code_corroborated"
+    : "reported";
 }
 
 /**
@@ -494,6 +543,9 @@ export async function analyzeIssue(
           options.tools.context.maxFileBytes ?? 60_000,
           60_000,
         ),
+        searchFiles: options.tools.context.searchFiles ?? [
+          ...sourceFiles.values(),
+        ],
       },
       {
         signal: toolSignal,
@@ -501,9 +553,10 @@ export async function analyzeIssue(
         requireSourceRead: true,
         hasPreloadedSource: sourceFiles.size > 0,
         exploreInstruction:
-          "你可以调用 read_file / list_directory / get_git_info 查看仓库源码，" +
+          "你可以调用 search_code / get_git_history / read_file / list_directory / get_git_info 查看仓库源码与近期改动，" +
           "以定位这个 Issue 涉及的真实代码位置（缺陷类：问题出在哪个文件；" +
           "功能请求 / enhancement 类：相关功能现状在哪个文件、改动应落在哪）。请先定位再作答：\n" +
+          "- 先用 search_code 搜报错原文、函数名或模块名，再用 read_file 读取命中的文件；需要判断回归时用 get_git_history 查看相关路径的近期提交。搜索摘要不是已读源码，不能直接当证据。\n" +
           '- 已有明确路径时直接读取；否则用 list_directory 且 path 传空字符串 "" 查看仓库根目录，' +
           "再据结果用相对路径进入子目录并用 read_file 读取实现。列目录本身不算读取源码。\n" +
           "- 优先读 README 等文档，理解该功能 / 命令 / 指令的正确使用与触发方式，" +
@@ -591,8 +644,66 @@ export async function analyzeIssue(
         };
       }
     }
+
+    // 根因候选中的源码位置同样只能是本次实际读过的文件。与 proposedChanges
+    // 不同，这里不保留占位路径：一个根因假设没有已核实的代码位置也可以成立，
+    // 但绝不能带一个看似精确的假位置。
+    const droppedHypothesisLocations: string[] = [];
+    const hypotheses = grounded.analysis.result.rootCauseHypotheses ?? [];
+    if (hypotheses.some((hypothesis) => hypothesis.codeLocations.length > 0)) {
+      grounded.analysis.result.rootCauseHypotheses = hypotheses.map(
+        (hypothesis) => ({
+          ...hypothesis,
+          codeLocations: hypothesis.codeLocations.filter((location) => {
+            const file = sourceFiles.get(location.path);
+            const groundedLocation =
+              file !== undefined &&
+              (location.locator === undefined ||
+                locatorIsGrounded(location.locator, file.content));
+            if (!groundedLocation) {
+              droppedHypothesisLocations.push(
+                `${location.path}${location.locator ? ` ${location.locator}` : ""}`,
+              );
+            }
+            return groundedLocation;
+          }),
+        }),
+      );
+      if (droppedHypothesisLocations.length > 0) {
+        grounded.analysis = {
+          ...grounded.analysis,
+          adjustments: [
+            ...grounded.analysis.adjustments,
+            {
+              field: "rootCauseHypotheses",
+              from: "with-codeLocations",
+              to: "without-unverified-locations",
+              reason: `以下根因定位未能在已读源码中命中，已移除：${droppedHypothesisLocations.join("；")}`,
+            },
+          ],
+        };
+      }
+    }
+    const assessment: IssueAssessment = {
+      claimedSeverity: claimedLevel(
+        grounded.analysis.result.severity,
+        grounded.analysis.adjustments,
+        "severity",
+      ),
+      claimedPriority: claimedLevel(
+        grounded.analysis.result.priority,
+        grounded.analysis.adjustments,
+        "priority",
+      ),
+      evidenceLevel: evidenceLevelFromAudit(grounded.audit),
+    };
     return {
       ...grounded.analysis,
+      assessment,
+      evidenceGaps: buildEvidenceGaps({
+        result: grounded.analysis.result,
+        assessment,
+      }),
       evidenceAudit: grounded.audit,
       triage: assessIssueTriage(context, options.triagePolicy),
       ...(options.tools && sourceFiles.size === 0
@@ -601,22 +712,70 @@ export async function analyzeIssue(
     };
   };
 
+  /**
+   * 高等级结果在发布前再让独立模型做一次反方复核。critic 只能降级，
+   * 不会升级；任何错误、空结果或解析失败都保留原分析（高等级再差也
+   * 比一个被复核流程意外丢掉的答案可解释）。
+   */
+  const finalize = async (
+    analysis: IssueAnalysisReport,
+    usage: ModelUsage,
+    candidate: ModelCandidate,
+    attempts: readonly ModelAttemptOutcome[],
+  ): Promise<IssueAnalysisOutcome> => {
+    const base: IssueAnalysisOutcome = {
+      outcome: "valid",
+      analysis,
+      usage,
+      candidate,
+      attempts,
+      durationMs: now() - startedAt,
+    };
+    if (!options.critic?.enabled || !shouldRequestHighGradeCritique(analysis))
+      return base;
+    const criticCandidates = options.critic.candidates ?? options.candidates;
+    const criticAdapters = options.critic.adapters ?? options.adapters;
+    if (criticCandidates.length === 0 || remainingMsFrom() < 750) return base;
+    try {
+      const critique = await routeModelInvocation(criticAdapters, {
+        candidates: criticCandidates,
+        request: buildHighGradeCritiqueRequest(context, analysis),
+        deadlineMs: remainingMsFrom(),
+        retryPolicy: options.retryPolicy,
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+        now,
+        ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+      });
+      const parsed = parseHighGradeCritique(critique.response.content);
+      if (!parsed) return base;
+      return {
+        outcome: "valid",
+        analysis: applyHighGradeCritique(analysis, parsed),
+        usage: totalUsage(usage, critique.response.usage),
+        candidate,
+        attempts: [...attempts, ...critique.attempts],
+        durationMs: now() - startedAt,
+      };
+    } catch {
+      options.signal?.throwIfAborted();
+      return base;
+    }
+  };
+
   const gradingOptions = { exploredCode: sourceFiles.size > 0 };
   const validation = parseIssueAnalysisJson(mainContent, gradingOptions);
   if (validation.outcome === "valid") {
-    return {
-      outcome: "valid",
-      analysis: report(
+    return await finalize(
+      report(
         applyResultSections(
           validation.analysis,
           resolveResultSections(options, validation.analysis.result.category),
         ),
       ),
-      usage: mainUsage,
-      candidate: main.candidate,
-      attempts: mainAttempts,
-      durationMs: now() - startedAt,
-    };
+      mainUsage,
+      main.candidate,
+      mainAttempts,
+    );
   }
 
   const remainingMs = remainingMsFrom();
@@ -649,19 +808,17 @@ export async function analyzeIssue(
   const usage = totalUsage(mainUsage, repair.response.usage);
 
   if (repaired.outcome === "valid") {
-    return {
-      outcome: "valid",
-      analysis: report(
+    return await finalize(
+      report(
         applyResultSections(
           repaired.analysis,
           resolveResultSections(options, repaired.analysis.result.category),
         ),
       ),
       usage,
-      candidate: repair.candidate,
+      repair.candidate,
       attempts,
-      durationMs: now() - startedAt,
-    };
+    );
   }
 
   // 宽松降级（issue #60）：代码审查请求（外部仓库「帮我检查 xxx 的 bug」）的模型

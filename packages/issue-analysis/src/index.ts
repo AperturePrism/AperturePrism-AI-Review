@@ -9,4 +9,7 @@ export * from "./reanalyze.js";
 export * from "./spam.js";
 
 export * from "./evidence.js";
+export * from "./evidence-gaps.js";
+export * from "./critic.js";
+export * from "./golden-eval.js";
 export * from "./triage.js";

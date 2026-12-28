@@ -19,7 +19,10 @@ const logger = createLogger();
 
 /** 工具执行上下文：GitHub 只读访问 + 目标仓库定位。 */
 export type ToolExecutionContext = {
-  client: Pick<GitHubClient, "getFileContents" | "listDirectory">;
+  client: Pick<GitHubClient, "getFileContents" | "listDirectory"> & {
+    searchCode?: GitHubClient["searchCode"];
+    listCommits?: GitHubClient["listCommits"];
+  };
   installationId: string;
   owner: string;
   name: string;
@@ -27,6 +30,11 @@ export type ToolExecutionContext = {
   ref: string;
   /** 单文件最大返回字节数（超出截断）。 */
   maxFileBytes?: number;
+  /**
+   * 已经预读/索引好的文件。GitHub 代码搜索不可用时用它做本地关键词检索；
+   * 搜索结果同样只是线索，真正作为源码证据仍需 read_file。
+   */
+  searchFiles?: readonly ToolSourceFile[];
 };
 
 type ToolSourceFile = { path: string; content: string };
@@ -88,7 +96,96 @@ export function builtinTools(): ModelToolSpec[] {
         "获取当前 PR 的元信息：标题、head 分支与 sha、base 分支。用于了解变更范围与目标分支。",
       parameters: { type: "object", properties: {} },
     },
+    {
+      name: "search_code",
+      description:
+        "在当前仓库中按关键词搜索代码，返回候选文件路径、行号与摘要。适合先用 Issue 中的报错原文、函数名、模块名或 stack frame 定位文件；搜索摘要不是已读源码，命中后仍需用 read_file 读取文件，才能引用具体代码位置。GitHub 代码搜索未配置时会在已预读代码中检索。",
+      parameters: {
+        type: "object",
+        properties: {
+          query: {
+            type: "string",
+            description: "要搜索的关键词或报错片段（非空，建议 18–200 字符）",
+          },
+          pathPrefix: {
+            type: "string",
+            description: "可选：只搜索该目录下的相对路径（如 src）",
+          },
+          limit: {
+            type: "number",
+            description: "可选：最多返回多少条命中，默认 8，最多 20",
+          },
+        },
+        required: ["query"],
+      },
+    },
+    {
+      name: "get_git_history",
+      description:
+        "查看当前分支（或 Issue 指定版本）中某个路径最近的提交历史，用于判断回归、最近改动与根因。path 可省略以查看仓库近期提交；返回的 commit 只是线索，不替代 read_file 与证据校验。",
+      parameters: {
+        type: "object",
+        properties: {
+          path: {
+            type: "string",
+            description: "可选：仓库内相对路径，只返回修改过该路径的提交",
+          },
+          limit: {
+            type: "number",
+            description: "可选：最多返回多少条提交，默认 5，最多 20",
+          },
+        },
+      },
+    },
   ];
+}
+
+type SearchHit = { path: string; line?: number; preview: string };
+
+function searchPreloadedFiles(
+  files: readonly ToolSourceFile[],
+  query: string,
+  pathPrefix: string,
+  limit: number,
+): SearchHit[] {
+  const needle = query.toLowerCase();
+  const tokens = needle.split(/\s+/u).filter((token) => token.length > 0);
+  if (tokens.length === 0) return [];
+  const hits: (SearchHit & { score: number })[] = [];
+  for (const file of files) {
+    if (pathPrefix && !file.path.startsWith(pathPrefix)) continue;
+    const lines = file.content.split(/\r?\n/u);
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index] ?? "";
+      const lowered = line.toLowerCase();
+      const matched = tokens.filter((token) => lowered.includes(token)).length;
+      if (matched === 0) continue;
+      hits.push({
+        path: file.path,
+        line: index + 1,
+        preview: line.trim().slice(0, 240),
+        score: matched * 10 + (lowered.includes(needle) ? 5 : 0),
+      });
+    }
+  }
+  return hits
+    .sort(
+      (left, right) =>
+        right.score - left.score ||
+        left.path.localeCompare(right.path) ||
+        (left.line ?? 0) - (right.line ?? 0),
+    )
+    .slice(0, limit)
+    .map(({ score: _score, ...hit }) => hit);
+}
+
+function formatSearchHits(hits: readonly SearchHit[]): string {
+  return hits
+    .map(
+      (hit, index) =>
+        `${index + 1}. ${hit.path}${hit.line === undefined ? "" : `:${hit.line}`}\n   ${hit.preview || "(空行命中)"}`,
+    )
+    .join("\n");
 }
 
 /**
@@ -137,13 +234,16 @@ export async function executeToolCall(
           };
         if (path === "")
           return { ok: false, content: "read_file: 缺少 path 参数" };
-        const file = await ctx.client.getFileContents({
-          installationId: ctx.installationId,
-          owner: ctx.owner,
-          name: ctx.name,
-          path,
-          ref: ctx.ref,
-        }, signal);
+        const file = await ctx.client.getFileContents(
+          {
+            installationId: ctx.installationId,
+            owner: ctx.owner,
+            name: ctx.name,
+            path,
+            ref: ctx.ref,
+          },
+          signal,
+        );
         signal?.throwIfAborted();
         if (!file)
           return {
@@ -175,15 +275,19 @@ export async function executeToolCall(
             content:
               'list_directory: path 无效。传空字符串 "" 表示仓库根目录，进子目录用相对路径（如 src）；禁止绝对路径或 /home/... 等用户目录前缀。',
           };
-        const entries = await ctx.client.listDirectory({
-          installationId: ctx.installationId,
-          owner: ctx.owner,
-          name: ctx.name,
-          path,
-          ref: ctx.ref,
-        }, signal);
+        const entries = await ctx.client.listDirectory(
+          {
+            installationId: ctx.installationId,
+            owner: ctx.owner,
+            name: ctx.name,
+            path,
+            ref: ctx.ref,
+          },
+          signal,
+        );
         signal?.throwIfAborted();
-        if (entries.length === 0) return { ok: true, content: "(空目录或路径不存在)" };
+        if (entries.length === 0)
+          return { ok: true, content: "(空目录或路径不存在)" };
         return {
           ok: true,
           content: entries
@@ -197,6 +301,121 @@ export async function executeToolCall(
           ok: true,
           content: `仓库: ${ctx.owner}/${ctx.name}\n读取 ref: ${ctx.ref}`,
         };
+
+      case "search_code": {
+        const query = typeof args.query === "string" ? args.query.trim() : "";
+        if (query.length === 0)
+          return { ok: false, content: "search_code: query 不能为空" };
+        const pathPrefix = safePath(
+          typeof args.pathPrefix === "string" ? args.pathPrefix : "",
+        );
+        if (pathPrefix === null)
+          return {
+            ok: false,
+            content:
+              "search_code: pathPrefix 必须是仓库内相对路径，不能包含绝对路径或 ..",
+          };
+        const rawLimit = Number(args.limit);
+        const limit =
+          Number.isFinite(rawLimit) && rawLimit > 0
+            ? Math.min(20, Math.trunc(rawLimit))
+            : 8;
+
+        if (typeof ctx.client.searchCode === "function") {
+          try {
+            const remoteHits = await ctx.client.searchCode(
+              {
+                installationId: ctx.installationId,
+                owner: ctx.owner,
+                name: ctx.name,
+                query,
+                limit,
+                ...(pathPrefix ? { pathPrefix } : {}),
+              },
+              signal,
+            );
+            if (remoteHits.length > 0) {
+              return {
+                ok: true,
+                content: formatSearchHits(
+                  remoteHits.map((hit) => ({
+                    path: hit.path,
+                    preview: hit.fragments.join(" … ").replace(/\s+/gu, " "),
+                  })),
+                ),
+              };
+            }
+          } catch (error) {
+            signal?.throwIfAborted();
+            // 代码搜索属于只读加速器：远端搜索不可用时继续尝试已预读索引。
+            logger.warn(
+              { owner: ctx.owner, name: ctx.name, err: error },
+              "search_code remote failed; trying preloaded files",
+            );
+          }
+        }
+
+        const localHits = searchPreloadedFiles(
+          ctx.searchFiles ?? [],
+          query,
+          pathPrefix,
+          limit,
+        );
+        if (localHits.length > 0)
+          return { ok: true, content: formatSearchHits(localHits) };
+        return {
+          ok: false,
+          content:
+            "search_code: 没有命中。当前 GitHub 客户端不支持代码搜索，且已预读文件中也没有匹配；请改用 list_directory + read_file 查找。",
+        };
+      }
+
+      case "get_git_history": {
+        if (typeof ctx.client.listCommits !== "function")
+          return {
+            ok: false,
+            content:
+              "get_git_history: 当前代码访问提供方不提供 git 历史能力；请用 read_file / list_directory 继续查找。",
+          };
+        const path = safePath(typeof args.path === "string" ? args.path : "");
+        if (path === null)
+          return {
+            ok: false,
+            content:
+              "get_git_history: path 必须是仓库内相对路径，不能包含绝对路径或 ..",
+          };
+        const rawLimit = Number(args.limit);
+        const limit =
+          Number.isFinite(rawLimit) && rawLimit > 0
+            ? Math.min(20, Math.trunc(rawLimit))
+            : 5;
+        const commits = await ctx.client.listCommits(
+          {
+            installationId: ctx.installationId,
+            owner: ctx.owner,
+            name: ctx.name,
+            ref: ctx.ref,
+            limit,
+            ...(path ? { path } : {}),
+          },
+          signal,
+        );
+        signal?.throwIfAborted();
+        if (commits.length === 0)
+          return {
+            ok: true,
+            content: `get_git_history: 没有找到${path ? ` ${path} 的` : ""}提交历史。`,
+          };
+        return {
+          ok: true,
+          content: commits
+            .map(
+              (commit) =>
+                `${commit.sha.slice(0, 10)}${commit.date ? ` ${commit.date.slice(0, 10)}` : ""}${commit.author ? ` ${commit.author}` : ""} — ${commit.message}${commit.htmlUrl ? `\n   ${commit.htmlUrl}` : ""}`,
+            )
+            .join("\n"),
+        };
+      }
 
       default:
         return { ok: false, content: `未知工具: ${name}` };
@@ -375,7 +594,12 @@ export async function runToolLoop(
     const toolResults: ModelMessage[] = [];
     for (const call of response.toolCalls) {
       const started = Date.now();
-      const result = await executeToolCall(call.name, call.arguments, ctx, options.signal);
+      const result = await executeToolCall(
+        call.name,
+        call.arguments,
+        ctx,
+        options.signal,
+      );
       const fields = {
         owner: ctx.owner,
         name: ctx.name,

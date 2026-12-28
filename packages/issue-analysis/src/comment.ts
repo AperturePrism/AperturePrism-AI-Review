@@ -1,10 +1,13 @@
 import {
   formatSuggestedTitle,
   type GradedIssueAnalysis,
+  type IssueAssessment,
 } from "../../../packages/contracts/src/index.js";
 import type { RelatedIssueRow } from "../../../packages/duplicate-detection/src/index.js";
 import { renderIssueTriage, type IssueTriage } from "./triage.js";
 import type { EvidenceAudit } from "./evidence.js";
+import type { EvidenceGap } from "./evidence-gaps.js";
+import type { HighGradeCritique } from "./critic.js";
 import { CODE_ACCESS_UNKNOWN_PATH } from "./prompt.js";
 
 const severityLabels: Readonly<Record<string, string>> = {
@@ -85,10 +88,14 @@ export function buildIssueAnalysisComment(
     triage?: IssueTriage;
     evidenceAudit?: EvidenceAudit;
     sourceRead?: "unavailable";
+    assessment?: IssueAssessment;
+    evidenceGaps?: EvidenceGap[];
+    critique?: HighGradeCritique;
   },
   related: readonly RelatedIssueRow[] = [],
 ): string {
   const { result, adjustments } = analysis;
+  const assessment = analysis.assessment;
   const lines: string[] = [
     "## 🤖 AperturePrism 分析",
     "",
@@ -100,6 +107,22 @@ export function buildIssueAnalysisComment(
     "### 摘要",
     result.summary,
   ];
+
+  if (
+    assessment &&
+    (assessment.claimedSeverity !== result.severity ||
+      assessment.claimedPriority !== result.priority)
+  ) {
+    const evidenceLevelLabel: Readonly<Record<string, string>> = {
+      none: "无已核实证据",
+      reported: "来自报告者陈述",
+      code_corroborated: "有已读源码佐证",
+    };
+    lines.push(
+      "",
+      `> 模型原判：Severity ${severityLabels[assessment.claimedSeverity] ?? assessment.claimedSeverity} · Priority ${priorityLabels[assessment.claimedPriority] ?? assessment.claimedPriority}（${evidenceLevelLabel[assessment.evidenceLevel] ?? assessment.evidenceLevel}）。因证据不足，本评论采用服务端校正后的评级；原判保留，供人工复核。`,
+    );
+  }
 
   if (analysis.sourceRead === "unavailable") {
     lines.push(
@@ -125,6 +148,35 @@ export function buildIssueAnalysisComment(
   // 原因与修复方向（issue #6）：只在模型给出且通过服务端校验时展示。
   if (result.probableCause) {
     lines.push("", "### 可能原因", result.probableCause);
+  }
+
+  const hypotheses = result.rootCauseHypotheses ?? [];
+  if (hypotheses.length > 0) {
+    lines.push("", "### 根因候选（待验证）", "");
+    hypotheses.forEach((hypothesis, index) => {
+      const confidence = Math.round(hypothesis.confidence * 100);
+      lines.push(
+        `- **候选 ${index + 1}（${confidence}%）**：${oneLine(hypothesis.mechanism)}`,
+      );
+      if (hypothesis.supportingEvidence.length > 0) {
+        lines.push(
+          `  - 支持摘录：${hypothesis.supportingEvidence.map((item) => `「${oneLine(item)}」`).join("；")}`,
+        );
+      }
+      if (hypothesis.codeLocations.length > 0) {
+        lines.push(
+          `  - 代码位置：${hypothesis.codeLocations
+            .map(
+              (location) =>
+                `\`${location.path}\`${location.locator ? ` \`${location.locator}\`` : ""}`,
+            )
+            .join("；")}`,
+        );
+      }
+      if (hypothesis.discriminatingCheck) {
+        lines.push(`  - 区分验证：${oneLine(hypothesis.discriminatingCheck)}`);
+      }
+    });
   }
 
   if ((result.proposedChanges ?? []).length > 0) {
@@ -195,6 +247,26 @@ export function buildIssueAnalysisComment(
     }
   }
 
+  if ((analysis.evidenceGaps ?? []).length > 0) {
+    lines.push("", "### 待补证据", "");
+    for (const gap of analysis.evidenceGaps ?? []) {
+      lines.push(
+        `- **${gap.field}**（原判 ${gap.claimed}，当前 ${gap.supported}）：${gap.question}`,
+      );
+    }
+    lines.push(
+      "",
+      "> 补充上述证据后重新分析，可更新当前评级；当前值仍以服务端证据门槛校正后的结果为准。",
+    );
+  }
+
+  if ((analysis.critique?.missingChecks ?? []).length > 0) {
+    lines.push("", "### 高等级复核补充检查", "");
+    for (const check of analysis.critique?.missingChecks ?? []) {
+      lines.push(`- ${check}`);
+    }
+  }
+
   if (related.length > 0) {
     lines.push("", "### 可能相关的历史 Issue（仅供参考，不自动关联）", "");
     for (const item of related.slice(0, 5)) {
@@ -232,4 +304,9 @@ export function buildIssueAnalysisComment(
 
 function formatConfidence(value: number): string {
   return `${Math.round(value * 100)}%`;
+}
+
+/** 列表项内不保留换行，避免模型输出的多行机制把 Markdown 列表截断。 */
+function oneLine(value: string): string {
+  return value.replace(/\s+/gu, " ").trim();
 }

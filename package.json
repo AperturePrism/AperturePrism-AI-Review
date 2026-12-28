@@ -33,6 +33,7 @@
     "workbench": "node scripts/review-workbench.mjs",
     "test:integration": "node scripts/test-integration.mjs",
     "review:evaluate": "node scripts/review-evaluation.mjs",
+    "issue:evaluate": "node scripts/issue-golden-eval.mjs",
     "review:automate": "node scripts/review-automation.mjs",
     "verify:runtime": "node scripts/check-runtime-modules.mjs"
   },

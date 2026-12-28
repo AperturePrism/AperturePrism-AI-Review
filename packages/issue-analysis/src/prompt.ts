@@ -13,7 +13,7 @@ import type { IssueContext } from "./context.js";
 export { fenceUntrusted, UNTRUSTED_CLOSE, UNTRUSTED_OPEN };
 
 /** Bump when the prompt semantics change so the idempotency key changes too. */
-export const ISSUE_ANALYSIS_PROMPT_VERSION = "v13" as const;
+export const ISSUE_ANALYSIS_PROMPT_VERSION = "v15" as const;
 /** Policy version embedded in task dedupe keys; must include the prompt version. */
 export const ISSUE_ANALYSIS_POLICY_VERSION =
   `issue-analysis-${ISSUE_ANALYSIS_PROMPT_VERSION}` as const;
@@ -194,6 +194,37 @@ const SYSTEM_PROMPT_V13 = `${SYSTEM_PROMPT_V12}
   - 禁止只给"建议新增 XX 功能"这类方向性描述就完事——用户要的是能直接照着改的落地建议。
   - 确实读不到源码时，才按「当前代码访问」不可用的占位路径规则处理，并在 change 里说明。`;
 
+/**
+ * v14：根因判断从“一个最可能原因”升级为可竞争的候选假设（PR 讨论中的
+ * 副作用修复配套项）。强制降级只守住“别把推断说成已确认”，不会让模型更
+ * 会找根因；要求它在证据不足时给出多个候选、依据与区分验证，才能减少
+ * “听起来顺的一个故事”被当成根因。
+ */
+const SYSTEM_PROMPT_V14 = `${SYSTEM_PROMPT_V13}
+
+根因候选（补充规则，必须遵守；与上方冲突时以此为准）：
+- 本版输出契约新增可选字段 \`rootCauseHypotheses\`（数组，最多 3 条）；其它字段、定界和安全边界不变。
+- 对 bug / security / performance：如果现有证据不足以唯一确定根因，或存在两种以上合理解释，必须在 \`rootCauseHypotheses\` 中列出相互竞争的候选（通常 2–3 条），不要把它们压成一条确定的 \`probableCause\`。只有一个假设能解释全部已确认事实，且有代码或复现证据支持时，才把领先假设写进 \`probableCause\`。
+- 每条候选写清：
+  - \`mechanism\`：按「触发条件 → 机制 → 症状」说明，不要只写一个组件名或泛泛地说“可能是配置问题”；
+  - \`supportingEvidence\`：只允许引用 Issue 或已读源码里实际出现的原文/代码摘录，不得编造；
+  - \`codeLocations\`：只允许本次实际读过的源码文件；\`path\` 必须真实，可选 \`locator\` 必须能在文件中命中，否则省略；未读源码时省略该字段；
+  - \`discriminatingCheck\`：下一步最能区分该假设与其它候选的验证动作及预期结果；
+  - \`confidence\`：0–1，表示该候选本身的可信程度。
+- 候选要同时考虑最佳解释和竞争解释，例如「某个版本已修复」「配置/使用方式问题」「环境或依赖问题」；没有依据的候选不要为凑数编造。
+- feature / question / documentation 不要求输出根因候选；没有必要时省略该字段或输出空数组。`;
+
+/**
+ * v15：代码检索优先 —— 让根因定位先查索引/历史，再读取命中文件，避免只靠
+ * 猜路径遍历目录。搜索命中本身不算已读源码。
+ */
+const SYSTEM_PROMPT_V15 = `${SYSTEM_PROMPT_V14}
+
+代码检索与历史（补充规则，必须遵守；与上方冲突时以此为准）：
+- 需要定位源码时，优先用 \`search_code\` 以报错原文、报错码、函数名、模块名或 stack frame 查询候选；需要判断是否回归或近期改动时，用 \`get_git_history\` 查看相关路径的提交历史。
+- 搜索命中的摘要只是线索，不是已核实源码：必须再用 \`read_file\` 读取该文件，之后才能把文件、行号或符号写进 \`codeLocations\` / \`proposedChanges\`。
+- 如果搜索/历史工具不可用或没有命中，再退回 list_directory + read_file，并在结论里说明未找到对应证据；不要凭路径名猜实现，也不要把搜索摘要当成已验证的代码。`;
+
 /** 无代码访问时 proposedChanges.path 的统一占位值；comment.ts 渲染时不再包代码框。 */
 export const CODE_ACCESS_UNKNOWN_PATH = "（未读取源码，路径待确认）";
 
@@ -216,8 +247,12 @@ const CODE_ACCESS_DISABLED_INSTRUCTION = `
  * 快照登记进本表，再写新版本正文 —— 这样新版本翻车时可一键回退。
  */
 const ISSUE_SYSTEM_PROMPTS: Readonly<Record<string, string>> = {
-  // v13（当前）：功能请求类也读仓，给出具体改动位置（#56）。
-  [ISSUE_ANALYSIS_PROMPT_VERSION]: SYSTEM_PROMPT_V13,
+  // v15（当前）：先检索代码/历史，再读命中文件；根因候选仍要求区分验证。
+  [ISSUE_ANALYSIS_PROMPT_VERSION]: SYSTEM_PROMPT_V15,
+  // v14：根因候选 + 区分验证；强制降级不再覆盖条件性判断的展示。
+  v14: SYSTEM_PROMPT_V14,
+  // v13：功能请求类也读仓，给出具体改动位置（#56）。
+  v13: SYSTEM_PROMPT_V13,
   // v12：工具调用优先 —— 读仓为先决条件，禁止用"无代码访问"逃避（09-06）。
   v12: SYSTEM_PROMPT_V12,
   // v11：代码审查请求 —— 识别"检查某文件/代码 bug"意图，强制读仓亲自挑错。
@@ -377,12 +412,18 @@ export function buildIssueAnalysisMessages(
       role: "system",
       content: getIssueSystemPrompt(promptVersion, mode, sections, codeAccess),
     },
-    { role: "user", content: renderIssueContext(context), ...imagePartsOf(context) },
+    {
+      role: "user",
+      content: renderIssueContext(context),
+      ...imagePartsOf(context),
+    },
   ];
 }
 
 /** 多模态：有图片时把 data URL 块作为 imageParts 附到 user 消息。 */
-function imagePartsOf(context: IssueContext): { imageParts?: readonly ModelImagePart[] } {
+function imagePartsOf(context: IssueContext): {
+  imageParts?: readonly ModelImagePart[];
+} {
   return context.images.length > 0 ? { imageParts: context.images } : {};
 }
 
@@ -399,7 +440,12 @@ export function buildIssueAnalysisRepairRequest(
     messages: [
       {
         role: "system",
-        content: getIssueSystemPrompt(promptVersion, mode, sections, codeAccess),
+        content: getIssueSystemPrompt(
+          promptVersion,
+          mode,
+          sections,
+          codeAccess,
+        ),
       },
       {
         role: "user",
@@ -418,7 +464,9 @@ ${fenceUntrusted(invalidText)}
     responseFormat: "json",
     // 大上下文 + reasoning 模型（deepseek-v4-pro）：推理 token 会先吃预算，
     // 2500 不够会导致正文被挤掉（content 为空触发空响应兜底）。提到 4000。
-    maxOutputTokens: 4_000,
+    // v14 新增 rootCauseHypotheses；保留余量，避免完整的 JSON 被截断后
+    // 走 repair 才能通过校验。
+    maxOutputTokens: 5_000,
     temperature: 0.1,
   };
 }
@@ -441,12 +489,12 @@ export function buildIssueAnalysisRequest(
     responseFormat: "json",
     // 大上下文 + reasoning 模型（deepseek-v4-pro）：推理 token 会先吃预算，
     // 2500 不够会导致正文被挤掉（content 为空触发空响应兜底）。提到 4000。
-    maxOutputTokens: 4_000,
+    maxOutputTokens: 5_000,
     temperature: 0.2,
   };
 }
 
-function renderIssueContext(context: IssueContext): string {
+export function renderIssueContext(context: IssueContext): string {
   const { issue, repository } = context;
   const lines: string[] = [
     // 仓库、编号、时间等由本系统生成，可信；标题与正文来自用户，必须隔离。
@@ -504,10 +552,7 @@ function renderIssueContext(context: IssueContext): string {
     );
   }
   if (context.preloadedFiles && context.preloadedFiles.length > 0) {
-    lines.push(
-      "",
-      "## 目标文件源码（本次已读取，待分析数据）",
-    );
+    lines.push("", "## 目标文件源码（本次已读取，待分析数据）");
     for (const file of context.preloadedFiles) {
       lines.push(fenceUntrusted(`### ${file.path}\n${file.content}`));
     }

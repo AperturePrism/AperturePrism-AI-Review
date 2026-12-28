@@ -110,6 +110,12 @@ describe("issue analysis orchestration", () => {
     expect(outcome.analysis.result.severity).toBe("S0");
     expect(outcome.analysis.result.priority).toBe("P0");
     expect(outcome.analysis.adjustments).toEqual([]);
+    expect(outcome.analysis.assessment).toEqual({
+      claimedSeverity: "S0",
+      claimedPriority: "P0",
+      evidenceLevel: "reported",
+    });
+    expect(outcome.analysis.evidenceGaps).toEqual([]);
     expect(outcome.usage).toEqual({ inputTokens: 10, outputTokens: 5 });
     expect(outcome.durationMs).toBe(0);
   });
@@ -139,6 +145,128 @@ describe("issue analysis orchestration", () => {
     expect(outcome.analysis.result.severity).toBe("unknown");
     expect(outcome.analysis.result.priority).toBe("needs_triage");
     expect(outcome.analysis.adjustments.length).toBeGreaterThan(0);
+    expect(outcome.analysis.assessment).toEqual({
+      claimedSeverity: "S0",
+      claimedPriority: "P0",
+      evidenceLevel: "none",
+    });
+    expect(outcome.analysis.evidenceGaps).toEqual([
+      expect.objectContaining({ field: "severity", claimed: "S0" }),
+      expect.objectContaining({ field: "priority", claimed: "P0" }),
+    ]);
+  });
+
+  it("lets a high-grade critic only downgrade and counts its usage", async () => {
+    const critique = JSON.stringify({
+      verdict: "downgrade",
+      downgradeSeverity: true,
+      downgradePriority: false,
+      reason: "日志只证明启动报错，不能证明 S0 的灾难性影响",
+      missingChecks: ["补一份实际数据损坏的记录"],
+    });
+    const { adapter, calls } = scriptedAdapter("provider-a", [
+      validIssueJson,
+      critique,
+    ]);
+    const outcome = await analyzeIssue(
+      {
+        ...options([adapter], [candidate]),
+        critic: { enabled: true, candidates: [candidate] },
+      },
+      context,
+    );
+
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(calls()).toBe(2);
+    expect(outcome.analysis.result.severity).toBe("unknown");
+    expect(outcome.analysis.result.priority).toBe("P0");
+    expect(outcome.analysis.assessment?.claimedSeverity).toBe("S0");
+    expect(outcome.analysis.critique?.verdict).toBe("downgrade");
+    expect(outcome.analysis.critique?.missingChecks).toEqual([
+      "补一份实际数据损坏的记录",
+    ]);
+    expect(outcome.analysis.evidenceGaps).toHaveLength(1);
+    expect(outcome.usage).toEqual({ inputTokens: 20, outputTokens: 10 });
+    expect(
+      outcome.analysis.adjustments.some((item) =>
+        item.reason.includes("高等级复核"),
+      ),
+    ).toBe(true);
+  });
+
+  it("fails open when the high-grade critic returns malformed output", async () => {
+    const { adapter } = scriptedAdapter("provider-a", [
+      validIssueJson,
+      "not a critique",
+    ]);
+    const outcome = await analyzeIssue(
+      {
+        ...options([adapter], [candidate]),
+        critic: { enabled: true, candidates: [candidate] },
+      },
+      context,
+    );
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(outcome.analysis.result.severity).toBe("S0");
+    expect(outcome.analysis.result.priority).toBe("P0");
+    expect(outcome.analysis.critique).toBeUndefined();
+  });
+
+  it("keeps the claimed grade while dropping unverified root-cause locations", async () => {
+    const output = JSON.parse(validIssueJson) as Record<string, unknown>;
+    output.rootCauseHypotheses = [
+      {
+        mechanism: "Missing config causes startup to read undefined.",
+        supportingEvidence: ["crash on boot"],
+        codeLocations: [
+          { path: "src/app.ts", locator: "bootstrap" },
+          { path: "src/missing.ts" },
+          { path: "src/app.ts", locator: "L999" },
+        ],
+        discriminatingCheck:
+          "Restore config.json and restart; the crash disappears.",
+        confidence: 0.8,
+      },
+      {
+        mechanism: "The launcher passes an empty path.",
+        confidence: 0.4,
+      },
+    ];
+    const { adapter } = scriptedAdapter("provider-a", [JSON.stringify(output)]);
+    const outcome = await analyzeIssue(options([adapter], [candidate]), {
+      ...context,
+      preloadedFiles: [
+        {
+          path: "src/app.ts",
+          content:
+            "export function bootstrap() {\n  const config = readConfig();\n}\n",
+        },
+      ],
+    });
+
+    expect(outcome.outcome).toBe("valid");
+    if (outcome.outcome !== "valid") return;
+    expect(outcome.analysis.result.rootCauseHypotheses).toHaveLength(2);
+    expect(
+      outcome.analysis.result.rootCauseHypotheses?.[0]?.codeLocations,
+    ).toEqual([{ path: "src/app.ts", locator: "bootstrap" }]);
+    expect(
+      outcome.analysis.result.rootCauseHypotheses?.[1]?.codeLocations,
+    ).toEqual([]);
+    expect(outcome.analysis.adjustments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          field: "rootCauseHypotheses",
+          from: "with-codeLocations",
+          to: "without-unverified-locations",
+        }),
+      ]),
+    );
+    expect(
+      outcome.analysis.adjustments.some((item) => item.field === "severity"),
+    ).toBe(false);
   });
 
   it("performs one bounded repair and accepts the corrected output", async () => {
@@ -691,31 +819,42 @@ describe("deep issue analysis accounting", () => {
       content: "",
       usage: { inputTokens: 10, outputTokens: 5 },
       toolCalls: [
-        { id: "read-1", name: "read_file", arguments: '{"path":"src/main.ts"}' },
+        {
+          id: "read-1",
+          name: "read_file",
+          arguments: '{"path":"src/main.ts"}',
+        },
         { id: "list-1", name: "list_directory", arguments: "{}" },
       ],
     }));
-    const getFileContents = vi.fn(async (_input: unknown, signal?: AbortSignal) => {
-      expect(signal?.aborted).toBe(false);
-      controller.abort();
-      expect(signal?.aborted).toBe(true);
-      throw new Error("transport canceled");
-    });
+    const getFileContents = vi.fn(
+      async (_input: unknown, signal?: AbortSignal) => {
+        expect(signal?.aborted).toBe(false);
+        controller.abort();
+        expect(signal?.aborted).toBe(true);
+        throw new Error("transport canceled");
+      },
+    );
     const listDirectory = vi.fn();
 
-    await expect(analyzeIssue({
-      ...options([{ provider: candidate.provider, invoke }], [candidate]),
-      signal: controller.signal,
-      tools: {
-        context: {
-          client: { getFileContents, listDirectory },
-          installationId: "42",
-          owner: "o",
-          name: "r",
-          ref: "HEAD",
+    await expect(
+      analyzeIssue(
+        {
+          ...options([{ provider: candidate.provider, invoke }], [candidate]),
+          signal: controller.signal,
+          tools: {
+            context: {
+              client: { getFileContents, listDirectory },
+              installationId: "42",
+              owner: "o",
+              name: "r",
+              ref: "HEAD",
+            },
+          },
         },
-      },
-    }, context)).rejects.toMatchObject({ name: "AbortError" });
+        context,
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
     expect(getFileContents).toHaveBeenCalledTimes(1);
     expect(listDirectory).not.toHaveBeenCalled();
     expect(invoke).toHaveBeenCalledTimes(1);
@@ -1019,17 +1158,13 @@ describe("prompt 阶段区块取并集（分类组猜错不再藏字段）", () 
         ...options([adapter], [candidate]),
         sectionsByCategory: {
           bug: new Set<IssueResultSection>(["summary", "evidence"]),
-          feature: new Set<IssueResultSection>([
-            "summary",
-            "proposed_changes",
-          ]),
+          feature: new Set<IssueResultSection>(["summary", "proposed_changes"]),
         },
       },
       context,
     );
 
-    const disabled =
-      /一律不要输出：([^。]*)/u.exec(systemPrompt)?.[1] ?? "";
+    const disabled = /一律不要输出：([^。]*)/u.exec(systemPrompt)?.[1] ?? "";
     // 先确认确实拿到了「已关闭区块」清单，否则下面的断言会空转。
     expect(disabled).toContain("missing_information");
     // bug 组没开 proposed_changes，但 feature 组开了：prompt 阶段不能禁掉它。
