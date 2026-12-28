@@ -676,6 +676,44 @@ function categorizeStatus(
   );
 }
 
+/** 超大 PR 分片拉取：GitHub 的文件列表接口每页最多 100 个、总共最多 3000 个文件。 */
+const PULL_FILES_PAGE_SIZE = 100;
+const PULL_FILES_MAX_PAGES = 30;
+
+type PullFileEntry = {
+  filename: string;
+  previous_filename?: string;
+  status?: string;
+  patch?: string;
+};
+
+/** 把按文件分页取回的 patch 拼成标准 unified diff；没有 patch 的文件（二进制或过大）只留文件头。 */
+export function assemblePullDiff(files: readonly PullFileEntry[]): string {
+  const chunks: string[] = [];
+  for (const file of files) {
+    const oldPath = file.previous_filename ?? file.filename;
+    const added = file.status === "added";
+    const removed = file.status === "removed";
+    const lines = [`diff --git a/${oldPath} b/${file.filename}`];
+    if (added) lines.push("new file mode 100644");
+    if (removed) lines.push("deleted file mode 100644");
+    if (file.previous_filename && !added && !removed) {
+      lines.push(`rename from ${oldPath}`, `rename to ${file.filename}`);
+    }
+    if (file.patch === undefined || file.patch === "") {
+      lines.push(`Binary files a/${oldPath} and b/${file.filename} differ`);
+    } else {
+      lines.push(
+        added ? "--- /dev/null" : `--- a/${oldPath}`,
+        removed ? "+++ /dev/null" : `+++ b/${file.filename}`,
+        file.patch,
+      );
+    }
+    chunks.push(lines.join("\n"));
+  }
+  return chunks.length > 0 ? `${chunks.join("\n")}\n` : "";
+}
+
 const REQUEST_TIMEOUT_MS = 15_000;
 /** PAT 没有真实过期时间；换 token 接口按 365 天给出稳定占位。 */
 const PAT_TTL_MS = 365 * 24 * 60 * 60 * 1_000;
@@ -1300,17 +1338,34 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     getPullRequestDiff: async (
       { installationId, owner, name, number },
       signal,
-    ) =>
-      authorized<string>(
-        installationId,
-        {
-          method: "GET",
-          path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${number}`,
-          accept: "application/vnd.github.diff",
-          rawText: true,
-        },
-        signal,
-      ),
+    ) => {
+      const base = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${number}`;
+      try {
+        return await authorized<string>(
+          installationId,
+          { method: "GET", path: base, accept: "application/vnd.github.diff", rawText: true },
+          signal,
+        );
+      } catch (error) {
+        // PR 过大时 GitHub 对整份 diff 返回 406（超出行数上限）；改为按文件分页拉取后拼接。
+        if (!(error instanceof GitHubApiError) || error.status !== 406)
+          throw error;
+      }
+      const files: PullFileEntry[] = [];
+      for (let page = 1; page <= PULL_FILES_MAX_PAGES; page += 1) {
+        const batch = await authorized<PullFileEntry[]>(
+          installationId,
+          {
+            method: "GET",
+            path: `${base}/files?per_page=${PULL_FILES_PAGE_SIZE}&page=${page}`,
+          },
+          signal,
+        );
+        files.push(...batch);
+        if (batch.length < PULL_FILES_PAGE_SIZE) break;
+      }
+      return assemblePullDiff(files);
+    },
 
     getFileContents: async (
       { installationId, owner, name, path, ref },

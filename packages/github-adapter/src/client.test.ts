@@ -662,3 +662,51 @@ describe("personal access token mode", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("GitHub API client large pull request diff", () => {
+  const diffInput = { installationId: "42", owner: "o", name: "r", number: 9 };
+  const entry = (n: number) => ({
+    filename: `src/f${n}.ts`,
+    status: "modified",
+    patch: `@@ -1 +1 @@\n-a${n}\n+b${n}`,
+  });
+
+  it("returns the whole diff directly when GitHub serves it", async () => {
+    const { client, calls } = clientWith(
+      withToken(() => new Response("diff --git a/x b/x\n", { status: 200 })),
+    );
+    expect(await client.getPullRequestDiff(diffInput)).toBe("diff --git a/x b/x\n");
+    expect(calls.filter((c) => c.url.includes("/files"))).toHaveLength(0);
+  });
+
+  it("falls back to paged file listing when the diff is too large (406)", async () => {
+    const { client, calls } = clientWith(
+      withToken((call) => {
+        if (call.url.includes("/pulls/9/files?per_page=100&page=1"))
+          return jsonResponse(Array.from({ length: 100 }, (_, i) => entry(i)));
+        if (call.url.includes("/pulls/9/files?per_page=100&page=2"))
+          return jsonResponse([
+            entry(100),
+            { filename: "new.ts", status: "added", patch: "@@ -0,0 +1 @@\n+x" },
+            { filename: "gone.ts", status: "removed", patch: "@@ -1 +0,0 @@\n-y" },
+            { filename: "b.png", previous_filename: "a.png", status: "renamed" },
+          ]);
+        return new Response("too large", { status: 406 });
+      }),
+    );
+    const diff = await client.getPullRequestDiff(diffInput);
+    expect(calls.filter((c) => c.url.includes("/files"))).toHaveLength(2);
+    expect(diff.match(/^diff --git /gmu)).toHaveLength(104);
+    expect(diff).toContain("diff --git a/src/f0.ts b/src/f0.ts\n--- a/src/f0.ts\n+++ b/src/f0.ts\n@@ -1 +1 @@");
+    expect(diff).toContain("new file mode 100644\n--- /dev/null\n+++ b/new.ts");
+    expect(diff).toContain("deleted file mode 100644\n--- a/gone.ts\n+++ /dev/null");
+    expect(diff).toContain("rename from a.png\nrename to b.png\nBinary files a/a.png and b/b.png differ");
+  });
+
+  it("does not hide other errors behind the fallback", async () => {
+    const { client } = clientWith(withToken(() => new Response("", { status: 404 })));
+    await expect(client.getPullRequestDiff(diffInput)).rejects.toMatchObject({
+      category: "not_found",
+    });
+  });
+});
