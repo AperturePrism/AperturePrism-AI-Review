@@ -142,6 +142,14 @@ function stubFetch(modelRequests: string[]): typeof fetch {
       return jsonResponse({ id: 901 });
     }
 
+    // 可选的仓库信息与规则文件：仓库里没有时 GitHub 返回 404，不是网络故障。
+    if (
+      method === "GET" &&
+      (url.endsWith("/repos/octo/demo") || url.includes("/contents/"))
+    ) {
+      return jsonResponse({ message: "Not Found" }, 404);
+    }
+
     throw new Error(`unexpected fetch: ${method} ${url} (accept=${accept})`);
   };
 }
