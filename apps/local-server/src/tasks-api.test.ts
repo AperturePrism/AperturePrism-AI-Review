@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSqliteDatabase, type SqliteClient } from "@apertureprism/database/sqlite/client";
 import { applySqliteMigrations } from "@apertureprism/database/sqlite/migrate";
 import { createSqliteTaskStore } from "@apertureprism/database/sqlite/task-store";
+import { cancelTasks } from "./task-actions-api.js";
 import { sqliteMigrations } from "./migrations.generated.js";
 import {
   enqueueManualTask,
@@ -125,6 +126,25 @@ describe("local tasks api", () => {
     expect(detail).not.toBeNull();
     expect(detail?.result).toBeNull();
     expect(Array.isArray(detail?.timeline)).toBe(true);
+  });
+
+  it("requeues a canceled task when the same manual task is triggered again", async () => {
+    const input = { db: client.db, store, env: {} };
+    const request = {
+      repositoryFullName: "octo/demo",
+      number: 7,
+      taskType: "issue_analysis" as const,
+    };
+    const first = await enqueueManualTask(input, request);
+    await cancelTasks(client.db, { taskIds: [first.id] }, "tester");
+
+    const again = await enqueueManualTask(input, request);
+    expect(again.outcome).toBe("requeued");
+    expect(again.id).toBe(first.id);
+    expect(again.status).toBe("queued");
+
+    const third = await enqueueManualTask(input, request);
+    expect(third.outcome).toBe("duplicate");
   });
 
   it("keeps external publications idempotent per key", async () => {
