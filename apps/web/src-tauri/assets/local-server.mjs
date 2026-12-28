@@ -6790,6 +6790,42 @@ function categorizeStatus(status, retryAfter, rateLimitRemaining) {
     status
   );
 }
+var DEFAULT_RETRY = {
+  maxAttempts: 4,
+  baseDelayMs: 500,
+  maxDelayMs: 8e3,
+  maxRetryAfterMs: 3e4
+};
+function sleepWithSignal(ms, signal) {
+  return new Promise((resolve4, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve4();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+function githubRetryDelay(error62, method, attempt, policy2 = {}) {
+  const maxAttempts = policy2.maxAttempts ?? DEFAULT_RETRY.maxAttempts;
+  if (attempt >= maxAttempts) return null;
+  const readOnly = method === "GET";
+  const rateLimited = error62.category === "rate_limited" && (error62.status === 429 || error62.retryAfterMs !== void 0);
+  const transient = readOnly && (error62.category === "network" || error62.category === "server_error");
+  if (!rateLimited && !transient) return null;
+  const maxRetryAfter = policy2.maxRetryAfterMs ?? DEFAULT_RETRY.maxRetryAfterMs;
+  if (error62.retryAfterMs !== void 0 && error62.retryAfterMs > maxRetryAfter)
+    return null;
+  const base = policy2.baseDelayMs ?? DEFAULT_RETRY.baseDelayMs;
+  const cap = policy2.maxDelayMs ?? DEFAULT_RETRY.maxDelayMs;
+  const backoff = Math.min(cap, base * 2 ** (attempt - 1));
+  const jitter = 1 + (policy2.random ?? Math.random)() * 0.2;
+  return Math.round(Math.max(error62.retryAfterMs ?? 0, backoff * jitter));
+}
 var REQUEST_TIMEOUT_MS = 15e3;
 var PAT_TTL_MS = 365 * 24 * 60 * 60 * 1e3;
 function createGitHubClient(options) {
@@ -6806,7 +6842,7 @@ function createGitHubClient(options) {
     "not available with personal access token",
     null
   );
-  const request = async (path, init) => {
+  const requestOnce = async (path, init) => {
     const timeout = new AbortController();
     const signal = init.signal ? AbortSignal.any([init.signal, timeout.signal]) : timeout.signal;
     const timer = setTimeout(() => timeout.abort(), REQUEST_TIMEOUT_MS);
@@ -6859,6 +6895,22 @@ function createGitHubClient(options) {
       );
     } finally {
       clearTimeout(timer);
+    }
+  };
+  const retryPolicy = options.retry === false ? null : options.retry ?? {};
+  const request = async (path, init) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await requestOnce(path, init);
+      } catch (error62) {
+        const delay = retryPolicy !== null && error62 instanceof GitHubApiError ? githubRetryDelay(error62, init.method, attempt, retryPolicy) : null;
+        if (delay === null) throw error62;
+        try {
+          await (retryPolicy?.sleep ?? sleepWithSignal)(delay, init.signal);
+        } catch {
+          throw new GitHubApiError("canceled", "request was canceled", null);
+        }
+      }
     }
   };
   const getInstallationToken = async (installationId, signal, attempt = 0) => {
