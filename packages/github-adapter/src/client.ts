@@ -139,12 +139,16 @@ export type GitHubClientOptions =
       apiBaseUrl?: string;
       fetchImpl?: typeof fetch;
       now?: () => number;
+      /** 连接类故障的重试策略；传 false 关闭。 */
+      retry?: GitHubRetryPolicy | false;
     }
   | {
       personalAccessToken: string;
       apiBaseUrl?: string;
       fetchImpl?: typeof fetch;
       now?: () => number;
+      /** 连接类故障的重试策略；传 false 关闭。 */
+      retry?: GitHubRetryPolicy | false;
     };
 
 export type InstallationToken = {
@@ -717,6 +721,78 @@ function categorizeStatus(
   );
 }
 
+/**
+ * 连接类故障的重试规则：
+ * - 只重试暂时性故障：网络错误或超时、GitHub 5xx、限流（429，或带 Retry-After 的 403）；
+ *   鉴权失败、404、参数错误和调用方取消不重试。
+ * - 只读请求（GET）才重试网络错误和 5xx；写请求可能已经生效，重试会重复发布，
+ *   所以写请求只在 GitHub 明确拒绝并给出 Retry-After 或 429 时重试。
+ * - 指数退避并带少量随机抖动；Retry-After 超过 maxRetryAfterMs 时不等待，直接报错。
+ * - 总尝试次数有上限，重试等待期间调用方取消会立即结束。
+ */
+export type GitHubRetryPolicy = {
+  /** 含首次请求的总尝试次数，默认 4。 */
+  maxAttempts?: number;
+  /** 首次退避时长，默认 500ms，之后每次翻倍。 */
+  baseDelayMs?: number;
+  /** 单次退避上限，默认 8s。 */
+  maxDelayMs?: number;
+  /** GitHub 要求等待的最长时间，默认 30s；超过则不重试。 */
+  maxRetryAfterMs?: number;
+  /** 测试用：替换等待与随机数。 */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  random?: () => number;
+};
+
+const DEFAULT_RETRY = {
+  maxAttempts: 4,
+  baseDelayMs: 500,
+  maxDelayMs: 8_000,
+  maxRetryAfterMs: 30_000,
+} as const;
+
+function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/** 返回下一次重试前要等待的毫秒数；不应重试时返回 null。 */
+export function githubRetryDelay(
+  error: GitHubApiError,
+  method: string,
+  attempt: number,
+  policy: GitHubRetryPolicy = {},
+): number | null {
+  const maxAttempts = policy.maxAttempts ?? DEFAULT_RETRY.maxAttempts;
+  if (attempt >= maxAttempts) return null;
+  const readOnly = method === "GET";
+  const rateLimited =
+    error.category === "rate_limited" &&
+    (error.status === 429 || error.retryAfterMs !== undefined);
+  const transient =
+    readOnly &&
+    (error.category === "network" || error.category === "server_error");
+  if (!rateLimited && !transient) return null;
+  const maxRetryAfter = policy.maxRetryAfterMs ?? DEFAULT_RETRY.maxRetryAfterMs;
+  if (error.retryAfterMs !== undefined && error.retryAfterMs > maxRetryAfter)
+    return null;
+  const base = policy.baseDelayMs ?? DEFAULT_RETRY.baseDelayMs;
+  const cap = policy.maxDelayMs ?? DEFAULT_RETRY.maxDelayMs;
+  const backoff = Math.min(cap, base * 2 ** (attempt - 1));
+  const jitter = 1 + (policy.random ?? Math.random)() * 0.2;
+  return Math.round(Math.max(error.retryAfterMs ?? 0, backoff * jitter));
+}
+
 const REQUEST_TIMEOUT_MS = 15_000;
 /** PAT 没有真实过期时间；换 token 接口按 365 天给出稳定占位。 */
 const PAT_TTL_MS = 365 * 24 * 60 * 60 * 1_000;
@@ -740,7 +816,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
       null,
     );
 
-  const request = async <T>(
+  const requestOnce = async <T>(
     path: string,
     init: {
       method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -812,6 +888,29 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
       );
     } finally {
       clearTimeout(timer);
+    }
+  };
+
+  const retryPolicy = options.retry === false ? null : (options.retry ?? {});
+  const request = async <T>(
+    path: string,
+    init: Parameters<typeof requestOnce>[1],
+  ): Promise<T> => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await requestOnce<T>(path, init);
+      } catch (error) {
+        const delay =
+          retryPolicy !== null && error instanceof GitHubApiError
+            ? githubRetryDelay(error, init.method, attempt, retryPolicy)
+            : null;
+        if (delay === null) throw error;
+        try {
+          await (retryPolicy?.sleep ?? sleepWithSignal)(delay, init.signal);
+        } catch {
+          throw new GitHubApiError("canceled", "request was canceled", null);
+        }
+      }
     }
   };
 

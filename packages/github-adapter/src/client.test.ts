@@ -1,6 +1,11 @@
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { createGitHubClient, GitHubApiError } from "./client.js";
+import {
+  createGitHubClient,
+  GitHubApiError,
+  githubRetryDelay,
+  type GitHubRetryPolicy,
+} from "./client.js";
 
 const { privateKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
@@ -10,13 +15,17 @@ const { privateKey } = generateKeyPairSync("rsa", {
 
 type Call = { url: string; init: RequestInit };
 
-function clientWith(responder: (call: Call) => Promise<Response> | Response) {
+function clientWith(
+  responder: (call: Call) => Promise<Response> | Response,
+  retry: GitHubRetryPolicy | false = false,
+) {
   const calls: Call[] = [];
   const client = createGitHubClient({
     appId: "12345",
     privateKeyPem: privateKey,
     apiBaseUrl: "https://api.github.test",
     now: () => 1_700_000_000_000,
+    retry,
     fetchImpl: (async (url, init) => {
       const call = { url: String(url), init: init ?? {} };
       calls.push(call);
@@ -779,5 +788,136 @@ describe("personal access token mode", () => {
     expect(calls[1]?.url).toContain(
       "/repos/o/r/commits?sha=main&per_page=2&path=src%2Fa.ts",
     );
+  });
+});
+
+describe("GitHub API client retries", () => {
+  const sleeps: number[] = [];
+  const policy: GitHubRetryPolicy = {
+    sleep: async (ms) => {
+      sleeps.push(ms);
+    },
+    random: () => 0,
+  };
+  const reset = () => {
+    sleeps.length = 0;
+  };
+  const getPull = (client: ReturnType<typeof clientWith>["client"]) =>
+    client.getPullRequest({
+      installationId: "42",
+      owner: "o",
+      name: "r",
+      number: 1,
+    });
+  const pullBody = {
+    number: 1,
+    title: "t",
+    body: "",
+    state: "open",
+    draft: false,
+    html_url: "https://github.test/o/r/pull/1",
+    user: { login: "u" },
+    head: { sha: "abc", ref: "b" },
+    base: { ref: "main" },
+    changed_files: 1,
+    additions: 1,
+    deletions: 0,
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+
+  it("retries a GET after a 503 with exponential backoff, then succeeds", async () => {
+    reset();
+    let hits = 0;
+    const { client } = clientWith(
+      withToken(() =>
+        ++hits < 3
+          ? new Response("", { status: 503 })
+          : jsonResponse(pullBody),
+      ),
+      policy,
+    );
+    await getPull(client);
+    expect(hits).toBe(3);
+    expect(sleeps).toEqual([500, 1_000]);
+  });
+
+  it("gives up after the attempt limit and reports the last error", async () => {
+    reset();
+    let hits = 0;
+    const { client } = clientWith(
+      withToken(() => {
+        hits += 1;
+        return new Response("", { status: 502 });
+      }),
+      { ...policy, maxAttempts: 3 },
+    );
+    await expect(getPull(client)).rejects.toMatchObject({
+      category: "server_error",
+    });
+    expect(hits).toBe(3);
+  });
+
+  it("does not retry authorization failures or missing objects", async () => {
+    reset();
+    for (const status of [401, 404]) {
+      let hits = 0;
+      const { client } = clientWith(
+        withToken(() => {
+          hits += 1;
+          return new Response("", { status });
+        }),
+        policy,
+      );
+      await expect(getPull(client)).rejects.toBeInstanceOf(GitHubApiError);
+      expect(hits).toBeLessThanOrEqual(2); // 401 允许原有的换 token 重试一次
+    }
+    expect(sleeps).toEqual([]);
+  });
+
+  it("waits for Retry-After on a rate limit, and refuses a wait that is too long", async () => {
+    reset();
+    let hits = 0;
+    const { client } = clientWith(
+      withToken(() =>
+        ++hits === 1
+          ? new Response("", { status: 429, headers: { "retry-after": "2" } })
+          : jsonResponse(pullBody),
+      ),
+      policy,
+    );
+    await getPull(client);
+    expect(sleeps).toEqual([2_000]);
+
+    const tooLong = new GitHubApiError("rate_limited", "x", 429, 120_000);
+    expect(githubRetryDelay(tooLong, "GET", 1, policy)).toBeNull();
+  });
+
+  it("only retries write requests when GitHub explicitly rejected them", () => {
+    const network = new GitHubApiError("network", "reset", null);
+    const unavailable = new GitHubApiError("server_error", "x", 503);
+    const limited = new GitHubApiError("rate_limited", "x", 429, 1_000);
+    expect(githubRetryDelay(network, "POST", 1, policy)).toBeNull();
+    expect(githubRetryDelay(unavailable, "POST", 1, policy)).toBeNull();
+    expect(githubRetryDelay(limited, "POST", 1, policy)).toBe(1_000);
+    expect(githubRetryDelay(network, "GET", 1, policy)).toBe(500);
+  });
+
+  it("stops waiting when the caller cancels", async () => {
+    const controller = new AbortController();
+    const { client } = clientWith(
+      withToken(() => new Response("", { status: 503 })),
+      {
+        sleep: async () => {
+          controller.abort();
+          throw new Error("aborted");
+        },
+      },
+    );
+    await expect(
+      client.getPullRequest(
+        { installationId: "42", owner: "o", name: "r", number: 1 },
+        controller.signal,
+      ),
+    ).rejects.toMatchObject({ category: "canceled" });
   });
 });

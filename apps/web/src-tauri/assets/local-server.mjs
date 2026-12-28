@@ -6790,6 +6790,42 @@ function categorizeStatus(status, retryAfter, rateLimitRemaining) {
     status
   );
 }
+var DEFAULT_RETRY = {
+  maxAttempts: 4,
+  baseDelayMs: 500,
+  maxDelayMs: 8e3,
+  maxRetryAfterMs: 3e4
+};
+function sleepWithSignal(ms, signal) {
+  return new Promise((resolve4, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve4();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+function githubRetryDelay(error62, method, attempt, policy2 = {}) {
+  const maxAttempts = policy2.maxAttempts ?? DEFAULT_RETRY.maxAttempts;
+  if (attempt >= maxAttempts) return null;
+  const readOnly = method === "GET";
+  const rateLimited = error62.category === "rate_limited" && (error62.status === 429 || error62.retryAfterMs !== void 0);
+  const transient = readOnly && (error62.category === "network" || error62.category === "server_error");
+  if (!rateLimited && !transient) return null;
+  const maxRetryAfter = policy2.maxRetryAfterMs ?? DEFAULT_RETRY.maxRetryAfterMs;
+  if (error62.retryAfterMs !== void 0 && error62.retryAfterMs > maxRetryAfter)
+    return null;
+  const base = policy2.baseDelayMs ?? DEFAULT_RETRY.baseDelayMs;
+  const cap = policy2.maxDelayMs ?? DEFAULT_RETRY.maxDelayMs;
+  const backoff = Math.min(cap, base * 2 ** (attempt - 1));
+  const jitter = 1 + (policy2.random ?? Math.random)() * 0.2;
+  return Math.round(Math.max(error62.retryAfterMs ?? 0, backoff * jitter));
+}
 var REQUEST_TIMEOUT_MS = 15e3;
 var PAT_TTL_MS = 365 * 24 * 60 * 60 * 1e3;
 function createGitHubClient(options) {
@@ -6806,7 +6842,7 @@ function createGitHubClient(options) {
     "not available with personal access token",
     null
   );
-  const request = async (path, init) => {
+  const requestOnce = async (path, init) => {
     const timeout = new AbortController();
     const signal = init.signal ? AbortSignal.any([init.signal, timeout.signal]) : timeout.signal;
     const timer = setTimeout(() => timeout.abort(), REQUEST_TIMEOUT_MS);
@@ -6859,6 +6895,22 @@ function createGitHubClient(options) {
       );
     } finally {
       clearTimeout(timer);
+    }
+  };
+  const retryPolicy = options.retry === false ? null : options.retry ?? {};
+  const request = async (path, init) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await requestOnce(path, init);
+      } catch (error62) {
+        const delay = retryPolicy !== null && error62 instanceof GitHubApiError ? githubRetryDelay(error62, init.method, attempt, retryPolicy) : null;
+        if (delay === null) throw error62;
+        try {
+          await (retryPolicy?.sleep ?? sleepWithSignal)(delay, init.signal);
+        } catch {
+          throw new GitHubApiError("canceled", "request was canceled", null);
+        }
+      }
     }
   };
   const getInstallationToken = async (installationId, signal, attempt = 0) => {
@@ -7306,6 +7358,58 @@ function createGitHubClient(options) {
         path: typeof entry.path === "string" ? entry.path : "",
         type: typeof entry.type === "string" ? entry.type : "file"
       }));
+    },
+    searchCode: async ({ installationId, owner, name, query, pathPrefix, limit }, signal) => {
+      const max = Math.max(1, Math.min(20, Math.trunc(limit ?? 8)));
+      const scope = `repo:${owner}/${name}`;
+      const queryParts = [query.trim(), scope];
+      if (pathPrefix) queryParts.push(`path:${pathPrefix}`);
+      const q = queryParts.filter((part) => part.length > 0).join(" ");
+      const data = await authorized(
+        installationId,
+        {
+          method: "GET",
+          path: `/search/code?q=${encodeURIComponent(q)}&per_page=${max}`,
+          accept: "application/vnd.github.text-match+json"
+        },
+        signal
+      );
+      const items = Array.isArray(data?.items) ? data.items : [];
+      return items.slice(0, max).map((item) => ({
+        path: typeof item.path === "string" ? item.path : "",
+        fragments: (Array.isArray(item.text_matches) ? item.text_matches : []).map(
+          (match) => typeof match.fragment === "string" ? match.fragment.trim() : ""
+        ).filter((fragment) => fragment.length > 0)
+      })).filter((hit) => hit.path.length > 0);
+    },
+    listCommits: async ({ installationId, owner, name, ref, path, limit }, signal) => {
+      const max = Math.max(1, Math.min(20, Math.trunc(limit ?? 5)));
+      const params = new URLSearchParams({
+        sha: ref,
+        per_page: String(max)
+      });
+      if (path) params.set("path", path);
+      const data = await authorized(
+        installationId,
+        {
+          method: "GET",
+          path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits?${params.toString()}`
+        },
+        signal
+      );
+      return (Array.isArray(data) ? data : []).slice(0, max).map((entry) => {
+        const record2 = entry;
+        const commit = record2.commit ?? {};
+        const author = commit.author ?? {};
+        const message = typeof commit.message === "string" ? commit.message.split(/\r?\n/u)[0] ?? "" : "";
+        return {
+          sha: typeof record2.sha === "string" ? record2.sha : "",
+          message,
+          date: typeof author.date === "string" ? author.date : null,
+          author: typeof author.name === "string" ? author.name : null,
+          htmlUrl: typeof record2.html_url === "string" ? record2.html_url : null
+        };
+      }).filter((commit) => commit.sha.length > 0);
     },
     writeFileContents: async ({ installationId, owner, name, path, ref, content, sha }, signal) => {
       const safePath = String(path || "").replace(/^\/+/, "");
@@ -35597,7 +35701,7 @@ function createAccountService(options) {
 }
 
 // packages/issue-analysis/src/prompt.ts
-var ISSUE_ANALYSIS_PROMPT_VERSION = "v13";
+var ISSUE_ANALYSIS_PROMPT_VERSION = "v15";
 var ISSUE_ANALYSIS_POLICY_VERSION = `issue-analysis-${ISSUE_ANALYSIS_PROMPT_VERSION}`;
 var CONTRACT_VERSION = "issue-analysis/v1";
 var SYSTEM_PROMPT_V5 = `\u4F60\u662F\u4E00\u4E2A\u4E25\u8C28\u7684 GitHub Issue \u5206\u6790\u5668\u3002\u4F60\u7684\u4EFB\u52A1\u662F\u57FA\u4E8E Issue \u6B63\u6587\u548C\u8BC4\u8BBA\uFF0C\u8F93\u51FA\u4E00\u4EFD\u7ED3\u6784\u5316\u5206\u6790 JSON\u3002
@@ -35718,6 +35822,25 @@ var SYSTEM_PROMPT_V13 = `${SYSTEM_PROMPT_V12}
   - \u5148\u5B9A\u4F4D\u8BE5\u529F\u80FD\u5E94\u843D\u5728\u54EA\u4E2A\u6A21\u5757 / \u6587\u4EF6\uFF0C\u53C2\u7167\u4ED3\u5E93\u73B0\u6709\u5B9E\u73B0\u98CE\u683C\u7ED9\u51FA**\u5177\u4F53\u6539\u52A8\u65B9\u6848**\uFF1AproposedChanges \u7684 path \u7528\u771F\u5B9E\u6587\u4EF6\u8DEF\u5F84\u3001locator \u7ED9\u884C\u53F7 / \u51FD\u6570 / \u7B26\u53F7\uFF0Cchange \u5199\u6E05\u300C\u52A0\u5728\u54EA\u3001\u600E\u4E48\u52A0\u3001\u4E0E\u73B0\u6709\u4EE3\u7801\u5982\u4F55\u8854\u63A5\u300D\u3002
   - \u7981\u6B62\u53EA\u7ED9"\u5EFA\u8BAE\u65B0\u589E XX \u529F\u80FD"\u8FD9\u7C7B\u65B9\u5411\u6027\u63CF\u8FF0\u5C31\u5B8C\u4E8B\u2014\u2014\u7528\u6237\u8981\u7684\u662F\u80FD\u76F4\u63A5\u7167\u7740\u6539\u7684\u843D\u5730\u5EFA\u8BAE\u3002
   - \u786E\u5B9E\u8BFB\u4E0D\u5230\u6E90\u7801\u65F6\uFF0C\u624D\u6309\u300C\u5F53\u524D\u4EE3\u7801\u8BBF\u95EE\u300D\u4E0D\u53EF\u7528\u7684\u5360\u4F4D\u8DEF\u5F84\u89C4\u5219\u5904\u7406\uFF0C\u5E76\u5728 change \u91CC\u8BF4\u660E\u3002`;
+var SYSTEM_PROMPT_V14 = `${SYSTEM_PROMPT_V13}
+
+\u6839\u56E0\u5019\u9009\uFF08\u8865\u5145\u89C4\u5219\uFF0C\u5FC5\u987B\u9075\u5B88\uFF1B\u4E0E\u4E0A\u65B9\u51B2\u7A81\u65F6\u4EE5\u6B64\u4E3A\u51C6\uFF09\uFF1A
+- \u672C\u7248\u8F93\u51FA\u5951\u7EA6\u65B0\u589E\u53EF\u9009\u5B57\u6BB5 \`rootCauseHypotheses\`\uFF08\u6570\u7EC4\uFF0C\u6700\u591A 3 \u6761\uFF09\uFF1B\u5176\u5B83\u5B57\u6BB5\u3001\u5B9A\u754C\u548C\u5B89\u5168\u8FB9\u754C\u4E0D\u53D8\u3002
+- \u5BF9 bug / security / performance\uFF1A\u5982\u679C\u73B0\u6709\u8BC1\u636E\u4E0D\u8DB3\u4EE5\u552F\u4E00\u786E\u5B9A\u6839\u56E0\uFF0C\u6216\u5B58\u5728\u4E24\u79CD\u4EE5\u4E0A\u5408\u7406\u89E3\u91CA\uFF0C\u5FC5\u987B\u5728 \`rootCauseHypotheses\` \u4E2D\u5217\u51FA\u76F8\u4E92\u7ADE\u4E89\u7684\u5019\u9009\uFF08\u901A\u5E38 2\u20133 \u6761\uFF09\uFF0C\u4E0D\u8981\u628A\u5B83\u4EEC\u538B\u6210\u4E00\u6761\u786E\u5B9A\u7684 \`probableCause\`\u3002\u53EA\u6709\u4E00\u4E2A\u5047\u8BBE\u80FD\u89E3\u91CA\u5168\u90E8\u5DF2\u786E\u8BA4\u4E8B\u5B9E\uFF0C\u4E14\u6709\u4EE3\u7801\u6216\u590D\u73B0\u8BC1\u636E\u652F\u6301\u65F6\uFF0C\u624D\u628A\u9886\u5148\u5047\u8BBE\u5199\u8FDB \`probableCause\`\u3002
+- \u6BCF\u6761\u5019\u9009\u5199\u6E05\uFF1A
+  - \`mechanism\`\uFF1A\u6309\u300C\u89E6\u53D1\u6761\u4EF6 \u2192 \u673A\u5236 \u2192 \u75C7\u72B6\u300D\u8BF4\u660E\uFF0C\u4E0D\u8981\u53EA\u5199\u4E00\u4E2A\u7EC4\u4EF6\u540D\u6216\u6CDB\u6CDB\u5730\u8BF4\u201C\u53EF\u80FD\u662F\u914D\u7F6E\u95EE\u9898\u201D\uFF1B
+  - \`supportingEvidence\`\uFF1A\u53EA\u5141\u8BB8\u5F15\u7528 Issue \u6216\u5DF2\u8BFB\u6E90\u7801\u91CC\u5B9E\u9645\u51FA\u73B0\u7684\u539F\u6587/\u4EE3\u7801\u6458\u5F55\uFF0C\u4E0D\u5F97\u7F16\u9020\uFF1B
+  - \`codeLocations\`\uFF1A\u53EA\u5141\u8BB8\u672C\u6B21\u5B9E\u9645\u8BFB\u8FC7\u7684\u6E90\u7801\u6587\u4EF6\uFF1B\`path\` \u5FC5\u987B\u771F\u5B9E\uFF0C\u53EF\u9009 \`locator\` \u5FC5\u987B\u80FD\u5728\u6587\u4EF6\u4E2D\u547D\u4E2D\uFF0C\u5426\u5219\u7701\u7565\uFF1B\u672A\u8BFB\u6E90\u7801\u65F6\u7701\u7565\u8BE5\u5B57\u6BB5\uFF1B
+  - \`discriminatingCheck\`\uFF1A\u4E0B\u4E00\u6B65\u6700\u80FD\u533A\u5206\u8BE5\u5047\u8BBE\u4E0E\u5176\u5B83\u5019\u9009\u7684\u9A8C\u8BC1\u52A8\u4F5C\u53CA\u9884\u671F\u7ED3\u679C\uFF1B
+  - \`confidence\`\uFF1A0\u20131\uFF0C\u8868\u793A\u8BE5\u5019\u9009\u672C\u8EAB\u7684\u53EF\u4FE1\u7A0B\u5EA6\u3002
+- \u5019\u9009\u8981\u540C\u65F6\u8003\u8651\u6700\u4F73\u89E3\u91CA\u548C\u7ADE\u4E89\u89E3\u91CA\uFF0C\u4F8B\u5982\u300C\u67D0\u4E2A\u7248\u672C\u5DF2\u4FEE\u590D\u300D\u300C\u914D\u7F6E/\u4F7F\u7528\u65B9\u5F0F\u95EE\u9898\u300D\u300C\u73AF\u5883\u6216\u4F9D\u8D56\u95EE\u9898\u300D\uFF1B\u6CA1\u6709\u4F9D\u636E\u7684\u5019\u9009\u4E0D\u8981\u4E3A\u51D1\u6570\u7F16\u9020\u3002
+- feature / question / documentation \u4E0D\u8981\u6C42\u8F93\u51FA\u6839\u56E0\u5019\u9009\uFF1B\u6CA1\u6709\u5FC5\u8981\u65F6\u7701\u7565\u8BE5\u5B57\u6BB5\u6216\u8F93\u51FA\u7A7A\u6570\u7EC4\u3002`;
+var SYSTEM_PROMPT_V15 = `${SYSTEM_PROMPT_V14}
+
+\u4EE3\u7801\u68C0\u7D22\u4E0E\u5386\u53F2\uFF08\u8865\u5145\u89C4\u5219\uFF0C\u5FC5\u987B\u9075\u5B88\uFF1B\u4E0E\u4E0A\u65B9\u51B2\u7A81\u65F6\u4EE5\u6B64\u4E3A\u51C6\uFF09\uFF1A
+- \u9700\u8981\u5B9A\u4F4D\u6E90\u7801\u65F6\uFF0C\u4F18\u5148\u7528 \`search_code\` \u4EE5\u62A5\u9519\u539F\u6587\u3001\u62A5\u9519\u7801\u3001\u51FD\u6570\u540D\u3001\u6A21\u5757\u540D\u6216 stack frame \u67E5\u8BE2\u5019\u9009\uFF1B\u9700\u8981\u5224\u65AD\u662F\u5426\u56DE\u5F52\u6216\u8FD1\u671F\u6539\u52A8\u65F6\uFF0C\u7528 \`get_git_history\` \u67E5\u770B\u76F8\u5173\u8DEF\u5F84\u7684\u63D0\u4EA4\u5386\u53F2\u3002
+- \u641C\u7D22\u547D\u4E2D\u7684\u6458\u8981\u53EA\u662F\u7EBF\u7D22\uFF0C\u4E0D\u662F\u5DF2\u6838\u5B9E\u6E90\u7801\uFF1A\u5FC5\u987B\u518D\u7528 \`read_file\` \u8BFB\u53D6\u8BE5\u6587\u4EF6\uFF0C\u4E4B\u540E\u624D\u80FD\u628A\u6587\u4EF6\u3001\u884C\u53F7\u6216\u7B26\u53F7\u5199\u8FDB \`codeLocations\` / \`proposedChanges\`\u3002
+- \u5982\u679C\u641C\u7D22/\u5386\u53F2\u5DE5\u5177\u4E0D\u53EF\u7528\u6216\u6CA1\u6709\u547D\u4E2D\uFF0C\u518D\u9000\u56DE list_directory + read_file\uFF0C\u5E76\u5728\u7ED3\u8BBA\u91CC\u8BF4\u660E\u672A\u627E\u5230\u5BF9\u5E94\u8BC1\u636E\uFF1B\u4E0D\u8981\u51ED\u8DEF\u5F84\u540D\u731C\u5B9E\u73B0\uFF0C\u4E5F\u4E0D\u8981\u628A\u641C\u7D22\u6458\u8981\u5F53\u6210\u5DF2\u9A8C\u8BC1\u7684\u4EE3\u7801\u3002`;
 var CODE_ACCESS_UNKNOWN_PATH = "\uFF08\u672A\u8BFB\u53D6\u6E90\u7801\uFF0C\u8DEF\u5F84\u5F85\u786E\u8BA4\uFF09";
 var CODE_ACCESS_DISABLED_INSTRUCTION = `
 
@@ -35726,8 +35849,12 @@ var CODE_ACCESS_DISABLED_INSTRUCTION = `
 - proposedChanges \u4E0D\u5F97\u7F16\u9020\u5177\u4F53\u6587\u4EF6\u8DEF\u5F84\u3001\u6587\u4EF6\u540D\u6216\u884C\u53F7\uFF1B\u53EA\u80FD\u7ED9\u51FA\u529F\u80FD / \u6A21\u5757\u5C42\u9762\u7684\u4FEE\u6539\u65B9\u5411\u3002path \u7EDF\u4E00\u5199\u300C${CODE_ACCESS_UNKNOWN_PATH}\u300D\uFF0C\u5E76\u5728 change \u4E2D\u8BF4\u660E\u6539\u52A8\u610F\u56FE\u4E0E\u6D89\u53CA\u7684\u529F\u80FD\u6A21\u5757\uFF1B\u4E0D\u8981\u5199\u51FA\u770B\u4F3C\u5177\u4F53\u3001\u5B9E\u5219\u672A\u7ECF\u6838\u5B9E\u7684\u8DEF\u5F84\u3002
 - evidence \u53EA\u80FD\u5F15\u7528 Issue \u6B63\u6587 / \u8BC4\u8BBA\u4E2D\u5B9E\u9645\u51FA\u73B0\u7684\u539F\u6587\uFF1BIssue \u91CC\u6CA1\u6709\u65E5\u5FD7\u3001\u5806\u6808\u3001\u590D\u73B0\u6B65\u9AA4\u7B49\u5B9E\u8D28\u8BC1\u636E\u65F6\uFF0Cevidence \u8F93\u51FA\u7A7A\u6570\u7EC4\uFF0C\u4E0D\u8981\u7528\u300C\u5F71\u54CD\u8303\u56F4\u300D\u8FD9\u7C7B\u6CDB\u5316\u63CF\u8FF0\u586B\u5145\u3002`;
 var ISSUE_SYSTEM_PROMPTS = {
-  // v13（当前）：功能请求类也读仓，给出具体改动位置（#56）。
-  [ISSUE_ANALYSIS_PROMPT_VERSION]: SYSTEM_PROMPT_V13,
+  // v15（当前）：先检索代码/历史，再读命中文件；根因候选仍要求区分验证。
+  [ISSUE_ANALYSIS_PROMPT_VERSION]: SYSTEM_PROMPT_V15,
+  // v14：根因候选 + 区分验证；强制降级不再覆盖条件性判断的展示。
+  v14: SYSTEM_PROMPT_V14,
+  // v13：功能请求类也读仓，给出具体改动位置（#56）。
+  v13: SYSTEM_PROMPT_V13,
   // v12：工具调用优先 —— 读仓为先决条件，禁止用"无代码访问"逃避（09-06）。
   v12: SYSTEM_PROMPT_V12,
   // v11：代码审查请求 —— 识别"检查某文件/代码 bug"意图，强制读仓亲自挑错。
