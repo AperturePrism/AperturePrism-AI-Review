@@ -6826,6 +6826,34 @@ function githubRetryDelay(error62, method, attempt, policy2 = {}) {
   const jitter = 1 + (policy2.random ?? Math.random)() * 0.2;
   return Math.round(Math.max(error62.retryAfterMs ?? 0, backoff * jitter));
 }
+var PULL_FILES_PAGE_SIZE = 100;
+var PULL_FILES_MAX_PAGES = 30;
+function assemblePullDiff(files) {
+  const chunks = [];
+  for (const file2 of files) {
+    const oldPath = file2.previous_filename ?? file2.filename;
+    const added = file2.status === "added";
+    const removed = file2.status === "removed";
+    const lines = [`diff --git a/${oldPath} b/${file2.filename}`];
+    if (added) lines.push("new file mode 100644");
+    if (removed) lines.push("deleted file mode 100644");
+    if (file2.previous_filename && !added && !removed) {
+      lines.push(`rename from ${oldPath}`, `rename to ${file2.filename}`);
+    }
+    if (file2.patch === void 0 || file2.patch === "") {
+      lines.push(`Binary files a/${oldPath} and b/${file2.filename} differ`);
+    } else {
+      lines.push(
+        added ? "--- /dev/null" : `--- a/${oldPath}`,
+        removed ? "+++ /dev/null" : `+++ b/${file2.filename}`,
+        file2.patch
+      );
+    }
+    chunks.push(lines.join("\n"));
+  }
+  return chunks.length > 0 ? `${chunks.join("\n")}
+` : "";
+}
 var REQUEST_TIMEOUT_MS = 15e3;
 var PAT_TTL_MS = 365 * 24 * 60 * 60 * 1e3;
 function createGitHubClient(options) {
@@ -7295,16 +7323,33 @@ function createGitHubClient(options) {
       );
       return items.map(mapPullRequest);
     },
-    getPullRequestDiff: async ({ installationId, owner, name, number: number4 }, signal) => authorized(
-      installationId,
-      {
-        method: "GET",
-        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${number4}`,
-        accept: "application/vnd.github.diff",
-        rawText: true
-      },
-      signal
-    ),
+    getPullRequestDiff: async ({ installationId, owner, name, number: number4 }, signal) => {
+      const base = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${number4}`;
+      try {
+        return await authorized(
+          installationId,
+          { method: "GET", path: base, accept: "application/vnd.github.diff", rawText: true },
+          signal
+        );
+      } catch (error62) {
+        if (!(error62 instanceof GitHubApiError) || error62.status !== 406)
+          throw error62;
+      }
+      const files = [];
+      for (let page = 1; page <= PULL_FILES_MAX_PAGES; page += 1) {
+        const batch2 = await authorized(
+          installationId,
+          {
+            method: "GET",
+            path: `${base}/files?per_page=${PULL_FILES_PAGE_SIZE}&page=${page}`
+          },
+          signal
+        );
+        files.push(...batch2);
+        if (batch2.length < PULL_FILES_PAGE_SIZE) break;
+      }
+      return assemblePullDiff(files);
+    },
     getFileContents: async ({ installationId, owner, name, path, ref }, signal) => {
       const safePath = String(path || "").replace(/^\/+/, "");
       if (!safePath) return null;
