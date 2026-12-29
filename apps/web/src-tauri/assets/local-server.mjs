@@ -35148,7 +35148,7 @@ function encodeSarifUri(path) {
 }
 
 // apps/local-server/src/version.ts
-var LOCAL_SERVER_VERSION = "1.3.2-beta.4";
+var LOCAL_SERVER_VERSION = "1.3.2-beta.5";
 
 // apps/local-server/src/exports-api.ts
 var SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json";
