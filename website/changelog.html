@@ -68,15 +68,23 @@
 
     <div class="container">
       <div class="chlog__meta mono">
-        <span>当前最新 <strong>app-v1.3.2-beta.5</strong></span>
+        <span>当前最新 <strong>app-v1.3.2-beta.6</strong></span>
         <i></i>
-        <span>共 157 个版本</span>
+        <span>共 158 个版本</span>
         <i></i>
         <span>起始 2026-08-19 21:29</span>
       </div>
 
       <div class="timeline" id="timeline">
         <details class="ver" open data-latest="">
+          <summary>
+            <span class="ver__tag">app-v1.3.2-beta.6</span>
+            <span class="ver__date mono">2026-12-31 04:57</span>
+            <span class="ver__count mono">16 项</span>
+          </summary>
+          <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>## App v1.3.2-beta.6</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>AperturePrism **APP 版（macOS / Windows / Android）** 测试版更新，基于 main `4adb02b`（2026-12-31），版本号 `1.3.2-beta.6`。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版更新</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **支持审查文件数超过 3000 的超级大 PR**（#239）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 当 GitHub `/pulls/{n}/files` 触到 3000 文件上限后，改用 base / head 仓库树递归对比补全剩余变更文件名；</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 这些未拿到 patch 的文件在解析、覆盖报告和审查计划中标记为「仅列出 / GitHub 未提供 diff」，不再被误判成二进制或空文件，也不再静默截断；</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 提示词中未内联文件名设置上限（200 / 500 个），避免超大 PR 仅文件名就撑爆上下文；</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 补全文件树失败时保留前 3000 个文件继续审查，不让可选调用打掉整次任务。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 包含 `1.3.2-beta.5` 的全部内容：Issue 根因候选/补证/高等级复核（#234）、PR 审查结论分级与每天定时扫描（#232）、证据强制校验（#233）、审核规则同步写入仓库（#231）、手动触发重新排队（#235）、GitHub 重试（#236）、超大 PR diff 406 分片拉取（#237）。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>安装说明</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; 已装 `1.3.2-beta.1` 及以上版本可在「本地设置 → 应用更新」直接检查升级；`1.3.1` 及更早版本仍需从本页手动下载 APK 覆盖安装一次。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>下载</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android**：`app-arm64-debug.apk`（推荐）/ `app-arm-debug.apk` / `app-x86_64-debug.apk` / `app-x86-debug.apk`，应用内更新清单 `latest.json`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **macOS（aarch64）**：`AperturePrism_1.3.2-beta.6_aarch64.dmg` / `AperturePrism_aarch64.app.tar.gz`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Windows（x64）**：`AperturePrism_1.3.2-6_x64-setup.exe` / `AperturePrism_1.3.2-6_x64_en-US.msi`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; Android 安装包为固定 debug 签名构建；较旧测试包若提示签名冲突，请先导出本地备份再卸载旧版安装。</span></li></ul>
+        </details>
+        <details class="ver" open>
           <summary>
             <span class="ver__tag">app-v1.3.2-beta.5</span>
             <span class="ver__date mono">2026-12-29 21:35</span>
@@ -164,7 +172,7 @@
           </summary>
           <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>## App v1.3.1-beta.3</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>AperturePrism **APP 版（macOS / Windows / Android）** beta 更新，基于 main `0ec140b`（2026-12-19），版本号 `1.3.1-beta.3`。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版更新</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **应用更新下载显示进度条**（#217）：下载安装包时显示进度条与「已下载 / 总大小（百分比）」，总大小未知时显示流动条；「本地设置 → 应用更新」与启动更新提示页都生效</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **修复 Android 安装更新包时打不开安装包**（#218 重做）：下载目录 `&lt;dataDir&gt;/updates` 不在 FileProvider 暴露范围内，安装前先复制到 `&lt;dataDir&gt;/files/updates` 并清理旧包；安装包缺失 / 目录异常等 Rust 报错改为中文提示</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **本地模式手动触发仓库选择改为下拉选择**（#216）：已登记 / 令牌可访问的仓库用下拉选择，并保留「手动输入…」选项可填任意 `owner/仓库名`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **正式版暂无安装包时给出提示**：未勾选「同时检查测试版」且没有正式版安装包时，提示可勾选「同时检查测试版」</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 包含 `1.3.1-beta.2` 的全部内容：移动端抽屉导航 + 原生安全区适配（`window_insets` 读写 WindowInsets）、在线更新重启期间不再弹出浏览器原始网络错误等</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>下载</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **macOS（aarch64）**：`AperturePrism_1.3.1-beta.3_aarch64.dmg` / `AperturePrism_aarch64.app.tar.gz`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Windows（x64）**：`AperturePrism_1.3.1-3_x64-setup.exe` / `AperturePrism_1.3.1-3_x64_en-US.msi`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android**：`app-arm64-debug.apk`（推荐）/ `app-arm-debug.apk` / `app-x86_64-debug.apk` / `app-x86-debug.apk`，启动自更新清单 `latest.json`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; Android 安装包为固定 debug 签名构建、面向内测；桌面端为正式构建。已装 `1.3.1-beta.2` 及固定签名之后的版本可直接覆盖安装；更早的旧测试包若提示签名冲突，请先导出本地备份再卸载旧版安装。</span></li></ul>
         </details>
-        <details class="ver" open>
+        <details class="ver">
           <summary>
             <span class="ver__tag">app-v1.3.1-beta.2</span>
             <span class="ver__date mono">2026-12-19 21:34</span>
