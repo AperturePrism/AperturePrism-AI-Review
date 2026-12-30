@@ -130,12 +130,16 @@ export function buildReviewPlan(
           ? "generated"
           : file.hunks === null
             ? "binary"
-            : !file.hunks.length
-              ? "empty"
-              : "included";
+            : file.patchUnavailable
+              ? "excluded"
+              : !file.hunks.length
+                ? "empty"
+                : "included";
     const reason =
       disposition === "excluded"
-        ? "审查策略排除了此路径"
+        ? file.patchUnavailable
+          ? "GitHub 未提供该文件的 diff（单 PR 超过 3000 文件上限）"
+          : "审查策略排除了此路径"
         : disposition === "generated"
           ? "生成文件保留清单，但不重复审查生成结果"
           : disposition === "binary"

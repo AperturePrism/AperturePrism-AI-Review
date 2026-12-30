@@ -50,6 +50,16 @@ describe("parseUnifiedDiff", () => {
     expect(lock?.deletions).toBe(0);
   });
 
+  it("keeps GitHub-capped files as named entries instead of binary", () => {
+    const diff = parseUnifiedDiff(
+      `diff --git a/src/huge.ts b/src/huge.ts\nnew file mode 100644\n# apertureprism: patch-not-available\n`,
+    );
+    const file = findFile(diff, "src/huge.ts");
+    expect(file?.patchUnavailable).toBe(true);
+    expect(file?.hunks).toEqual([]);
+    expect(file?.hunks).not.toBeNull();
+  });
+
   it("maps after-line numbers across hunks", () => {
     const diff = parseUnifiedDiff(sample);
     const readme = findFile(diff, "README.md");

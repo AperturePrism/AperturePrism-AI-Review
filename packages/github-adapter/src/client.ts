@@ -796,12 +796,18 @@ export function githubRetryDelay(
 /** 超大 PR 分片拉取：GitHub 的文件列表接口每页最多 100 个、总共最多 3000 个文件。 */
 const PULL_FILES_PAGE_SIZE = 100;
 const PULL_FILES_MAX_PAGES = 30;
+/** 分页接口能给出的文件上限；超过后只能改用仓库树对比补全文件名。 */
+const PULL_FILES_API_LIMIT = PULL_FILES_PAGE_SIZE * PULL_FILES_MAX_PAGES;
+/** 没有 patch 但并非二进制的占位标记；解析端据此把文件记为「仅列出」而不是二进制。 */
+const PATCH_UNAVAILABLE_MARKER = "# apertureprism: patch-not-available";
 
 type PullFileEntry = {
   filename: string;
   previous_filename?: string;
   status?: string;
   patch?: string;
+  /** 只补到文件名：GitHub 对超过 3000 个文件的 PR 不再返回 patch。 */
+  patchUnavailable?: boolean;
 };
 
 /** 把按文件分页取回的 patch 拼成标准 unified diff；没有 patch 的文件（二进制或过大）只留文件头。 */
@@ -818,7 +824,11 @@ export function assemblePullDiff(files: readonly PullFileEntry[]): string {
       lines.push(`rename from ${oldPath}`, `rename to ${file.filename}`);
     }
     if (file.patch === undefined || file.patch === "") {
-      lines.push(`Binary files a/${oldPath} and b/${file.filename} differ`);
+      lines.push(
+        file.patchUnavailable
+          ? PATCH_UNAVAILABLE_MARKER
+          : `Binary files a/${oldPath} and b/${file.filename} differ`,
+      );
     } else {
       lines.push(
         added ? "--- /dev/null" : `--- a/${oldPath}`,
@@ -1032,6 +1042,84 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
       "authorized request failed after retry",
       401,
     );
+  };
+
+  /** 递归读取一个提交的完整文件树；GitHub 截断返回时给 null，不能假装枚举完整。 */
+  const listTreeBlobs = async (
+    installationId: string,
+    owner: string,
+    name: string,
+    sha: string,
+    signal?: AbortSignal,
+  ): Promise<Map<string, string> | null> => {
+    const data = await authorized<Record<string, unknown>>(
+      installationId,
+      {
+        method: "GET",
+        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/trees/${encodeURIComponent(sha)}?recursive=1`,
+      },
+      signal,
+    );
+    if (data.truncated === true) return null;
+    const entries = Array.isArray(data.tree) ? data.tree : [];
+    const blobs = new Map<string, string>();
+    for (const raw of entries) {
+      const entry = objectOr(raw);
+      const path = stringValue(entry.path);
+      if (entry.type !== "blob" || !path) continue;
+      blobs.set(path, stringValue(entry.sha));
+    }
+    return blobs;
+  };
+
+  /**
+   * PR 文件列表分页到 3000 个之后 GitHub 不再提供更多文件与 patch。
+   * 这里用 base/head 两棵完整树对比补出剩余变更文件名：审查报告能看到并如实标注
+   * 这些「未读到内容」的文件，而不是把它们静默丢弃。
+   */
+  const listPullFilesBeyondApiLimit = async (
+    installationId: string,
+    owner: string,
+    name: string,
+    number: number,
+    knownPaths: ReadonlySet<string>,
+    signal?: AbortSignal,
+  ): Promise<PullFileEntry[]> => {
+    const pull = await authorized<Record<string, unknown>>(
+      installationId,
+      {
+        method: "GET",
+        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${number}`,
+      },
+      signal,
+    );
+    const baseSha = stringValue(objectOr(pull.base).sha);
+    const headSha = stringValue(objectOr(pull.head).sha);
+    if (!baseSha || !headSha) return [];
+    const [baseTree, headTree] = await Promise.all([
+      listTreeBlobs(installationId, owner, name, baseSha, signal),
+      listTreeBlobs(installationId, owner, name, headSha, signal),
+    ]);
+    if (!baseTree || !headTree) return [];
+    const entries: PullFileEntry[] = [];
+    const paths = [...new Set([...baseTree.keys(), ...headTree.keys()])].sort();
+    for (const path of paths) {
+      if (knownPaths.has(path)) continue;
+      const before = baseTree.get(path);
+      const after = headTree.get(path);
+      if (before === after) continue;
+      entries.push({
+        filename: path,
+        status:
+          before === undefined
+            ? "added"
+            : after === undefined
+              ? "removed"
+              : "modified",
+        patchUnavailable: true,
+      });
+    }
+    return entries;
   };
 
   return {
@@ -1503,6 +1591,28 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
         );
         files.push(...batch);
         if (batch.length < PULL_FILES_PAGE_SIZE) break;
+      }
+      if (files.length < PULL_FILES_API_LIMIT) return assemblePullDiff(files);
+      // 触到 GitHub 的 3000 文件上限：补出剩余文件名，报告里按「仅列出」呈现。
+      const known = new Set<string>();
+      for (const file of files) {
+        known.add(file.filename);
+        if (file.previous_filename) known.add(file.previous_filename);
+      }
+      try {
+        files.push(
+          ...(await listPullFilesBeyondApiLimit(
+            installationId,
+            owner,
+            name,
+            number,
+            known,
+            signal,
+          )),
+        );
+      } catch (error) {
+        // 补全失败时保留已取到的文件，不能让一次可选调用把整次审查打掉。
+        if (signal?.aborted) throw error;
       }
       return assemblePullDiff(files);
     },

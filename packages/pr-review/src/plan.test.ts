@@ -139,6 +139,23 @@ describe("actual input coverage", () => {
     ).toBeLessThan(90);
   });
 
+  it("treats GitHub-capped files as listed-only instead of binary", () => {
+    const diff = parseUnifiedDiff(
+      `diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1,2 @@\n+x\n+y\n` +
+        `diff --git a/src/huge.ts b/src/huge.ts\n# apertureprism: patch-not-available\n`,
+    );
+    const context = renderDiffForModel(diff);
+    const coverage = measureReviewCoverage(context);
+    const capped = coverage.files.find((file) => file.path === "src/huge.ts");
+    expect(capped?.state).toBe("listed_only");
+    expect(coverage.binaryFiles).toBe(0);
+    expect(coverage.unreadFiles).toBe(1);
+    expect(coverage.limitations).toContain(
+      "files_patch_unavailable_from_github",
+    );
+    expect(renderHunksText(context)).toContain("src/huge.ts");
+  });
+
   it("a zero line budget does not accidentally expose the whole file", () => {
     const context = renderDiffForModel(diffFiles(["src/a.ts"]), {
       maxTokens: 12_000,
