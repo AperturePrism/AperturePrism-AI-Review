@@ -58,6 +58,9 @@ export const DEFAULT_PR_REVIEW_BUDGET: PrReviewBudget = {
   maxLinesPerFile: 400,
 };
 
+/** 提示词里最多逐一列出的未内联文件名数量；其余只给总数，避免上下文被文件名占满。 */
+const MAX_LISTED_FILES_IN_PROMPT = 200;
+
 export type RenderedPrContext = {
   diff: ParsedDiff;
   /** 记录实际渲染预算，报告使用同一份范围计算覆盖。 */
@@ -140,6 +143,8 @@ export function renderDiffForModel(
   for (const file of diff.files) {
     if (!file.hunks || file.hunks.length === 0) listedFiles.push(file.newPath);
   }
+  if (diff.files.some((file) => file.patchUnavailable))
+    degraded.push("files_patch_unavailable_from_github");
   if (listedFiles.length) degraded.push("some_files_listed_only");
   return {
     diff,
@@ -171,9 +176,14 @@ export function renderHunksText(
     chunks.push(`### ${file.newPath}\n${body}`);
   }
   if (context.listedFiles.length > 0) {
-    chunks.push(
-      `其他变更文件（仅列出）:\n${context.listedFiles.map((p) => `- ${p}`).join("\n")}`,
-    );
+    // 超大 PR 可能列出上万个路径：只列前若干个，避免仅文件名就撑爆上下文。
+    const shown = context.listedFiles.slice(0, MAX_LISTED_FILES_IN_PROMPT);
+    const rows = shown.map((p) => `- ${p}`);
+    if (shown.length < context.listedFiles.length)
+      rows.push(
+        `- …其余 ${context.listedFiles.length - shown.length} 个文件未逐一列出`,
+      );
+    chunks.push(`其他变更文件（仅列出）:\n${rows.join("\n")}`);
   }
   if (context.degraded.length > 0) {
     chunks.push(`注意：diff 已降级：${context.degraded.join("、")}。`);

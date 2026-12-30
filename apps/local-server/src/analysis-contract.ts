@@ -248,9 +248,16 @@ export function buildPrUserPrompt(input: {
     input.diff.length > 120_000
       ? `${input.diff.slice(0, 60_000)}\n\n…[diff 过长，中间已省略]…\n\n${input.diff.slice(-60_000)}`
       : input.diff;
-  const files = input.files
-    .map((file) => `- ${file.path} (+${file.additions} / -${file.deletions})`)
-    .join("\n");
+  // 超大 PR 的文件名本身就能占满上下文：只逐一列出前若干个，其余给总数。
+  const shownFiles = input.files.slice(0, 500);
+  const files = [
+    ...shownFiles.map(
+      (file) => `- ${file.path} (+${file.additions} / -${file.deletions})`,
+    ),
+    ...(shownFiles.length < input.files.length
+      ? [`- …其余 ${input.files.length - shownFiles.length} 个文件未逐一列出`]
+      : []),
+  ].join("\n");
   return [
     `仓库: ${input.repositoryFullName}`,
     `Pull Request #${input.number}`,

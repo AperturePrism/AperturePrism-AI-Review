@@ -68,13 +68,15 @@ export function measureReviewCoverage(
     const state: FileCoverage["state"] =
       file.hunks === null
         ? "binary"
-        : totalTextLines === 0
-          ? "empty"
-          : !visible
-            ? "listed_only"
-            : visibleLines.length >= totalTextLines
-              ? "complete"
-              : "partial";
+        : file.patchUnavailable
+          ? "listed_only"
+          : totalTextLines === 0
+            ? "empty"
+            : !visible
+              ? "listed_only"
+              : visibleLines.length >= totalTextLines
+                ? "complete"
+                : "partial";
     return {
       path: file.newPath,
       totalChangedLines,
@@ -114,6 +116,8 @@ export function measureReviewCoverage(
   if (binaryFiles) limitations.push("binary_files_require_separate_review");
   if (unreadFiles) limitations.push("listed_only_files_not_reviewed");
   if (partialFiles) limitations.push("truncated_files_not_fully_reviewed");
+  if (context.diff.files.some((file) => file.patchUnavailable))
+    limitations.push("files_patch_unavailable_from_github");
   return {
     scope: "model_input",
     totalFiles: files.length,

@@ -34,6 +34,14 @@ describe("renderDiffForModel", () => {
     const ctx = renderDiffForModel(diff, { maxInlineFiles: 25, maxLinesPerFile: 400, maxTokens: 12000 });
     expect(ctx.degraded).toContain("large_file_head_tail_only");
   });
+
+  it("caps how many unlisted file names reach the prompt", () => {
+    const diff = makeDiff(250, 1);
+    const ctx = renderDiffForModel(diff, { maxInlineFiles: 0, maxLinesPerFile: 400, maxTokens: 12000 });
+    expect(ctx.listedFiles).toHaveLength(250);
+    const text = renderHunksText(ctx);
+    expect(text).toContain("…其余 50 个文件未逐一列出");
+  });
 });
 
 it("enforces the diff token ceiling even for very long source lines", () => {

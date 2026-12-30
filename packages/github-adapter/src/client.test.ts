@@ -955,6 +955,7 @@ describe("GitHub API client large pull request diff", () => {
     );
     const diff = await client.getPullRequestDiff(diffInput);
     expect(calls.filter((c) => c.url.includes("/files"))).toHaveLength(2);
+    expect(calls.some((c) => c.url.includes("/git/trees/"))).toBe(false);
     expect(diff.match(/^diff --git /gmu)).toHaveLength(104);
     expect(diff).toContain("diff --git a/src/f0.ts b/src/f0.ts\n--- a/src/f0.ts\n+++ b/src/f0.ts\n@@ -1 +1 @@");
     expect(diff).toContain("new file mode 100644\n--- /dev/null\n+++ b/new.ts");
@@ -967,5 +968,82 @@ describe("GitHub API client large pull request diff", () => {
     await expect(client.getPullRequestDiff(diffInput)).rejects.toMatchObject({
       category: "not_found",
     });
+  });
+
+  it("lists the files GitHub drops beyond its 3000-file window", async () => {
+    const { client, calls } = clientWith(
+      withToken((call) => {
+        if (call.url.includes("/pulls/9/files?per_page=100&page="))
+          return jsonResponse(Array.from({ length: 100 }, (_, i) => entry(i)));
+        if (call.url.endsWith("/pulls/9")) {
+          const accept = String(
+            (call.init.headers as Record<string, string>).accept ?? "",
+          );
+          if (accept.includes("diff")) return new Response("too large", { status: 406 });
+          return jsonResponse({
+            number: 9,
+            changed_files: 3003,
+            base: { sha: "base-sha" },
+            head: { sha: "head-sha" },
+          });
+        }
+        if (call.url.includes("/git/trees/base-sha?recursive=1"))
+          return jsonResponse({
+            truncated: false,
+            tree: [
+              { path: "src/f0.ts", type: "blob", sha: "same" },
+              { path: "src/removed.ts", type: "blob", sha: "r1" },
+              { path: "src/extra.ts", type: "blob", sha: "e1" },
+            ],
+          });
+        if (call.url.includes("/git/trees/head-sha?recursive=1"))
+          return jsonResponse({
+            truncated: false,
+            tree: [
+              { path: "src/f0.ts", type: "blob", sha: "same" },
+              { path: "src/extra.ts", type: "blob", sha: "e2" },
+              { path: "src/added.ts", type: "blob", sha: "a1" },
+            ],
+          });
+        return new Response("too large", { status: 406 });
+      }),
+    );
+    const diff = await client.getPullRequestDiff(diffInput);
+    expect(diff.match(/^diff --git /gmu)).toHaveLength(3003);
+    expect(diff).toContain(
+      "diff --git a/src/extra.ts b/src/extra.ts\n# apertureprism: patch-not-available",
+    );
+    expect(diff).toContain(
+      "diff --git a/src/removed.ts b/src/removed.ts\ndeleted file mode 100644\n# apertureprism: patch-not-available",
+    );
+    expect(diff).toContain(
+      "diff --git a/src/added.ts b/src/added.ts\nnew file mode 100644\n# apertureprism: patch-not-available",
+    );
+    expect(calls.some((call) => call.url.includes("/git/trees/"))).toBe(true);
+  });
+
+  it("keeps the paged diff when the tree completion fails", async () => {
+    const { client } = clientWith(
+      withToken((call) => {
+        if (call.url.includes("/pulls/9/files?per_page=100&page="))
+          return jsonResponse(Array.from({ length: 100 }, (_, i) => entry(i)));
+        if (call.url.includes("/git/trees/"))
+          return new Response("boom", { status: 500 });
+        if (call.url.endsWith("/pulls/9")) {
+          const accept = String(
+            (call.init.headers as Record<string, string>).accept ?? "",
+          );
+          if (accept.includes("diff")) return new Response("too large", { status: 406 });
+          return jsonResponse({
+            number: 9,
+            base: { sha: "base-sha" },
+            head: { sha: "head-sha" },
+          });
+        }
+        return new Response("too large", { status: 406 });
+      }),
+    );
+    const diff = await client.getPullRequestDiff(diffInput);
+    expect(diff.match(/^diff --git /gmu)).toHaveLength(3000);
   });
 });

@@ -28,6 +28,11 @@ export type DiffFile = {
   hunks: readonly DiffHunk[] | null;
   additions: number;
   deletions: number;
+  /**
+   * GitHub 对超过 3000 个文件的 PR 只给文件名、不给 patch。适配器用固定标记行
+   * 表示这种「内容未取到」的文件，覆盖报告会把它算作仅列出，而不是二进制。
+   */
+  patchUnavailable?: boolean;
 };
 
 export type ParsedDiff = {
@@ -35,6 +40,9 @@ export type ParsedDiff = {
   additions: number;
   deletions: number;
 };
+
+/** GitHub 未提供 patch 时适配器写入的标记行；与「二进制」严格区分。 */
+const PATCH_UNAVAILABLE_PREFIX = "# apertureprism: patch-not-available";
 
 export function parseUnifiedDiff(diffText: string): ParsedDiff {
   const files: DiffFile[] = [];
@@ -73,6 +81,10 @@ export function parseUnifiedDiff(diffText: string): ParsedDiff {
     }
     if (!current) continue;
 
+    if (!inHunk && line.startsWith(PATCH_UNAVAILABLE_PREFIX)) {
+      current.patchUnavailable = true;
+      continue;
+    }
     if (!inHunk && line.startsWith("--- ")) {
       current.oldPath = decodePath(line.slice(4));
       continue;
