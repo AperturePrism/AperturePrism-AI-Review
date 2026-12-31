@@ -21,6 +21,7 @@ import {
   MAX_RULE_FILES,
   REPO_RULES_DIR,
   createPatGithubClient,
+  fetchRepoRules,
   type GitHubClient,
 } from "../../../packages/github-adapter/src/index.js";
 import {
@@ -36,6 +37,7 @@ import {
   getSetting,
   listRepositories,
   listSettingValues,
+  splitRepositoryFullName,
   type LocalRepository,
 } from "./local-store.js";
 
@@ -524,19 +526,32 @@ export async function handleReviewRules(
   return { status: "ok", repoSync };
 }
 
-/** 仓库开关只控制仓库文件。全局规则独立生效，每次新任务都重新读取。 */
+export type LoadReviewRulesOptions = {
+  env?: NodeJS.ProcessEnv | undefined;
+  fetchImpl?: typeof fetch | undefined;
+  signal?: AbortSignal | undefined;
+};
+
+/**
+ * 仓库开关只控制仓库规则（本机保存的文件，以及仓库 `.apertureprism/rules/` 目录里的文件）。
+ * 全局规则独立生效，每次新任务都重新读取。读取仓库目录失败不影响分析。
+ */
 export async function loadLocalReviewRules(
   db: SqliteDatabase,
   fullName: string,
+  options: LoadReviewRulesOptions = {},
 ) {
   const settings = await listSettingValues(db, [GLOBAL, ENABLED]);
   const global = settings.get(GLOBAL)?.slice(0, MAX_GLOBAL_REVIEW_RULES_CHARS);
   const parts = global?.trim() ? [`## 全局审核规则\n${global}`] : [];
   const repo = await findRepositoryByFullName(db, fullName);
-  if (repo) {
-    const store = createSqliteSettingsStore(db);
-    const override = await store.getRepositorySetting(repo.id, ENABLED);
-    if (enabled(override ?? settings.get(ENABLED))) {
+  const store = createSqliteSettingsStore(db);
+  const override = repo
+    ? await store.getRepositorySetting(repo.id, ENABLED)
+    : null;
+  if (enabled(override ?? settings.get(ENABLED))) {
+    const localNames = new Set<string>();
+    if (repo) {
       const { key, value, repositoryId } = repositorySettings;
       const files = await db
         .select({ key, value })
@@ -547,12 +562,44 @@ export async function loadLocalReviewRules(
         .orderBy(key)
         .limit(MAX_RULE_FILES);
       for (const file of files) {
+        const name = file.key.slice(FILE_PREFIX.length);
+        localNames.add(name.toLowerCase());
         if (file.value.trim())
           parts.push(
-            `### ${file.key.slice(FILE_PREFIX.length)}\n${file.value.slice(0, MAX_RULE_FILE_CHARS)}`,
+            `### ${name}\n${file.value.slice(0, MAX_RULE_FILE_CHARS)}`,
           );
       }
     }
+    const remote = await loadRepositoryDirRules(db, fullName, localNames, options);
+    if (remote) parts.push(remote);
   }
   return parts.join("\n\n");
+}
+
+/** 读取 GitHub 仓库里的规则目录，与服务器模式一致；本机已有同名文件时以本机为准。 */
+async function loadRepositoryDirRules(
+  db: SqliteDatabase,
+  fullName: string,
+  skipNames: ReadonlySet<string>,
+  options: LoadReviewRulesOptions,
+): Promise<string | undefined> {
+  const identity = splitRepositoryFullName(fullName);
+  if (!identity) return undefined;
+  try {
+    const pat = await readGithubPat(db, options.env);
+    if (!pat) return undefined;
+    const github = createPatGithubClient(pat, {
+      ...(options.fetchImpl === undefined
+        ? {}
+        : { fetchImpl: options.fetchImpl }),
+    });
+    return await fetchRepoRules(
+      github,
+      { installationId: "", owner: identity.owner, name: identity.name },
+      options.signal,
+      skipNames,
+    );
+  } catch {
+    return undefined; // 规则是增强项，读取失败不能打断分析。
+  }
 }

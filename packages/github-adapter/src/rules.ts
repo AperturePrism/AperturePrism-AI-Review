@@ -95,6 +95,8 @@ export async function fetchRepoRules(
   github: GitHubClient,
   options: RepoRulesOptions,
   signal?: AbortSignal,
+  /** 已经由其他来源提供的规则文件名（不区分大小写），不再重复读取。 */
+  skipNames?: ReadonlySet<string>,
 ): Promise<string | undefined> {
   try {
     // 默认分支：规则文件以默认分支（通常是 main/master）为准，与 PR 的 head
@@ -121,7 +123,10 @@ export async function fetchRepoRules(
 
     const files = entries
       .filter(
-        (entry) => entry.type === "file" && entry.name.toLowerCase().endsWith(".md"),
+        (entry) =>
+          entry.type === "file" &&
+          entry.name.toLowerCase().endsWith(".md") &&
+          !skipNames?.has(entry.name.toLowerCase()),
       )
       .slice(0, MAX_RULE_FILES)
       .sort((a, b) => a.name.localeCompare(b.name));

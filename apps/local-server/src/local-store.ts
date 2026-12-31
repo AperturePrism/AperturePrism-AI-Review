@@ -5,7 +5,7 @@
  * 外部发布书签、扫描配置和 issue 索引读写，避免 handler 里散落 Drizzle 查询。
  */
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { SqliteDatabase } from "@apertureprism/database/sqlite/client";
 import {
   analysisTasks,
@@ -50,8 +50,9 @@ export async function findRepositoryByFullName(
     .from(repositories)
     .where(
       and(
-        eq(repositories.owner, identity.owner),
-        eq(repositories.name, identity.name),
+        // GitHub 的仓库地址不区分大小写，按小写比较才能找到最初登记的那一行。
+        sql`lower(${repositories.owner}) = ${identity.owner.toLowerCase()}`,
+        sql`lower(${repositories.name}) = ${identity.name.toLowerCase()}`,
       ),
     )
     .limit(1);

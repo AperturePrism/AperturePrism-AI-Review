@@ -520,7 +520,11 @@ async function runIssueAnalysis(
   const repoMemory = await readRepoMemory(options, payload.repositoryFullName);
   const system = buildIssueSystemPrompt();
   const user = buildIssueUserPrompt({
-    reviewRules: await loadLocalReviewRules(options.db, payload.repositoryFullName),
+    reviewRules: await loadLocalReviewRules(options.db, payload.repositoryFullName, {
+      env: options.env,
+      fetchImpl: options.fetchImpl,
+      signal,
+    }),
     repoMemory,
     repositoryFullName: payload.repositoryFullName,
     number: issue.number,
@@ -673,7 +677,11 @@ async function runPrReview(
   const repoMemory = await readRepoMemory(options, payload.repositoryFullName);
   const system = buildPrSystemPrompt();
   const promptInput = {
-    reviewRules: await loadLocalReviewRules(options.db, payload.repositoryFullName),
+    reviewRules: await loadLocalReviewRules(options.db, payload.repositoryFullName, {
+      env: options.env,
+      fetchImpl: options.fetchImpl,
+      signal,
+    }),
     repositoryFullName: payload.repositoryFullName,
     number: pullRequest.number,
     title: pullRequest.title,
