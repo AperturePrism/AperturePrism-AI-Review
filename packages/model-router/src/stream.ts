@@ -13,6 +13,10 @@ import {
   type ModelInvocationResponse,
   type ModelToolCall,
 } from "../../domain/src/index.js";
+import {
+  describeTransportError,
+  transportErrorCategory,
+} from "./transport-error.js";
 
 export type ServerSentEvent = {
   event: string;
@@ -279,10 +283,11 @@ export async function readOpenAIStream(
       let chunk: ReadableStreamReadResult<Uint8Array>;
       try {
         chunk = await reader.read();
-      } catch {
+      } catch (error) {
+        // 流在中途被掐断时必须带上 errno，否则任务详情只剩「连接失败」。
         throw new ModelInvocationError(
-          "connection_failed",
-          "provider stream connection ended unexpectedly",
+          transportErrorCategory(error),
+          `provider stream connection ended unexpectedly: ${describeTransportError(error)}`,
         );
       }
       if (options.signal?.aborted)

@@ -17,6 +17,7 @@ import {
   systemSettings,
 } from "@apertureprism/database/sqlite/schema";
 import { createCredentialCipher } from "../../../packages/config/src/credentials.js";
+import { describeTransportError } from "../../../packages/model-router/src/transport-error.js";
 import { LocalApiError } from "./api-error.js";
 import { recordAudit } from "./audit-api.js";
 import { findProviderCredential, getSetting } from "./local-store.js";
@@ -510,14 +511,20 @@ export async function readProviderModels(
     return [...new Set(models)].sort();
   } catch (error) {
     if (error instanceof LocalApiError) throw error;
+    // 到底是 DNS、TLS、代理还是超时，只有底层 errno 说得清；
+    // 这里把它带进提示（仍然不含密钥），否则用户只能看到「无法连接」。
+    const described = describeTransportError(error, 160);
+    const detail =
+      apiKey.length > 0
+        ? described.split(apiKey).join("[REDACTED]")
+        : described;
+    const aborted = controller.signal.aborted;
     throw new LocalApiError(
       502,
-      controller.signal.aborted
-        ? "models_fetch_timeout"
-        : "models_fetch_failed",
-      controller.signal.aborted
-        ? "请求供应商模型列表超时"
-        : "无法连接供应商模型列表，请检查地址及网络",
+      aborted ? "models_fetch_timeout" : "models_fetch_failed",
+      aborted
+        ? `请求供应商模型列表超时：${detail}`
+        : `无法连接供应商模型列表（${detail}），请检查地址及网络`,
     );
   } finally {
     clearTimeout(timer);

@@ -127,6 +127,28 @@ describe("probeProviderModels", () => {
     });
   });
 
+  it("连接失败时带上底层 errno，便于区分 DNS、TLS 与代理问题", async () => {
+    // 先拿一个确定无人监听的端口，再发请求，制造真实的 ECONNREFUSED。
+    const server = createServer(() => undefined);
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const port = (server.address() as AddressInfo).port;
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+
+    await expect(
+      probeProviderModels(
+        fakeDb([]),
+        {},
+        { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "sk" },
+      ),
+    ).rejects.toMatchObject({
+      status: 502,
+      reason: "models_fetch_failed",
+      detail: expect.stringContaining("ECONNREFUSED") as unknown as string,
+    });
+  });
+
   it("缺少 Base URL 与密钥时提示必填", async () => {
     await expect(probeProviderModels(fakeDb([]), {}, {})).rejects.toMatchObject(
       {

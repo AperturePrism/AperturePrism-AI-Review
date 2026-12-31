@@ -8678,6 +8678,87 @@ var ModelInvocationError = class extends Error {
 var UNTRUSTED_OPEN = "<<<UNTRUSTED_INPUT";
 var UNTRUSTED_CLOSE = "UNTRUSTED_INPUT>>>";
 
+// packages/model-router/src/transport-error.ts
+var MAX_CAUSE_DEPTH = 4;
+var TIMEOUT_CODES = /* @__PURE__ */ new Set([
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "ERR_SOCKET_CONNECTION_TIMEOUT",
+  "ETIMEDOUT",
+  "ESOCKETTIMEDOUT"
+]);
+var RETRYABLE_CODES = /* @__PURE__ */ new Set([
+  "ECONNRESET",
+  "EPIPE",
+  "ECONNREFUSED",
+  "ECONNABORTED",
+  "ETIMEDOUT",
+  "ESOCKETTIMEDOUT",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EPROTO",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "ERR_SOCKET_CONNECTION_TIMEOUT"
+]);
+function asErrorLike(value) {
+  return value !== null && typeof value === "object" ? value : null;
+}
+function transportErrorCode(error62) {
+  let current = error62;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
+    const record2 = asErrorLike(current);
+    if (record2 === null) return void 0;
+    if (typeof record2.code === "string" && record2.code.length > 0)
+      return record2.code;
+    if (Array.isArray(record2.errors) && record2.errors.length > 0) {
+      for (const nested of record2.errors) {
+        const code = transportErrorCode(nested);
+        if (code !== void 0) return code;
+      }
+    }
+    current = record2.cause;
+  }
+  return void 0;
+}
+function describeTransportError(error62, maxLength = 200) {
+  const parts = [];
+  const seen = /* @__PURE__ */ new Set();
+  let current = error62;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
+    const record2 = asErrorLike(current);
+    if (record2 === null || seen.has(current)) break;
+    seen.add(current);
+    if (typeof record2.message === "string") {
+      const message = record2.message.trim();
+      if (message.length > 0 && !parts.includes(message)) parts.push(message);
+    }
+    if (typeof record2.code === "string" && !parts.includes(record2.code))
+      parts.push(record2.code);
+    const nested = Array.isArray(record2.errors) && record2.errors.length > 0 ? record2.errors[0] : record2.cause;
+    current = nested;
+  }
+  return redactDiagnosticText(
+    parts.length > 0 ? parts.join(" / ") : "transport failure",
+    maxLength
+  );
+}
+function transportErrorCategory(error62) {
+  const code = transportErrorCode(error62);
+  if (code !== void 0 && TIMEOUT_CODES.has(code)) return "timeout";
+  if (error62 instanceof Error && error62.name === "TimeoutError")
+    return "timeout";
+  return "connection_failed";
+}
+function isRetryableTransportError(error62) {
+  const code = transportErrorCode(error62);
+  return code === void 0 || RETRYABLE_CODES.has(code);
+}
+
 // packages/model-router/src/stream.ts
 var ServerSentEventReader = class {
   buffer = "";
@@ -8871,10 +8952,10 @@ async function readOpenAIStream(response, options = {}) {
       let chunk;
       try {
         chunk = await reader.read();
-      } catch {
+      } catch (error62) {
         throw new ModelInvocationError(
-          "connection_failed",
-          "provider stream connection ended unexpectedly"
+          transportErrorCategory(error62),
+          `provider stream connection ended unexpectedly: ${describeTransportError(error62)}`
         );
       }
       if (options.signal?.aborted)
@@ -9030,6 +9111,7 @@ var DEFAULT_WIRE_COMPAT = {
   temperature: true,
   streamOptions: true
 };
+var TRANSPORT_RETRY_DELAY_MS = 300;
 function relaxBadRequest(body, current) {
   const text5 = (providerErrorSummary(body) ?? body).toLowerCase();
   const mentionsUnsupported = (name) => {
@@ -9086,10 +9168,10 @@ async function readBoundedBody(response, maxBytes, signal) {
       let chunk;
       try {
         chunk = await reader.read();
-      } catch {
+      } catch (error62) {
         throw new ModelInvocationError(
-          "connection_failed",
-          "provider response connection ended unexpectedly"
+          transportErrorCategory(error62),
+          `provider response connection ended unexpectedly: ${describeTransportError(error62)}`
         );
       }
       if (signal.aborted)
@@ -9139,6 +9221,7 @@ function createOpenAICompatibleAdapter(options) {
       let compat = DEFAULT_WIRE_COMPAT;
       let response;
       let errorBody = "";
+      let transportRetries = 0;
       for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
           response = await fetchImpl(endpoint, {
@@ -9175,9 +9258,21 @@ function createOpenAICompatibleAdapter(options) {
               "canceled",
               "invocation was canceled"
             );
+          if (transportRetries === 0 && isRetryableTransportError(error62)) {
+            transportRetries += 1;
+            await new Promise(
+              (resolve4) => setTimeout(resolve4, TRANSPORT_RETRY_DELAY_MS)
+            );
+            if (signal.aborted)
+              throw new ModelInvocationError(
+                "canceled",
+                "invocation was canceled"
+              );
+            continue;
+          }
           throw new ModelInvocationError(
-            "connection_failed",
-            error62 instanceof Error ? redactDiagnosticText(error62.message) : "transport failure"
+            transportErrorCategory(error62),
+            `model ${candidate.model}: ${describeTransportError(error62)}`
           );
         }
         if (response.ok) break;
@@ -12536,10 +12631,13 @@ async function readProviderModels(baseUrl, apiKey, options = {}) {
     return [...new Set(models)].sort();
   } catch (error62) {
     if (error62 instanceof LocalApiError) throw error62;
+    const described = describeTransportError(error62, 160);
+    const detail = apiKey.length > 0 ? described.split(apiKey).join("[REDACTED]") : described;
+    const aborted2 = controller.signal.aborted;
     throw new LocalApiError(
       502,
-      controller.signal.aborted ? "models_fetch_timeout" : "models_fetch_failed",
-      controller.signal.aborted ? "\u8BF7\u6C42\u4F9B\u5E94\u5546\u6A21\u578B\u5217\u8868\u8D85\u65F6" : "\u65E0\u6CD5\u8FDE\u63A5\u4F9B\u5E94\u5546\u6A21\u578B\u5217\u8868\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u53CA\u7F51\u7EDC"
+      aborted2 ? "models_fetch_timeout" : "models_fetch_failed",
+      aborted2 ? `\u8BF7\u6C42\u4F9B\u5E94\u5546\u6A21\u578B\u5217\u8868\u8D85\u65F6\uFF1A${detail}` : `\u65E0\u6CD5\u8FDE\u63A5\u4F9B\u5E94\u5546\u6A21\u578B\u5217\u8868\uFF08${detail}\uFF09\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u53CA\u7F51\u7EDC`
     );
   } finally {
     clearTimeout(timer);
