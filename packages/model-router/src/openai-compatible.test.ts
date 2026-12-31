@@ -51,6 +51,13 @@ function completion(content: string) {
   };
 }
 
+/** 模拟 undici 的传输层失败：errno 在 cause，最外层只有 "fetch failed"。 */
+function transportFailure(code: string, detail: string): Error {
+  return Object.assign(new Error("fetch failed"), {
+    cause: Object.assign(new Error(detail), { code }),
+  });
+}
+
 async function categoryOf(promise: Promise<unknown>): Promise<string> {
   try {
     await promise;
@@ -284,6 +291,56 @@ describe("OpenAI-compatible adapter error mapping", () => {
         canceled.adapter.invoke(candidate, request, controller.signal),
       ),
     ).toBe("canceled");
+  });
+
+  it("keeps the underlying errno from error.cause", async () => {
+    // 回归：undici 把真实原因放在 error.cause，此前只回显最外层 message，
+    // 任务详情只剩「连接模型服务失败」，无法判断是 DNS 还是本地网络。
+    let calls = 0;
+    const { adapter } = adapterWith(() => {
+      calls += 1;
+      throw transportFailure("ENOTFOUND", "getaddrinfo ENOTFOUND");
+    });
+    let failure: ModelInvocationError | undefined;
+    try {
+      await adapter.invoke(candidate, request, new AbortController().signal);
+    } catch (error) {
+      failure = error as ModelInvocationError;
+    }
+    expect(failure?.category).toBe("connection_failed");
+    expect(failure?.message).toContain("getaddrinfo ENOTFOUND / ENOTFOUND");
+    // DNS 解析失败重试也不会成功，不该白跑一次。
+    expect(calls).toBe(1);
+  });
+
+  it("classifies undici connect timeouts as timeout and retries once", async () => {
+    let calls = 0;
+    const { adapter } = adapterWith(() => {
+      calls += 1;
+      throw transportFailure("UND_ERR_CONNECT_TIMEOUT", "Connect Timeout");
+    });
+    expect(
+      await categoryOf(
+        adapter.invoke(candidate, request, new AbortController().signal),
+      ),
+    ).toBe("timeout");
+    expect(calls).toBe(2);
+  });
+
+  it("recovers when a transient socket reset succeeds on retry", async () => {
+    let calls = 0;
+    const { adapter } = adapterWith(() => {
+      calls += 1;
+      if (calls === 1) throw transportFailure("ECONNRESET", "read ECONNRESET");
+      return jsonResponse(completion('{"ok":true}'));
+    });
+    const result = await adapter.invoke(
+      candidate,
+      request,
+      new AbortController().signal,
+    );
+    expect(result.content).toBe('{"ok":true}');
+    expect(calls).toBe(2);
   });
 
   it("rejects malformed and empty completions as invalid output", async () => {

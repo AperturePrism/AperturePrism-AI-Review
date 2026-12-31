@@ -15,6 +15,11 @@ import {
 } from "../../../packages/domain/src/index.js";
 import { readOpenAIStream, type StreamReadOptions } from "./stream.js";
 import { redactDiagnosticText } from "../../observability/src/redaction.js";
+import {
+  describeTransportError,
+  isRetryableTransportError,
+  transportErrorCategory,
+} from "./transport-error.js";
 
 export type OpenAICompatibleOptions = {
   provider: string;
@@ -239,6 +244,9 @@ const DEFAULT_WIRE_COMPAT: WireCompat = {
   streamOptions: true,
 };
 
+/** 传输层单次重试前的短暂退避：网关瞬时抖动不该直接判死整个任务。 */
+const TRANSPORT_RETRY_DELAY_MS = 300;
+
 /**
  * 部分新模型（o1/o3/gpt-5 等）会以 400 拒绝旧参数：max_tokens 要改成
  * max_completion_tokens，temperature 只接受默认值，stream_options 也可能
@@ -327,10 +335,11 @@ async function readBoundedBody(
       let chunk: ReadableStreamReadResult<Uint8Array>;
       try {
         chunk = await reader.read();
-      } catch {
+      } catch (error) {
+        // 读流失败同样要带底层原因：网关把连接掐断时 errno 才说明是超时还是重置。
         throw new ModelInvocationError(
-          "connection_failed",
-          "provider response connection ended unexpectedly",
+          transportErrorCategory(error),
+          `provider response connection ended unexpectedly: ${describeTransportError(error)}`,
         );
       }
       if (signal.aborted)
@@ -395,6 +404,7 @@ export function createOpenAICompatibleAdapter(
       let compat = DEFAULT_WIRE_COMPAT;
       let response: Response | undefined;
       let errorBody = "";
+      let transportRetries = 0;
       for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
           response = await fetchImpl(endpoint, {
@@ -444,11 +454,23 @@ export function createOpenAICompatibleAdapter(
               "canceled",
               "invocation was canceled",
             );
+          // 连接重置/连接超时属于瞬时抖动，重试一次通常就能成功；
+          // DNS 与证书错误重试也不会变好，直接带原因失败。
+          if (transportRetries === 0 && isRetryableTransportError(error)) {
+            transportRetries += 1;
+            await new Promise((resolve) =>
+              setTimeout(resolve, TRANSPORT_RETRY_DELAY_MS),
+            );
+            if (signal.aborted)
+              throw new ModelInvocationError(
+                "canceled",
+                "invocation was canceled",
+              );
+            continue;
+          }
           throw new ModelInvocationError(
-            "connection_failed",
-            error instanceof Error
-              ? redactDiagnosticText(error.message)
-              : "transport failure",
+            transportErrorCategory(error),
+            `model ${candidate.model}: ${describeTransportError(error)}`,
           );
         }
 
