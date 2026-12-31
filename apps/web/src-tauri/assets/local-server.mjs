@@ -8076,6 +8076,55 @@ function createPatGithubClient(token, options = {}) {
 var REPO_RULES_DIR = ".apertureprism/rules";
 var MAX_RULE_FILE_CHARS = 8e3;
 var MAX_RULE_FILES = 10;
+async function fetchRepoRules(github, options, signal, skipNames) {
+  try {
+    const repo = await github.getRepository(
+      {
+        installationId: options.installationId,
+        owner: options.owner,
+        name: options.name
+      },
+      signal
+    );
+    const ref = repo?.defaultBranch ?? "main";
+    const entries = await github.listDirectory(
+      {
+        installationId: options.installationId,
+        owner: options.owner,
+        name: options.name,
+        path: REPO_RULES_DIR,
+        ref
+      },
+      signal
+    );
+    const files = entries.filter(
+      (entry) => entry.type === "file" && entry.name.toLowerCase().endsWith(".md") && !skipNames?.has(entry.name.toLowerCase())
+    ).slice(0, MAX_RULE_FILES).sort((a, b) => a.name.localeCompare(b.name));
+    if (files.length === 0) return void 0;
+    const blocks = [];
+    for (const file2 of files) {
+      const contents = await github.getFileContents(
+        {
+          installationId: options.installationId,
+          owner: options.owner,
+          name: options.name,
+          path: file2.path,
+          ref
+        },
+        signal
+      );
+      if (!contents) continue;
+      const body = contents.content.length > MAX_RULE_FILE_CHARS ? `${contents.content.slice(0, MAX_RULE_FILE_CHARS)}
+\u2026[\u89C4\u5219\u6587\u4EF6\u8FC7\u957F\uFF0C\u5DF2\u622A\u65AD]` : contents.content;
+      if (body.trim().length === 0) continue;
+      blocks.push(`### ${file2.name}
+${body}`);
+    }
+    return blocks.length > 0 ? blocks.join("\n\n") : void 0;
+  } catch {
+    return void 0;
+  }
+}
 
 // packages/github-adapter/src/rule-source.ts
 import { lookup } from "node:dns/promises";
@@ -9328,8 +9377,9 @@ async function findRepositoryByFullName(db, fullName) {
   if (!identity3) return null;
   const [row] = await db.select().from(repositories).where(
     and(
-      eq(repositories.owner, identity3.owner),
-      eq(repositories.name, identity3.name)
+      // GitHub 的仓库地址不区分大小写，按小写比较才能找到最初登记的那一行。
+      sql`lower(${repositories.owner}) = ${identity3.owner.toLowerCase()}`,
+      sql`lower(${repositories.name}) = ${identity3.name.toLowerCase()}`
     )
   ).limit(1);
   return row ?? null;
@@ -10143,30 +10193,54 @@ async function handleReviewRules(db, { method, url: url2, actor, body }, deps = 
   }
   return { status: "ok", repoSync };
 }
-async function loadLocalReviewRules(db, fullName) {
+async function loadLocalReviewRules(db, fullName, options = {}) {
   const settings = await listSettingValues(db, [GLOBAL, ENABLED]);
   const global = settings.get(GLOBAL)?.slice(0, MAX_GLOBAL_REVIEW_RULES_CHARS);
   const parts = global?.trim() ? [`## \u5168\u5C40\u5BA1\u6838\u89C4\u5219
 ${global}`] : [];
   const repo = await findRepositoryByFullName(db, fullName);
-  if (repo) {
-    const store = createSqliteSettingsStore(db);
-    const override = await store.getRepositorySetting(repo.id, ENABLED);
-    if (enabled(override ?? settings.get(ENABLED))) {
+  const store = createSqliteSettingsStore(db);
+  const override = repo ? await store.getRepositorySetting(repo.id, ENABLED) : null;
+  if (enabled(override ?? settings.get(ENABLED))) {
+    const localNames = /* @__PURE__ */ new Set();
+    if (repo) {
       const { key, value, repositoryId } = repositorySettings;
       const files = await db.select({ key, value }).from(repositorySettings).where(
         and(eq(repositoryId, repo.id), sql`${key} glob ${FILE_PREFIX + "*"}`)
       ).orderBy(key).limit(MAX_RULE_FILES);
       for (const file2 of files) {
+        const name = file2.key.slice(FILE_PREFIX.length);
+        localNames.add(name.toLowerCase());
         if (file2.value.trim())
           parts.push(
-            `### ${file2.key.slice(FILE_PREFIX.length)}
+            `### ${name}
 ${file2.value.slice(0, MAX_RULE_FILE_CHARS)}`
           );
       }
     }
+    const remote = await loadRepositoryDirRules(db, fullName, localNames, options);
+    if (remote) parts.push(remote);
   }
   return parts.join("\n\n");
+}
+async function loadRepositoryDirRules(db, fullName, skipNames, options) {
+  const identity3 = splitRepositoryFullName(fullName);
+  if (!identity3) return void 0;
+  try {
+    const pat = await readGithubPat(db, options.env);
+    if (!pat) return void 0;
+    const github = createPatGithubClient(pat, {
+      ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl }
+    });
+    return await fetchRepoRules(
+      github,
+      { installationId: "", owner: identity3.owner, name: identity3.name },
+      options.signal,
+      skipNames
+    );
+  } catch {
+    return void 0;
+  }
 }
 
 // apps/local-server/src/runtime.ts
@@ -35230,7 +35304,7 @@ function encodeSarifUri(path) {
 }
 
 // apps/local-server/src/version.ts
-var LOCAL_SERVER_VERSION = "1.3.2-beta.6";
+var LOCAL_SERVER_VERSION = "1.3.2-beta.7";
 
 // apps/local-server/src/exports-api.ts
 var SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json";
@@ -46492,7 +46566,11 @@ async function runIssueAnalysis(options, task, payload, signal) {
   const repoMemory2 = await readRepoMemory(options, payload.repositoryFullName);
   const system = buildIssueSystemPrompt();
   const user = buildIssueUserPrompt({
-    reviewRules: await loadLocalReviewRules(options.db, payload.repositoryFullName),
+    reviewRules: await loadLocalReviewRules(options.db, payload.repositoryFullName, {
+      env: options.env,
+      fetchImpl: options.fetchImpl,
+      signal
+    }),
     repoMemory: repoMemory2,
     repositoryFullName: payload.repositoryFullName,
     number: issue2.number,
@@ -46634,7 +46712,11 @@ async function runPrReview(options, task, payload, signal) {
   const repoMemory2 = await readRepoMemory(options, payload.repositoryFullName);
   const system = buildPrSystemPrompt();
   const promptInput = {
-    reviewRules: await loadLocalReviewRules(options.db, payload.repositoryFullName),
+    reviewRules: await loadLocalReviewRules(options.db, payload.repositoryFullName, {
+      env: options.env,
+      fetchImpl: options.fetchImpl,
+      signal
+    }),
     repositoryFullName: payload.repositoryFullName,
     number: pullRequest.number,
     title: pullRequest.title,
