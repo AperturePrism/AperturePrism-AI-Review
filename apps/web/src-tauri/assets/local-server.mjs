@@ -9011,6 +9011,214 @@ async function readOpenAIStream(response, options = {}) {
   }
 }
 
+// packages/model-router/src/transport.ts
+import { lookup as lookup2 } from "node:dns/promises";
+import { request as httpRequest2 } from "node:http";
+import { request as httpsRequest2 } from "node:https";
+import { isIP as isIP2 } from "node:net";
+import { Readable } from "node:stream";
+var DEFAULT_MODEL_CONNECT_TIMEOUT_MS = 3e4;
+var MAX_MODEL_CONNECT_TIMEOUT_MS = 12e4;
+var ModelConnectTimeoutError = class extends Error {
+  code = "ETIMEDOUT";
+  constructor(message) {
+    super(message);
+    this.name = "ModelConnectTimeoutError";
+  }
+};
+var maxRedirects2 = 5;
+var redirectStatuses2 = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
+var modelGatewayUserAgent = "AperturePrism-ModelGateway/1.0 (+https://github.com/AperturePrism/AperturePrism-AI-Review)";
+function readModelConnectTimeoutMs(env = process.env) {
+  const raw = (env.MODEL_CONNECT_TIMEOUT_MS ?? "").trim();
+  if (raw.length === 0) return DEFAULT_MODEL_CONNECT_TIMEOUT_MS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_MODEL_CONNECT_TIMEOUT_MS;
+  }
+  return Math.min(Math.trunc(parsed), MAX_MODEL_CONNECT_TIMEOUT_MS);
+}
+async function defaultResolveAddresses(hostname3) {
+  return lookup2(hostname3, { all: true, verbatim: true });
+}
+async function resolveModelAddresses(hostname3, resolve4) {
+  const literal2 = isIP2(hostname3);
+  if (literal2 !== 0) return [{ address: hostname3, family: literal2 }];
+  const addresses = await resolve4(hostname3);
+  if (addresses.length === 0) {
+    const error62 = new Error(
+      `getaddrinfo ENOTFOUND ${hostname3}`
+    );
+    error62.code = "ENOTFOUND";
+    throw error62;
+  }
+  return [...addresses].sort((left, right) => left.family - right.family);
+}
+function openAddress(url2, address, request, connectTimeoutMs, signal) {
+  return new Promise((resolve4, reject) => {
+    const client = (url2.protocol === "https:" ? httpsRequest2 : httpRequest2)(
+      url2,
+      {
+        method: request.method,
+        headers: request.headers,
+        // 模型调用是低频长请求，不共享连接池，避免复用已被网关掐断的空闲连接。
+        agent: false,
+        family: address.family,
+        lookup: (_hostname, _options, callback) => {
+          callback(null, address.address, address.family);
+        },
+        ...signal === void 0 ? {} : { signal }
+      },
+      resolve4
+    );
+    const timer = setTimeout(() => {
+      client.destroy(
+        new ModelConnectTimeoutError(
+          `connect timeout after ${connectTimeoutMs}ms to ${address.address}`
+        )
+      );
+    }, connectTimeoutMs);
+    const clear = () => clearTimeout(timer);
+    client.once("socket", (socket) => {
+      if (url2.protocol === "https:")
+        socket.once("secureConnect", clear);
+      else socket.once("connect", clear);
+    });
+    client.once("error", (error62) => {
+      clear();
+      reject(error62);
+    });
+    client.once("close", clear);
+    if (request.body !== void 0) client.write(request.body);
+    client.end();
+  });
+}
+async function openWithAddressFallback(url2, request, options) {
+  const hostname3 = url2.hostname.startsWith("[") ? url2.hostname.slice(1, -1) : url2.hostname;
+  const addresses = await resolveModelAddresses(hostname3, options.resolve);
+  let lastError;
+  for (const address of addresses) {
+    options.signal?.throwIfAborted();
+    try {
+      return await openAddress(
+        url2,
+        address,
+        request,
+        options.connectTimeoutMs,
+        options.signal
+      );
+    } catch (error62) {
+      if (options.signal?.aborted) throw options.signal.reason;
+      lastError = error62;
+    }
+  }
+  throw lastError ?? new Error(`${hostname3} has no reachable address`);
+}
+function toHeaderRecord(headers) {
+  const record2 = {};
+  if (headers === void 0) return record2;
+  if (headers instanceof Headers) {
+    headers.forEach((value, key) => {
+      record2[key.toLowerCase()] = value;
+    });
+    return record2;
+  }
+  if (Array.isArray(headers)) {
+    for (const entry of headers) {
+      const [key, value] = entry;
+      record2[key.toLowerCase()] = value;
+    }
+    return record2;
+  }
+  for (const [key, value] of Object.entries(headers)) {
+    record2[key.toLowerCase()] = value;
+  }
+  return record2;
+}
+function responseHeaders(message) {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(message.headers)) {
+    if (value === void 0) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) headers.append(key, item);
+    } else {
+      headers.append(key, value);
+    }
+  }
+  return headers;
+}
+function toResponse(message) {
+  const status = message.statusCode ?? 0;
+  if (status < 200 || status > 599) {
+    message.destroy();
+    throw new Error(`model gateway responded with an invalid status ${status}`);
+  }
+  const bodyAllowed = status !== 204 && status !== 205 && status !== 304;
+  const body = bodyAllowed ? Readable.toWeb(message) : null;
+  return new Response(body, {
+    status,
+    statusText: message.statusMessage ?? "",
+    headers: responseHeaders(message)
+  });
+}
+function createModelFetch(options = {}) {
+  const connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_MODEL_CONNECT_TIMEOUT_MS;
+  if (!Number.isSafeInteger(connectTimeoutMs) || connectTimeoutMs <= 0) {
+    throw new RangeError("connectTimeoutMs must be a positive integer");
+  }
+  const resolve4 = options.resolveAddresses ?? defaultResolveAddresses;
+  return async function modelFetch(input2, init) {
+    const signal = init?.signal ?? void 0;
+    signal?.throwIfAborted();
+    let url2 = new URL(
+      typeof input2 === "string" ? input2 : input2 instanceof URL ? input2.href : input2.url
+    );
+    let method = (init?.method ?? "GET").toUpperCase();
+    const headers = toHeaderRecord(init?.headers);
+    if (headers["user-agent"] === void 0) {
+      headers["user-agent"] = modelGatewayUserAgent;
+    }
+    if (headers["accept-encoding"] === void 0) {
+      headers["accept-encoding"] = "identity";
+    }
+    const rawBody = init?.body ?? void 0;
+    if (rawBody !== void 0 && rawBody !== null && typeof rawBody !== "string") {
+      throw new TypeError(
+        "model transport only supports string request bodies"
+      );
+    }
+    let body = rawBody ?? void 0;
+    if (body !== void 0 && headers["content-length"] === void 0) {
+      headers["content-length"] = String(Buffer.byteLength(body));
+    }
+    for (let redirects = 0; ; redirects += 1) {
+      signal?.throwIfAborted();
+      const message = await openWithAddressFallback(
+        url2,
+        { method, headers, body },
+        { connectTimeoutMs, resolve: resolve4, signal }
+      );
+      const status = message.statusCode ?? 0;
+      const location = message.headers.location;
+      if (location === void 0 || !redirectStatuses2.has(status)) {
+        return toResponse(message);
+      }
+      message.destroy();
+      if (redirects >= maxRedirects2) {
+        throw new Error(`model gateway redirect limit exceeded: ${url2.href}`);
+      }
+      url2 = new URL(location, url2);
+      const degradedToGet = status === 303 || (status === 301 || status === 302) && method === "POST";
+      if (degradedToGet) {
+        method = "GET";
+        body = void 0;
+        delete headers["content-length"];
+        delete headers["content-type"];
+      }
+    }
+  };
+}
+
 // packages/model-router/src/openai-compatible.ts
 function toWireContent(message) {
   if (message.imageParts && message.imageParts.length > 0) {
@@ -9197,7 +9405,9 @@ async function readBoundedBody(response, maxBytes, signal) {
   }
 }
 function createOpenAICompatibleAdapter(options) {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? createModelFetch(
+    options.connectTimeoutMs === void 0 ? {} : { connectTimeoutMs: options.connectTimeoutMs }
+  );
   const parsedUrl = new URL(options.baseUrl);
   if (!["http:", "https:"].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password || parsedUrl.search || parsedUrl.hash)
     throw new RangeError(
@@ -9408,6 +9618,7 @@ function createLocalGatewayAdapter(options) {
     baseUrl: options.baseUrl,
     resolveApiKey: options.resolveApiKey ?? (async () => apiKey),
     ...options.fetchImpl === void 0 ? {} : { fetchImpl: options.fetchImpl },
+    ...options.connectTimeoutMs === void 0 ? {} : { connectTimeoutMs: options.connectTimeoutMs },
     ...options.maxResponseBytes === void 0 ? {} : { maxResponseBytes: options.maxResponseBytes }
   });
   const timeoutMs2 = options.timeoutMs;
@@ -9829,6 +10040,7 @@ function resolveApiKey(env, accountName, encryptedCredential) {
 async function resolveModelRuntime(db, role, env = process.env, fetchImpl) {
   const envBaseUrl = (env.LOCAL_LLM_BASE_URL ?? "").trim().replace(/\/+$/, "");
   const envModel = (env.LOCAL_LLM_MODEL ?? "").trim();
+  const connectTimeoutMs = readModelConnectTimeoutMs(env);
   const environmentFallback = () => {
     if (envBaseUrl.length === 0 || envModel.length === 0) return null;
     const provider = "local";
@@ -9850,6 +10062,7 @@ async function resolveModelRuntime(db, role, env = process.env, fetchImpl) {
             baseUrl: envBaseUrl,
             apiKey: (env.LOCAL_LLM_API_KEY ?? "").trim(),
             provider,
+            connectTimeoutMs,
             ...fetchImpl === void 0 ? {} : { fetchImpl }
           })
         ]
@@ -9901,6 +10114,7 @@ async function resolveModelRuntime(db, role, env = process.env, fetchImpl) {
           baseUrl,
           provider: candidate.provider,
           resolveApiKey: accountKeyResolver(candidate.provider),
+          connectTimeoutMs,
           ...fetchImpl === void 0 ? {} : { fetchImpl }
         })
       );
@@ -13060,7 +13274,7 @@ import {
   writeSync
 } from "node:fs";
 import { join as join3 } from "node:path";
-import { Readable, Writable } from "node:stream";
+import { Readable as Readable2, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 var RELEASES_URL = "https://api.github.com/repos/AperturePrism/AperturePrism-AI-Review/releases?per_page=30";
 var CHECK_TIMEOUT_MS = 1e4;
@@ -13240,7 +13454,7 @@ async function downloadApkFromSource(fetchImpl, url2, partial2, maxBytes, expect
         fail2("too_slow");
       }
     }, DOWNLOAD_PROBE_MS);
-    const source = Readable.fromWeb(response.body);
+    const source = Readable2.fromWeb(response.body);
     source.on("data", (chunk) => {
       received += chunk.length;
       downloadProgress.received = received;
@@ -13324,7 +13538,7 @@ async function fetchRangeChunk(fetchImpl, url2, start, end, expectedLength, batc
       await response.body.cancel().catch(() => void 0);
       throw new Error("invalid content-range");
     }
-    const source = Readable.fromWeb(response.body);
+    const source = Readable2.fromWeb(response.body);
     const sink = new Writable({
       write(chunk, _encoding, callback) {
         received += chunk.length;
@@ -41304,8 +41518,8 @@ function compareBaseline(context, input2) {
 
 // packages/review-workbench/src/batch.ts
 function validateBatchDependencies(items) {
-  const lookup2 = new Map(items.map((item) => [item.id, item]));
-  if (lookup2.size !== items.length)
+  const lookup3 = new Map(items.map((item) => [item.id, item]));
+  if (lookup3.size !== items.length)
     throw new WorkbenchError("duplicate_item", "\u6279\u6B21\u9879 id \u4E0D\u80FD\u91CD\u590D");
   const remaining = new Map(
     items.map((item) => [item.id, item.dependencies.length])
@@ -41313,7 +41527,7 @@ function validateBatchDependencies(items) {
   const children = /* @__PURE__ */ new Map();
   for (const item of items) {
     for (const dependency of item.dependencies) {
-      if (!lookup2.has(dependency))
+      if (!lookup3.has(dependency))
         throw new WorkbenchError(
           "missing_dependency",
           `\u4F9D\u8D56 ${dependency} \u4E0D\u5B58\u5728`
@@ -41437,14 +41651,14 @@ function recoverExpired(context, batch2) {
   return recovered;
 }
 function finishBlocked(context, batch2) {
-  const lookup2 = new Map(batch2.items.map((item) => [item.id, item]));
+  const lookup3 = new Map(batch2.items.map((item) => [item.id, item]));
   let changed = true;
   while (changed) {
     changed = false;
     for (const item of batch2.items) {
       if (item.status !== "pending") continue;
       const failed = item.dependencies.find(
-        (id) => ["failed", "canceled"].includes(lookup2.get(id).status)
+        (id) => ["failed", "canceled"].includes(lookup3.get(id).status)
       );
       if (!failed) continue;
       item.status = "canceled";
@@ -41475,10 +41689,10 @@ function claimBatchItem(context, input2) {
     (item2) => item2.status === "running"
   ).length;
   if (running >= batch2.concurrency) return { batch: batch2, item: null, recovered };
-  const lookup2 = new Map(batch2.items.map((item2) => [item2.id, item2]));
+  const lookup3 = new Map(batch2.items.map((item2) => [item2.id, item2]));
   const item = batch2.items.find(
     (candidate) => candidate.status === "pending" && candidate.dependencies.every(
-      (id) => lookup2.get(id).status === "completed"
+      (id) => lookup3.get(id).status === "completed"
     )
   );
   if (!item) return { batch: batch2, item: null, recovered };
@@ -41597,11 +41811,11 @@ function retryBatchItems(context, input2) {
   }
   if (!count2)
     throw new WorkbenchError("no_failed_items", "\u6CA1\u6709\u53EF\u91CD\u8BD5\u7684\u5931\u8D25\u9879", 409);
-  const lookup2 = new Map(batch2.items.map((item) => [item.id, item]));
+  const lookup3 = new Map(batch2.items.map((item) => [item.id, item]));
   for (const id of validateBatchDependencies(batch2.items)) {
-    const item = lookup2.get(id);
+    const item = lookup3.get(id);
     if (item.status === "canceled" && item.error.startsWith("\u4F9D\u8D56 ") && item.dependencies.every(
-      (dependency) => !["failed", "canceled"].includes(lookup2.get(dependency).status)
+      (dependency) => !["failed", "canceled"].includes(lookup3.get(dependency).status)
     )) {
       item.status = "pending";
       item.error = "";
@@ -41615,9 +41829,9 @@ function retryBatchItems(context, input2) {
 }
 function previewBatch(context, input2) {
   const batch2 = findRecord(context.data.batches, context.repository, input2.id);
-  const lookup2 = new Map(batch2.items.map((item) => [item.id, item]));
+  const lookup3 = new Map(batch2.items.map((item) => [item.id, item]));
   const ready = batch2.items.filter(
-    (item) => item.status === "pending" && item.dependencies.every((id) => lookup2.get(id).status === "completed")
+    (item) => item.status === "pending" && item.dependencies.every((id) => lookup3.get(id).status === "completed")
   ).map((item) => item.id);
   const progress = {
     total: batch2.items.length,
