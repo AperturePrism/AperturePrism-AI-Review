@@ -68,15 +68,23 @@
 
     <div class="container">
       <div class="chlog__meta mono">
-        <span>当前最新 <strong>app-v1.3.2-beta.7</strong></span>
+        <span>当前最新 <strong>app-v1.3.2-beta.8</strong></span>
         <i></i>
-        <span>共 159 个版本</span>
+        <span>共 160 个版本</span>
         <i></i>
         <span>起始 2026-08-19 21:29</span>
       </div>
 
       <div class="timeline" id="timeline">
         <details class="ver" open data-latest="">
+          <summary>
+            <span class="ver__tag">app-v1.3.2-beta.8</span>
+            <span class="ver__date mono">2027-01-02 16:02</span>
+            <span class="ver__count mono">15 项</span>
+          </summary>
+          <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>## App v1.3.2-beta.8</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>AperturePrism **APP 版（macOS / Windows / Android）** 测试版更新，基于 main `ca329bb`（2027-01-02），版本号 `1.3.2-beta.8`。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版更新</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **模型调用改为 IPv4 优先遍历地址，连接超时可配置并放宽到 30s**（#242）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 模型请求不再交给原生 fetch 只连 DNS 返回的第一个地址：先解析全部地址，IPv4 优先逐个尝试，单地址连接失败立即切换下一个（保留 Host 与 TLS SNI / 证书校验，支持重定向）；</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 单个地址连接超时默认从 10s 放宽到 30s，可用环境变量 `MODEL_CONNECT_TIMEOUT_MS` 调整（上限 120s）；</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>  - 连接超时归为 `timeout`，任务级持续重试照常生效，缓解「分到 IPv6 但无 IPv6 出口」导致的长期连不上。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 包含 `1.3.2-beta.7` 的全部内容：单机模式规则注入修复（#240）、模型连接失败真实 errno 与瞬时断连重试（#241）等。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>安装说明</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; 已装 `1.3.2-beta.1` 及以上版本可在「本地设置 → 应用更新」直接检查升级；`1.3.1` 及更早版本仍需从本页手动下载 APK 覆盖安装一次。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>下载</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android**：`app-arm64-debug.apk`（推荐）/ `app-arm-debug.apk` / `app-x86_64-debug.apk` / `app-x86-debug.apk`，应用内更新清单 `latest.json`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **macOS（aarch64）**：`AperturePrism_1.3.2-beta.8_aarch64.dmg` / `AperturePrism_aarch64.app.tar.gz`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Windows（x64）**：`AperturePrism_1.3.2-8_x64-setup.exe` / `AperturePrism_1.3.2-8_x64_en-US.msi`</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>&gt; Android 安装包为固定 debug 签名构建；较旧测试包若提示签名冲突，请先导出本地备份再卸载旧版安装。</span></li></ul>
+        </details>
+        <details class="ver" open>
           <summary>
             <span class="ver__tag">app-v1.3.2-beta.7</span>
             <span class="ver__date mono">2027-01-01 00:27</span>
@@ -164,7 +172,7 @@
           </summary>
           <ul class="ver__items"><li class="cl-misc"><span class="cl-tag">misc</span><span>AperturePrism **Docker / 网页部署版 v1.3.1-beta.1 预发布**（复用同一 tag 重新构建）：在 `8d858d6` 基础上加入在线更新修复（提交 `353d6b0`，与 main `98f90ea` 内容一致），版本号仍为 `1.3.1-beta.1`。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版是 `v1.3.0` 正式版之后的第一个预发布，稳定版 `v1.3.1` 将与 APP 正式版一起发布。</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>本版变更</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **移动端导航收进抽屉菜单**：Web 移动端移除贴底的固定导航条（三键导航栏 / 手势条设备上会被系统栏遮住、点不了），全部入口统一从左上角 ☰ 打开抽屉；抽屉新增关闭按钮并适配底部安全区</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **原生安全区适配**：新增 Android `window_insets` 读取 WindowInsets，全站统一 `--safe-top/right/bottom/left` 变量（主内容、顶栏、抽屉、Toast、命令面板、登录 / 服务器设置 / 启动更新页）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **Android APP 侧栏只作抽屉**（#214）：侧栏只在网页版与桌面 APP 宽屏常驻；抽屉打开时同时锁 `html` + `body` 滚动，支持 Esc 关闭，菜单按钮可切换开合</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **单机模式手动触发支持直接输入仓库名**（#215）：仓库栏改为输入 `owner/仓库名`，已登记 / 令牌可访问的仓库做候选提示；输入完整后才拉取最近的 Issue / PR，触发时自动登记仓库</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **应用更新说明按纯文本显示**（#215）：去掉 Markdown 标记</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **修复**：补齐 `pr-review` 测试 mock 缺失的 `listAccessibleRepositories`，修复 main 类型检查失败</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **修复：在线更新不再误报网络错误**：在线更新重建 api / web 容器期间页面尚未离开时，请求短暂失败不再把浏览器原始英文（`Failed to fetch` / `network error`）或裸状态码弹成红色错误，改为“服务暂时不可达，可能正在重启”的提示并自动继续重试确认运行版本；确认更新成功后的仓库状态刷新改为静默重试；回滚检查 / 回滚的报错文案同步中文化</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>升级方式</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **手动部署**：`docker compose pull &amp;&amp; docker compose up -d`（镜像 tag `v1.3.1-beta.1` / `1.3.1-beta.1`）</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- **在线更新**：需在「版本与更新」中开启接收预发布版本后更新到 `v1.3.1-beta.1`；预发布版不会成为 Latest</span></li><li class="cl-misc"><span class="cl-tag">misc</span><span>- 升级前建议先做一次备份；如需回退，兼容模式下可切换回 `v1.3.0`</span></li></ul>
         </details>
-        <details class="ver" open>
+        <details class="ver">
           <summary>
             <span class="ver__tag">v1.3.0</span>
             <span class="ver__date mono">2026-12-19 17:42</span>
