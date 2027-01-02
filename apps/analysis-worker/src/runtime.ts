@@ -18,6 +18,9 @@ export const heartbeatIntervalMs = 20_000;
 
 export const idleDelayMs = 2_000;
 
+/** 单次尝试的总运行时限：比最长的深度分析预算（20 分钟）多留余量，卡住时强制结束并重试。 */
+export const taskMaxRuntimeMs = 2_100_000;
+
 export const retryDelayMs = 30_000;
 
 /** Shared logical deadline for the main analysis call and the bounded repair.

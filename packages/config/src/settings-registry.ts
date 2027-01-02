@@ -661,6 +661,17 @@ export const SETTINGS_REGISTRY: readonly SettingSpec[] = [
     hint: "关闭后停止所有仓库的周期扫描；单仓库扫描配置在「仓库扫描」页",
   },
   {
+    key: "task_max_runtime_seconds",
+    group: "ops",
+    kind: "number",
+    secret: false,
+    repoScoped: false,
+    envVar: null,
+    hotReload: "poll",
+    label: "单次任务最长运行时间（秒）",
+    hint: "任务卡住超过该时间会被中止并自动重试，默认 2100 秒（35 分钟）；可填 300 到 21600，填 0 表示不限制",
+  },
+  {
     key: "alert_webhook_url",
     group: "ops",
     kind: "string",

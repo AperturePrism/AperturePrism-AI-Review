@@ -535,3 +535,87 @@ describe("worker graceful shutdown", () => {
     expect(claims).toBe(1);
   });
 });
+
+describe("single attempt runtime limit", () => {
+  it("fails a stuck attempt as timeout even if the handler ignores the abort signal", async () => {
+    const failed: { category: string; message?: string | undefined }[] = [];
+    const target = engine({
+      fail: async (_task, category, message) => {
+        failed.push({ category, message });
+        return { status: "retry_wait", nextAttemptAt: new Date() };
+      },
+    });
+    const { events, onEvent } = collector();
+    const worked = await runOnce({
+      engine: target.operations,
+      // 模拟某个环节卡死：既不返回，也不响应取消信号，心跳却还在续租。
+      handler: () => new Promise(() => undefined),
+      heartbeatIntervalMs: 5,
+      maxRuntimeMs: 40,
+      idleDelayMs: 0,
+      shutdownSignal: neverAbort,
+      onEvent,
+    });
+    expect(worked).toBe(true);
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.category).toBe("timeout");
+    expect(failed[0]?.message).toContain("已中止");
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "failed", errorCategory: "timeout" }),
+    );
+    expect(target.calls()).toContain("heartbeat");
+  });
+
+  it("does not interfere with an attempt that finishes in time", async () => {
+    const target = engine();
+    await runOnce({
+      engine: target.operations,
+      handler: async () => ({ outcome: "completed" }),
+      heartbeatIntervalMs: 60_000,
+      maxRuntimeMs: 5_000,
+      idleDelayMs: 0,
+      shutdownSignal: neverAbort,
+    });
+    expect(target.calls()).toContain("complete");
+    expect(target.calls()).not.toContain("fail");
+  });
+
+  it("reads the limit from a function at the start of each task", async () => {
+    const failed: string[] = [];
+    const target = engine({
+      fail: async (_task, category) => {
+        failed.push(category);
+        return null;
+      },
+    });
+    await runOnce({
+      engine: target.operations,
+      handler: () => new Promise(() => undefined),
+      heartbeatIntervalMs: 60_000,
+      maxRuntimeMs: async () => 30,
+      idleDelayMs: 0,
+      shutdownSignal: neverAbort,
+    });
+    expect(failed).toEqual(["timeout"]);
+  });
+
+  it("treats a failing or empty limit lookup as no limit", async () => {
+    for (const maxRuntimeMs of [
+      async () => {
+        throw new Error("settings unavailable");
+      },
+      async () => undefined,
+    ]) {
+      const target = engine();
+      await runOnce({
+        engine: target.operations,
+        handler: async () => ({ outcome: "completed" }),
+        heartbeatIntervalMs: 60_000,
+        maxRuntimeMs,
+        idleDelayMs: 0,
+        shutdownSignal: neverAbort,
+      });
+      expect(target.calls()).toContain("complete");
+    }
+  });
+});
