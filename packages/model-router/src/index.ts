@@ -21,6 +21,7 @@ import { redactDiagnosticText } from "../../observability/src/redaction.js";
 
 export * from "./openai-compatible.js";
 export * from "./local-gateway.js";
+export * from "./transport.js";
 export * from "./traffic.js";
 export * from "./budget.js";
 export * from "./cache.js";

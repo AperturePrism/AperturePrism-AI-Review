@@ -9,6 +9,7 @@ import type {
   ModelProviderAdapter,
 } from "../../../packages/domain/src/index.js";
 import { createLocalGatewayAdapter } from "../../../packages/model-router/src/local-gateway.js";
+import { readModelConnectTimeoutMs } from "../../../packages/model-router/src/transport.js";
 import {
   findLatestModelPolicy,
   findProviderCredential,
@@ -176,6 +177,8 @@ export async function resolveModelRuntime(
 ): Promise<ModelRuntime> {
   const envBaseUrl = (env.LOCAL_LLM_BASE_URL ?? "").trim().replace(/\/+$/, "");
   const envModel = (env.LOCAL_LLM_MODEL ?? "").trim();
+  // 连接超时按环境变量可调：默认 30s，够 IPv6 无出口时切到 IPv4 再连上。
+  const connectTimeoutMs = readModelConnectTimeoutMs(env);
   const environmentFallback = (): ModelRuntime | null => {
     if (envBaseUrl.length === 0 || envModel.length === 0) return null;
     const provider = "local";
@@ -197,6 +200,7 @@ export async function resolveModelRuntime(
             baseUrl: envBaseUrl,
             apiKey: (env.LOCAL_LLM_API_KEY ?? "").trim(),
             provider,
+            connectTimeoutMs,
             ...(fetchImpl === undefined ? {} : { fetchImpl }),
           }),
         ],
@@ -263,6 +267,7 @@ export async function resolveModelRuntime(
           baseUrl,
           provider: candidate.provider,
           resolveApiKey: accountKeyResolver(candidate.provider),
+          connectTimeoutMs,
           ...(fetchImpl === undefined ? {} : { fetchImpl }),
         }),
       );

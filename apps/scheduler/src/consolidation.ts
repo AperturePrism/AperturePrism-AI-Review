@@ -22,6 +22,7 @@ import {
 import { createLogger } from "../../../packages/observability/src/index.js";
 import {
   createOpenAICompatibleAdapter,
+  readModelConnectTimeoutMs,
   routeModelInvocation,
 } from "../../../packages/model-router/src/index.js";
 
@@ -150,12 +151,18 @@ export async function memoryConsolidationSweep(
     return cipher.open(row.encryptedCredential);
   };
   const adapters = new Map<string, ModelProviderAdapter>();
+  const connectTimeoutMs = readModelConnectTimeoutMs(process.env);
   for (const [provider, baseUrl] of Object.entries(
     config.modelProviderBaseUrls,
   )) {
     adapters.set(
       provider,
-      createOpenAICompatibleAdapter({ provider, baseUrl, resolveApiKey }),
+      createOpenAICompatibleAdapter({
+        provider,
+        baseUrl,
+        resolveApiKey,
+        connectTimeoutMs,
+      }),
     );
   }
   const candidates = await loadCandidates(client, "memory_consolidation");

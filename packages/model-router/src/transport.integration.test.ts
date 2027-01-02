@@ -3,6 +3,7 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  createModelFetch,
   createOpenAICompatibleAdapter,
   routeModelInvocation,
 } from "./index.js";
@@ -155,6 +156,37 @@ describe("native model HTTP transport", () => {
     expect(await adapter.invoke(candidate, request, signal())).toEqual({
       content: "json result",
       usage: { inputTokens: 0, outputTokens: 0 },
+    });
+  });
+
+  it("succeeds on the next address after the first one is unreachable", async () => {
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({ choices: [{ message: { content: "recovered" } }] }),
+      );
+    });
+    servers.add(server);
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address() as AddressInfo;
+    const adapter = createOpenAICompatibleAdapter({
+      provider: "local",
+      baseUrl: `http://127.0.0.1:${address.port}/v1`,
+      resolveApiKey: async () => "local-only-test-key",
+      // 双栈域名里 IPv6/首个地址没有出口时，任务必须落到下一个地址上完成。
+      fetchImpl: createModelFetch({
+        connectTimeoutMs: 300,
+        resolveAddresses: async () => [
+          { address: "127.0.0.2", family: 4 },
+          { address: "127.0.0.1", family: 4 },
+        ],
+      }),
+    });
+    expect(await adapter.invoke(candidate, request, signal())).toMatchObject({
+      content: "recovered",
     });
   });
 });

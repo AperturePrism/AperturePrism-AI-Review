@@ -20,6 +20,7 @@ import {
   isRetryableTransportError,
   transportErrorCategory,
 } from "./transport-error.js";
+import { createModelFetch } from "./transport.js";
 
 export type OpenAICompatibleOptions = {
   provider: string;
@@ -27,6 +28,11 @@ export type OpenAICompatibleOptions = {
   /** Resolves the decrypted API key for an account, kept out of this module. */
   resolveApiKey: (accountName: string) => Promise<string>;
   fetchImpl?: typeof fetch;
+  /**
+   * 单个地址的连接超时，仅在未注入 fetchImpl 时生效。
+   * 默认 30s：比原生 fetch 的 10s 宽裕，IPv6 无出口时来得及切到 IPv4。
+   */
+  connectTimeoutMs?: number;
   /** 有些网关只可靠支持普通 JSON；流式协议因此显式开启。 */
   stream?: boolean;
   streamOptions?: Omit<StreamReadOptions, "signal">;
@@ -368,7 +374,15 @@ async function readBoundedBody(
 export function createOpenAICompatibleAdapter(
   options: OpenAICompatibleOptions,
 ): ModelProviderAdapter {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  // 默认走自建传输层：原生 fetch 只连 DNS 的第一个地址，双栈网络里 IPv6 没有
+  // 出口时会一直挂到连接超时，导致每次重试都死在同一个地址上。
+  const fetchImpl =
+    options.fetchImpl ??
+    createModelFetch(
+      options.connectTimeoutMs === undefined
+        ? {}
+        : { connectTimeoutMs: options.connectTimeoutMs },
+    );
   const parsedUrl = new URL(options.baseUrl);
   if (
     !["http:", "https:"].includes(parsedUrl.protocol) ||

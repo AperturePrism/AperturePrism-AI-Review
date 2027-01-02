@@ -175,6 +175,7 @@ APP 首次启动会先尝试拉起内嵌服务；内嵌 Node 首次启动失败�
 | `LOCAL_LLM_BASE_URL` | 空 | OpenAI 兼容地址，需包含 `/v1` |
 | `LOCAL_LLM_API_KEY` | 空 | 本地/自建网关的密钥（可空） |
 | `LOCAL_LLM_MODEL` | 空 | 默认模型名 |
+| `MODEL_CONNECT_TIMEOUT_MS` | `30000` | 模型网关单个地址的连接超时（毫秒，上限 120000）。域名解析出多个地址时按 IPv4 优先逐个尝试；IPv6 无出口的环境下调大可给地址切换留出时间 |
 | `EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY` / `EMBEDDING_MODEL` | 空 | 可选；配置后 index worker 会写入 embedding |
 | `AP_ANALYSIS_INTERVAL_MS` | `5000` | 分析轮询间隔 |
 | `AP_SCAN_INTERVAL_MS` | `60000` | 扫描间隔 |
