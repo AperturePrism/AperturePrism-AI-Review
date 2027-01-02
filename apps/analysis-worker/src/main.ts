@@ -16,7 +16,10 @@ import {
   type ModelProviderAdapter,
 } from "../../../packages/domain/src/index.js";
 import { createGitHubClient } from "../../../packages/github-adapter/src/index.js";
-import { createOpenAICompatibleAdapter } from "../../../packages/model-router/src/index.js";
+import {
+  createOpenAICompatibleAdapter,
+  readModelConnectTimeoutMs,
+} from "../../../packages/model-router/src/index.js";
 import { withCorrelation } from "../../../packages/observability/src/index.js";
 import { type TaskHandler, runWorkerLoop } from "./loop.js";
 import { isExpertTeamEnabled, loadCandidates } from "./models.js";
@@ -118,6 +121,7 @@ async function main(): Promise<void> {
       "runtime provider base urls unavailable; using environment only",
     );
   }
+  const connectTimeoutMs = readModelConnectTimeoutMs();
   for (const [provider, baseUrl] of baseUrls) {
     adapters.set(
       provider,
@@ -125,6 +129,7 @@ async function main(): Promise<void> {
         provider,
         baseUrl,
         resolveApiKey: (accountName) => resolveApiKey(provider, accountName),
+        connectTimeoutMs,
       }),
     );
   }

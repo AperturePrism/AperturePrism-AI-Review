@@ -27,6 +27,8 @@ export type LocalGatewayOptions = {
   fetchImpl?: typeof fetch | undefined;
   /** 单次请求的实际耗时上限；超时映射为 ModelInvocationError("timeout")。 */
   timeoutMs?: number | undefined;
+  /** 单个地址的连接超时（默认 30s），仅在未注入 fetchImpl 时生效。 */
+  connectTimeoutMs?: number | undefined;
   maxResponseBytes?: number | undefined;
 };
 
@@ -46,6 +48,9 @@ export function createLocalGatewayAdapter(
     ...(options.fetchImpl === undefined
       ? {}
       : { fetchImpl: options.fetchImpl }),
+    ...(options.connectTimeoutMs === undefined
+      ? {}
+      : { connectTimeoutMs: options.connectTimeoutMs }),
     ...(options.maxResponseBytes === undefined
       ? {}
       : { maxResponseBytes: options.maxResponseBytes }),
