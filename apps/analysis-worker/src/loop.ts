@@ -58,6 +58,13 @@ export type WorkerLoopOptions = {
   heartbeatIntervalMs: number;
   /** Delay before polling again when the queue is empty. */
   idleDelayMs: number;
+  /**
+   * 单次尝试的总运行时限。心跳只证明进程还活着，不代表任务在推进；某个环节
+   * 卡住时心跳会一直续租，任务就永远停在「运行中」。到时限后中止本次尝试并按
+   * timeout 记录失败，让任务进入正常重试。不传则不限制。
+   * 可传函数，在每个任务开始时读取，便于在线调整；函数返回 undefined 表示不限制。
+   */
+  maxRuntimeMs?: number | (() => Promise<number | undefined>);
   shutdownSignal: AbortSignal;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   onEvent?: (event: WorkerEvent) => void;
@@ -129,6 +136,18 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
     }
     signal.addEventListener("abort", finish, { once: true });
   });
+}
+
+/** 读取失败或非正数都视为不限制，绝不因为读设置出错而阻断任务。 */
+async function resolveMaxRuntime(
+  value: WorkerLoopOptions["maxRuntimeMs"],
+): Promise<number | undefined> {
+  try {
+    const ms = typeof value === "function" ? await value() : value;
+    return ms !== undefined && Number.isFinite(ms) && ms > 0 ? ms : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -207,9 +226,32 @@ export async function runOnce(options: WorkerLoopOptions): Promise<boolean> {
     },
   };
 
+  let timedOut = false;
+  let runtimeTimer: NodeJS.Timeout | undefined;
+  const maxRuntimeMs = await resolveMaxRuntime(options.maxRuntimeMs);
+  const runtimeLimit =
+    maxRuntimeMs !== undefined
+      ? new Promise<never>((_, reject) => {
+          runtimeTimer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+            reject(
+              new Error(
+                `任务运行超过 ${Math.max(1, Math.round(maxRuntimeMs / 60_000))} 分钟仍未结束，已中止`,
+              ),
+            );
+          }, maxRuntimeMs);
+        })
+      : null;
+
   try {
     controller.signal.throwIfAborted();
-    const result = await handler(task, controller.signal, execution);
+    const running = handler(task, controller.signal, execution);
+    // 卡住的环节可能不响应取消信号，所以不能只等 handler 自己返回。
+    if (runtimeLimit) running.catch(() => undefined);
+    const result = await (runtimeLimit
+      ? Promise.race([running, runtimeLimit])
+      : running);
     if (leaseLost) {
       onEvent?.({ type: "lease_lost", taskId: task.id });
       return true;
@@ -267,8 +309,9 @@ export async function runOnce(options: WorkerLoopOptions): Promise<boolean> {
       onEvent?.({ type: "lease_lost", taskId: task.id });
       return true; // 原尝试已不拥有任务，不能再记失败或触发失败收尾。
     }
-    const errorCategory =
-      controller.signal.aborted && !leaseLost
+    const errorCategory = timedOut
+      ? "timeout"
+      : controller.signal.aborted && !leaseLost
         ? "canceled"
         : error instanceof Error && error.name === "AbortError"
           ? "canceled"
@@ -294,6 +337,7 @@ export async function runOnce(options: WorkerLoopOptions): Promise<boolean> {
     });
     return true;
   } finally {
+    clearTimeout(runtimeTimer);
     stopHeartbeat();
     shutdownSignal.removeEventListener("abort", abortForShutdown);
   }

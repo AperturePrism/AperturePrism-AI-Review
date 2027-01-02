@@ -20,6 +20,7 @@ import { createOpenAICompatibleAdapter } from "../../../packages/model-router/sr
 import { withCorrelation } from "../../../packages/observability/src/index.js";
 import { type TaskHandler, runWorkerLoop } from "./loop.js";
 import { isExpertTeamEnabled, loadCandidates } from "./models.js";
+import { resolveTaskMaxRuntimeMs } from "./preferences.js";
 import {
   config,
   database,
@@ -215,6 +216,7 @@ async function main(): Promise<void> {
       engine,
       handler,
       heartbeatIntervalMs,
+      maxRuntimeMs: resolveTaskMaxRuntimeMs,
       idleDelayMs,
       shutdownSignal: shutdown.signal,
       onEvent: (event) => {

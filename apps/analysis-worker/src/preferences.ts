@@ -21,6 +21,7 @@ import {
 import { resolveRepositoryId } from "./memory.js";
 import {
   analysisDeadlineMs,
+  taskMaxRuntimeMs,
   analysisRetryPolicy,
   database,
   deepAnalysisDeadlineMs,
@@ -83,6 +84,30 @@ function parseDeadlineSeconds(
   const value = Number(raw);
   if (!Number.isFinite(value) || value <= 0) return fallbackMs;
   return Math.min(MAX_MS, Math.max(MIN_MS, value * 1000));
+}
+
+/**
+ * 单次任务尝试的总运行时限（全局设置 task_max_runtime_seconds，秒）。
+ * 未设置用默认值；填 0 表示不限制；其余限制在 5 分钟到 6 小时之间，
+ * 避免填得太小把正常分析误杀，或太大等于没设。读取失败时用默认值。
+ */
+export async function resolveTaskMaxRuntimeMs(): Promise<number | undefined> {
+  try {
+    const raw = (
+      await loadSettings(database.db, ["task_max_runtime_seconds"])
+    ).get("task_max_runtime_seconds");
+    if (raw === undefined || raw.trim() === "") return taskMaxRuntimeMs;
+    const seconds = Number(raw);
+    if (!Number.isFinite(seconds) || seconds < 0) return taskMaxRuntimeMs;
+    if (seconds === 0) return undefined;
+    return Math.min(21_600_000, Math.max(300_000, seconds * 1000));
+  } catch (error) {
+    logger.warn(
+      { err: error },
+      "task max runtime setting read failed; using default",
+    );
+    return taskMaxRuntimeMs;
+  }
 }
 
 /**
